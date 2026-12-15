@@ -28,7 +28,7 @@ def token():
 
 def hdrs(extra=None):
     h = {"Authorization": "Bearer " + token(), "Accept": "application/vnd.github+json",
-         "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "vitrine-circleci"}
+         "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "flytify-circleci"}
     h.update(extra or {}); return h
 
 def api(method, path, body=None):
@@ -88,14 +88,16 @@ def upload(rel, path):
     return asset
 
 def cmd_create(a):
-    ver = os.path.basename(a.ipa)[len("vitrine-"):-len(".ipa")]
-    body = ("Vitrine %s, built by CircleCI from %s.\n\n"
+    ver = os.path.basename(a.ipa)[:-len(".ipa")]
+    for prefix in ("flytify-", "vitrine-"):
+        if ver.startswith(prefix): ver = ver[len(prefix):]; break
+    body = ("Flytify %s, built by CircleCI from %s.\n\n"
             "**Personal sideloading build.** The IPA contains Spotify's app (from a decrypted IPA supplied by the owner) "
-            "with the Vitrine tweak injected. It is a DRAFT on purpose: do not publish it or share the file; build your own "
+            "with the Flytify tweak injected. It is a DRAFT on purpose: do not publish it or share the file; build your own "
             "from your own Spotify IPA instead (see docs/ci.md).\n\n"
             "Passed release validation (scripts/validate-ipa.py)." % (ver, a.commit[:7]))
     if a.build_url: body += "\n\nBuild: " + a.build_url
-    rel = api("POST", "/repos/%s/releases" % REPO, {"tag_name": a.tag, "target_commitish": a.commit, "name": "Vitrine %s (%s)" % (ver, a.tag),
+    rel = api("POST", "/repos/%s/releases" % REPO, {"tag_name": a.tag, "target_commitish": a.commit, "name": "Flytify %s (%s)" % (ver, a.tag),
                                                     "body": body, "draft": True, "prerelease": True})
     try:
         print("uploading %s (%.1f MB) to draft %s" % (os.path.basename(a.ipa), os.path.getsize(a.ipa) / 1048576, a.tag))
@@ -130,7 +132,7 @@ def cmd_download(a):
     try: r = opener.open(req, timeout=60)
     except urllib.error.HTTPError as e:
         if e.code not in (301, 302, 303, 307): die("download -> HTTP %s" % e.code)
-        r = urllib.request.urlopen(urllib.request.Request(e.headers["Location"], headers={"User-Agent": "vitrine-circleci"}), timeout=900)  # no auth header on the storage host
+        r = urllib.request.urlopen(urllib.request.Request(e.headers["Location"], headers={"User-Agent": "flytify-circleci"}), timeout=900)  # no auth header on the storage host
     with r, open(dest, "wb") as f:
         while True:
             b = r.read(1 << 20)

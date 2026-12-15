@@ -13,7 +13,9 @@
 
 <p align="center">
   <a href="#build-it">Build it</a> ·
-  <a href="docs/tweaks.md">Hack on it</a>
+  <a href="docs/tweaks.md">Hack on it</a> ·
+  <a href="https://github.com/dmanase2030/flytify/releases">Releases</a> ·
+  <a href="https://github.com/dmanase2030/flytify/issues">Issues</a>
 </p>
 
 <p align="center">
@@ -61,6 +63,9 @@ masked in the log and the result stays in your fork.
 
 Theos in `~/theos` and Xcode with an iPhoneOS 26+ SDK (`xcode-select` it). An SDK in `~/theos/sdks`
 alone builds too, but without the Live Activity. Then:
+
+    git clone https://github.com/dmanase2030/flytify.git
+    cd flytify
 
     brew install make ldid dpkg zsign libimobiledevice
     uv tool install "cyan @ git+https://github.com/asdfzxcvbn/pyzule-rw"
