@@ -589,9 +589,23 @@ static BOOL isSettingsRoot(UIViewController *list) {
 static NSString *const kDrawerList = @"_TtC23SideDrawer_ListPageImplP33_1D8CA7A9CC41E8D184AF8B9AAE4E684E28SideDrawerListCollectionView";
 static Class sg_drawerList;
 
+// The drawer's first cell is Your plan, its pill badge naming the account's plan. The badge reads
+// Flytify instead: the app running is the mod, whatever the plan. Display text only; the account
+// and its plan are untouched. Cells are recycled and Spotify rewrites the badge when it fills one,
+// so this runs on every layout of the list and only writes when the text is not already Flytify.
+static void relabelPlanBadge(UICollectionView *list) {
+    SGForEachView(list, ^(UIView *v) {
+        if (![v isKindOfClass:UILabel.class]) return;
+        UILabel *label = (UILabel *)v;
+        if ([label.text isEqualToString:@"Spotify Free"] || [label.text isEqualToString:@"Spotify Premium"])
+            label.text = @"Flytify";
+    });
+}
+
 // Spotify can take the list's subviews away and fill it again while keeping the list itself, so a
 // row that has lost its place is put back rather than a second one made.
 static void attachDrawerRow(UICollectionView *list) {
+    relabelPlanBadge(list);
     SGModSettingsRow *row = objc_getAssociatedObject(list, &kRowKey);
     if (!row) {
         row = [[SGModSettingsRow alloc] initWithFrame:CGRectZero];
