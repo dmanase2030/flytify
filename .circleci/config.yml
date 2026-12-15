@@ -108,7 +108,7 @@ jobs:
           name: Make scripts executable
           command: chmod +x scripts/*.sh scripts/*.py 2>/dev/null || true
       - run:
-          name: Apply premium spoof
+          name: Check the Spoof Premium chain
           command: |
             if [ -f scripts/fix-premium.sh ]; then
               bash scripts/fix-premium.sh

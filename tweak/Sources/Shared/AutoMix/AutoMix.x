@@ -112,7 +112,7 @@ void SGAutoMixSetSeconds(NSInteger seconds) {
 }
 
 BOOL SGAutoMixAccountAllows(void) {
-    if (NO) return YES;
+    if (SGFakePremiumOn()) return YES;
     NSString *type = [sg_productState stringForKey:@"type"];
     return !type || [type isEqualToString:@"premium"];
 }

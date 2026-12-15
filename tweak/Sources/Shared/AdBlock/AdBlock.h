@@ -17,6 +17,10 @@
 // What a switch turning Spoof Premium on is told first.
 extern NSString *const SGFakePremiumWarning;
 
+// The Spoof Premium switch, on unless it was turned off, so a free account has Premium from the first
+// launch. Every gate reads this and nothing else, so the switch and the hooks never disagree.
+BOOL SGFakePremiumOn(void);
+
 // The value the ads or upsells switch forces a flag to while it is on, or nil. Flags.x asks, and the row for
 // it locks.
 NSNumber *SGAdBlockForcedFlag(NSString *key);

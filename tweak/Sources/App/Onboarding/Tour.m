@@ -330,11 +330,17 @@ static UIStackView *noteLine(UIImageView *icon, UILabel *text) {
 
 // The three switches at the top of the Premium, ads & privacy page, which the No ads card sets together.
 static NSArray<NSString *> *adKeys(void) {
-    return @[SGKeyHideAds, SGKeyHideUpsells];
+    return @[SGKeyHideAds, SGKeyHideUpsells, SGKeyFakePremium];
+}
+
+// Spoof Premium is on unless it was turned off, the other two off unless turned on, so each is asked
+// the way its own page asks it.
+static BOOL switchOn(NSString *key) {
+    return [key isEqualToString:SGKeyFakePremium] ? SGFakePremiumOn() : SGHidden(key);
 }
 
 static BOOL adFree(void) {
-    for (NSString *key in adKeys()) if (!SGHidden(key)) return NO;
+    for (NSString *key in adKeys()) if (!switchOn(key)) return NO;
     return YES;
 }
 
@@ -464,16 +470,18 @@ static BOOL adFree(void) {
     _ads.onTintColor = SGGreen();
     _ads.on = adFree();
     _adsCard = [[SGLookCard alloc] initWithSymbol:@"speaker.slash" title:@"No ads"
-                                         subtitle:@"No ads and no Premium upsells." accessory:_ads];
+                                         subtitle:@"No ads, no Premium upsells, and Premium spoofed." accessory:_ads];
     [_adsCard addTarget:self action:@selector(toggleAds) forControlEvents:UIControlEventTouchUpInside];
     _adsCard.isAccessibilityElement = YES;
     _adsCard.accessibilityLabel = @"No ads";
-    _adsCard.accessibilityHint = @"No ads and no Premium upsells.";
+    _adsCard.accessibilityHint = @"No ads, no Premium upsells, and Premium spoofed.";
     _adsCard.accessibilityValue = _ads.on ? @"On" : @"Off";
     if (@available(iOS 17.0, *)) _adsCard.accessibilityTraits = UIAccessibilityTraitToggleButton;
     else _adsCard.accessibilityTraits = UIAccessibilityTraitButton;
     UILabel *adsText = [UILabel new];
-    adsText.text = @"Two switches of Ads & privacy, applied at the restart; off leaves each as it is.";
+    adsText.text = @"Three switches of Premium, ads & privacy, applied at the restart; off leaves each as it is. Spoof Premium is "
+                   @"on in this build: a free account plays on demand like a Premium one. Offline, audio quality and "
+                   @"sessions stay the server's.";
     UIStackView *adsNote = noteLine(SGSymbolView(@"info.circle.fill", 15, UIImageSymbolWeightSemibold, 22), adsText);
     adsNote.arrangedSubviews.firstObject.tintColor = SGGrey();
     adsNote.layoutMargins = UIEdgeInsetsMake(4, 4, 0, 4);

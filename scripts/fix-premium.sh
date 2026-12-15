@@ -1,123 +1,42 @@
 #!/usr/bin/env bash
+# Checks that the Spoof Premium chain is whole. It used to write tweak/Sources/Core/SGPremium.{h,x}
+# into place; those files are gone, and the chain is now the rewrite in
+# tweak/Sources/Shared/AdBlock/Premium.m plus the client hooks beside it. This script only reports, so
+# running it can never put an older copy back over the current one.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-CORE="tweak/Sources/Core"
-mkdir -p "$CORE"
-
-cat > "$CORE/SGPremium.h" <<'EOF'
-#import <Foundation/Foundation.h>
-
-NS_ASSUME_NONNULL_BEGIN
-
-BOOL SGPremiumEnabled(void);
-void SGPremiumSetEnabled(BOOL enabled);
-
-NS_ASSUME_NONNULL_END
-EOF
-
-cat > "$CORE/SGPremium.x" <<'EOF'
-#import <UIKit/UIKit.h>
-#import <Foundation/Foundation.h>
-#import "SGPremium.h"
-
-static NSString * const kSGPremiumKey = @"SGPremiumEnabled";
-static BOOL g_premiumEnabled = YES;
-
-static void SGLog(NSString *msg) { NSLog(@"[FlytifyPremium] %@", msg); }
-
-%ctor {
-    id v = [[NSUserDefaults standardUserDefaults] objectForKey:kSGPremiumKey];
-    if (v != nil) g_premiumEnabled = [v boolValue];
+fails=0
+check() { # check <file> <pattern> <what>
+    if grep -q "$2" "$1" 2>/dev/null; then
+        echo "ok    $3"
+    else
+        echo "FAIL  $3  ($1: no '$2')"
+        fails=$((fails + 1))
+    fi
 }
 
-BOOL SGPremiumEnabled(void) { return g_premiumEnabled; }
+check tweak/Sources/Shared/AdBlock/Premium.m 'NSData \*SGPatchCustomize' 'the customize rewrite is real'
+check tweak/Sources/Shared/AdBlock/Premium.m 'NSData \*SGPatchBootstrap' 'the bootstrap rewrite is real'
+check tweak/Sources/Shared/AdBlock/Premium.m 'BOOL SGFakePremiumOn' 'the switch accessor exists'
+check tweak/Sources/Shared/AdBlock/AdNetwork.x 'premium = SGFakePremiumOn' 'the network layer runs while it is on'
+check tweak/Sources/Shared/AdBlock/PremiumHooks.x 'SGFakePremiumOn()' 'the client hooks read the switch'
+check tweak/Sources/Shared/AdBlock/Crossfade.x 'SGFakePremiumOn()' 'crossfade follows it'
+check tweak/Sources/Shared/AdBlock/RadioModes.m 'SGFakePremiumOn()' 'radio shuffle and repeat follow it'
+check tweak/Sources/Shared/AutoMix/AutoMix.x 'SGFakePremiumOn()' 'AutoMix follows it'
+check tweak/Sources/Shared/AdBlock/AdBlockSettings.m 'Spoof Premium' 'the switch is on the settings page'
 
-void SGPremiumSetEnabled(BOOL e) {
-    g_premiumEnabled = e;
-    [[NSUserDefaults standardUserDefaults] setBool:e forKey:kSGPremiumKey];
-    [[NSUserDefaults standardUserDefaults] synchronize];
-}
-
-// ─── layer 1: product state ───────────────────────────────
-%hook SPTPremiumService
-- (BOOL)isPremium { return SGPremiumEnabled() ? YES : %orig; }
-%end
-
-%hook SPTCoreProductState
-- (BOOL)isPremium { return SGPremiumEnabled() ? YES : %orig; }
-%end
-
-// ─── layer 2: account payload rewrite ─────────────────────
-%hook SPTDataLoaderService
-- (void)modifyAttributes:(NSMutableDictionary<NSString *, id> *)attributes {
-    %orig;
-    if (!SGPremiumEnabled() || !attributes) return;
-    attributes[@"type"]              = @"premium";
-    attributes[@"financial-product"] = @"pr:premium,tc:0";
-    attributes[@"player-license"]    = @"premium";
-    attributes[@"streaming-rules"]   = @"premium";
-    attributes[@"name"]              = @"Spotify Premium";
-    SGLog(@"premium attributes rewritten");
-}
-%end
-
-// ─── layer 3: kill upsell / paywall popups ────────────────
-static BOOL SGPremiumIsUpsellVC(UIViewController *vc) {
-    if (!vc) return NO;
-    NSString *n = NSStringFromClass([vc class]);
-    if (!n) return NO;
-    return [n localizedCaseInsensitiveContainsString:@"Premium"] ||
-           [n localizedCaseInsensitiveContainsString:@"Upsell"]  ||
-           [n localizedCaseInsensitiveContainsString:@"FreeTier"] ||
-           [n localizedCaseInsensitiveContainsString:@"Paywall"] ||
-           [n localizedCaseInsensitiveContainsString:@"Plus"];
-}
-
-%hook PopUpPresentableContainer
-- (void)presentViewController:(UIViewController *)vc
-                     animated:(BOOL)animated
-                   completion:(void (^)(void))completion {
-    if (SGPremiumEnabled() && SGPremiumIsUpsellVC(vc)) {
-        SGLog(@"suppressed upsell VC");
-        return;
-    }
-    %orig;
-}
-%end
-
-%hook SPTPopupManager
-- (void)presentPopup:(id)popup {
-    if (!SGPremiumEnabled()) return %orig;
-    NSString *n = popup ? NSStringFromClass([popup class]) : nil;
-    if (n && ([n localizedCaseInsensitiveContainsString:@"Premium"] ||
-              [n localizedCaseInsensitiveContainsString:@"Upsell"])) {
-        SGLog(@"suppressed upsell popup");
-        return;
-    }
-    %orig;
-}
-%end
-
-// ─── layer 4: on-demand / skip gate ───────────────────────
-%hook SPTAppRemoteUserCapabilities
-- (BOOL)canPlayOnDemand { return SGPremiumEnabled() ? YES : %orig; }
-%end
-
-%hook SPTPlayerService
-- (BOOL)isPremiumUser { return SGPremiumEnabled() ? YES : %orig; }
-%end
-EOF
-
-echo "== wrote SGPremium.h and SGPremium.x"
-
-if [[ -f tweak/Sources/Core/SGPremium.x ]]; then
-  echo "== SGPremium.x present under tweak/Sources/Core"
-else
-  echo "!! SGPremium.x missing"
-  exit 1
+if [[ -e tweak/Sources/Core/SGPremium.x || -e tweak/Sources/Core/SGPremium.h ]]; then
+    echo "FAIL  the old Core/SGPremium files are back; delete them, they are not built from"
+    fails=$((fails + 1))
 fi
 
-echo "== next: make -C tweak package"
+if [[ $fails -ne 0 ]]; then
+    echo "== $fails check(s) failed"
+    exit 1
+fi
+
+echo "== the Spoof Premium chain is whole"
+echo "== next: make -C tweak package   (or make release for an IPA)"

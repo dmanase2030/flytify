@@ -12,7 +12,7 @@
 %end
 
 %ctor {
-    if (YES) return;
+    if (!SGFakePremiumOn()) return;
     %init;
     SGRequireClasses(@[@"_TtC31Preferences_CorePreferencesImpl28SPTPreferencesImplementation"]);
 }

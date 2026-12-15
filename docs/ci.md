@@ -32,9 +32,7 @@ Rename `.zip` to `.ipa` if your browser did.
 - it is not a valid zip, has unsafe paths, or has a file named like the old Premium spoofer,
 - there is not exactly one `Payload/*.app`, or `Info.plist` does not parse or lacks the bundle id, executable and version,
 - the file is not named `vitrine-<version>.ipa` with the version in `version.txt`, or the tweak dylib does not contain that version,
-- `Frameworks/spotifyglass.dylib` is missing, or the Spotify executable has no load command for it (the tweak was not injected),
-- any `SGPremium` string is in the app's binaries, or `SPTPremiumService` in the tweak's own binaries. Spotify's own
-  binary may name its own classes, so that second string is only checked in what this project adds.
+- `Frameworks/spotifyglass.dylib` is missing, or the Spotify executable has no load command for it (the tweak was not injected).
 
 
 ## Deploy

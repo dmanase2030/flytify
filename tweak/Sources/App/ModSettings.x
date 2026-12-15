@@ -387,7 +387,7 @@ static UIViewController *modSettingsPage(void) {
             // Vibrations hook Spotify's own controls and its audio, so they answer under either look.
             pageRow(@"Vibrations", @"Haptics that follow the music", @"waveform",
                     ^UIViewController *{ return SGVibrationsSettingsPage(); }),
-            pageRow(@"Ads & privacy", @"Ads, upsells and tracking", @"hand.raised.fill",
+            pageRow(@"Premium, ads & privacy", @"Premium spoof, ads, upsells and tracking", @"hand.raised.fill",
                     ^UIViewController *{ return SGAdsSettingsPage(); }),
         ]),
         SGSection(@"Advanced", @[
