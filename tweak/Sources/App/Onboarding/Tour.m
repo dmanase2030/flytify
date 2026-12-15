@@ -190,7 +190,7 @@ static const CGFloat kLogoRadius = 22;
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.isAccessibilityElement = YES;
-    self.accessibilityLabel = @"Vitrine";
+    self.accessibilityLabel = @"Flytify";
     self.accessibilityTraits = UIAccessibilityTraitImage;
 
     _pane = [UIView new];
@@ -311,7 +311,7 @@ static const CGFloat kLogoRadius = 22;
 
 #pragma mark - the tour
 
-// One page, the two choices worth making now under Vitrine's logo: the redesign or Spotify's own look, and
+// One page, the two choices worth making now under Flytify's logo: the redesign or Spotify's own look, and
 // Spotify without its ads. Everything else waits in Mod Settings; a card of pointers names what people miss there.
 @interface SGOnboardingController : UIViewController
 @end
@@ -387,7 +387,7 @@ static BOOL adFree(void) {
     return note;
 }
 
-// The redesign is the look Vitrine is built around, so picking it needs no note on iOS 26. Legacy is
+// The redesign is the look Flytify is built around, so picking it needs no note on iOS 26. Legacy is
 // told what it goes without; below 26 the redesign is told it is untested, with the way to report it.
 - (void)updateNote {
     BOOL untested = _redesigned.selected && !SGRedesignAvailable();

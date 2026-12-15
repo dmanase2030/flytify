@@ -108,7 +108,7 @@ static UIView *homeIconTile(NSString *symbol, CGFloat side, BOOL filled) {
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     UIColor *secondary = [UIColor colorWithWhite:1 alpha:0.55];
-    _eyebrow = homeLabel(@"VITRINE", [UIFont systemFontOfSize:11 weight:UIFontWeightHeavy], SGGreen());
+    _eyebrow = homeLabel(@"FLYTIFY", [UIFont systemFontOfSize:11 weight:UIFontWeightHeavy], SGGreen());
     _title = homeLabel(@"Mod Settings", [UIFont systemFontOfSize:30 weight:UIFontWeightBold], UIColor.whiteColor);
     _subtitle = homeLabel(@"Everything the mod changes, in one place.",
                           [UIFont systemFontOfSize:13], secondary);
@@ -398,7 +398,7 @@ static UIViewController *modSettingsPage(void) {
         ]),
         SGSection(nil, @[mod]),
     ]];
-    SGModPage *page = [[SGModPage alloc] initWithTitle:@"Vitrine" intro:nil sections:sections footer:nil];
+    SGModPage *page = [[SGModPage alloc] initWithTitle:@"Flytify" intro:nil sections:sections footer:nil];
     page.tiles = YES;
 
     // The header drives the same rows the Look section carries: the hero switch stores and
