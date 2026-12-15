@@ -177,18 +177,18 @@ static NSArray<NSString *> *backgroundNotes(void) {
 // The card on screen with Animated and no clip in it: one is looked up, and shown once it is in.
 - (void)didMoveToWindow {
     [super didMoveToWindow];
-    if (self.window && !_motion && SGRPlayerBackground() == SGRPlayerBackgroundAnimated) [self reloadBackgroundAnimated:NO];
+    if (self.window && !_motion && SGRPlayerBackgroundStored() == SGRPlayerBackgroundAnimated) [self reloadBackgroundAnimated:NO];
 }
 
 // The background chosen, read again; a new one crosses over when animated. The clip is the one playing, or
 // looked up, when this is called: a track changed while the page shows keeps the last one until the page
 // appears again. A clip is looked up only while the card is in a window.
 - (void)reloadBackgroundAnimated:(BOOL)animated {
-    SGRPlayerBackgroundKind kind = SGRPlayerBackground();
+    SGRPlayerBackgroundKind kind = SGRPlayerBackgroundStored();
     __weak SGRPlayerShowcase *weakSelf = self;
     void (^arrived)(void) = !self.window ? nil : ^{
         SGRPlayerShowcase *showcase = weakSelf;
-        if (showcase.window && !showcase->_motion && SGRPlayerBackground() == SGRPlayerBackgroundAnimated) [showcase reloadBackgroundAnimated:YES];
+        if (showcase.window && !showcase->_motion && SGRPlayerBackgroundStored() == SGRPlayerBackgroundAnimated) [showcase reloadBackgroundAnimated:YES];
     };
     void (^apply)(void) = ^{
         self->_field.flows = kind == SGRPlayerBackgroundColours;
@@ -264,7 +264,7 @@ static NSArray<NSString *> *backgroundNotes(void) {
 }
 
 - (void)showNote {
-    _note.text = backgroundNotes()[(NSUInteger)SGRPlayerBackground()];
+    _note.text = backgroundNotes()[(NSUInteger)SGRPlayerBackgroundStored()];
     [self.view setNeedsLayout];
 }
 
@@ -302,7 +302,7 @@ static NSArray<NSString *> *backgroundNotes(void) {
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
     // The player's ⋯ menu can switch Animated and Fluid while the page is away.
-    self.backgrounds.selectedSegmentIndex = SGRPlayerBackground();
+    self.backgrounds.selectedSegmentIndex = SGRPlayerBackgroundStored();
     [self showNote];
     [self.showcase reloadTrack];
     [self.showcase reloadBackgroundAnimated:NO];
@@ -311,6 +311,12 @@ static NSArray<NSString *> *backgroundNotes(void) {
 - (void)backgroundPicked {
     NSInteger kind = self.backgrounds.selectedSegmentIndex;
     SGSetInt(SGRKeyPlayerBackground, kind);
+    // Picking by hand ends the shuffle, and the player takes the pick up at once.
+    if (SGRPlayerBackgroundShuffleOn()) {
+        SGSetEnabled(SGRKeyPlayerBackgroundShuffle, NO);
+        SGRPlayerBackgroundShuffleChanged();
+        [self.tableView reloadData];
+    }
     [self.showcase reloadBackgroundAnimated:YES];
     [self showNote];
     [self refreshVisibility];
@@ -335,13 +341,19 @@ static SGModRow *fluidSlider(NSString *title, SGRFluidSetting setting, NSString 
 UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     SGRPlayerShowcase *showcase = [[SGRPlayerShowcase alloc] initWithFrame:CGRectMake(0, 0, 320, kCardMinHeight)];
     UISegmentedControl *backgrounds = [[UISegmentedControl alloc] initWithItems:SGRPlayerBackgroundNames()];
-    backgrounds.selectedSegmentIndex = SGRPlayerBackground();
+    backgrounds.selectedSegmentIndex = SGRPlayerBackgroundStored();
     backgrounds.accessibilityLabel = @"Background";
     backgrounds.apportionsSegmentWidthsByContent = YES;
 
+    SGModRow *shuffle = SGOptionRow(@"New background each song",
+                                    @"A different background for every song, picked from all five. "
+                                    @"Your choice above is kept for when this is off",
+                                    SGRKeyPlayerBackgroundShuffle);
+    shuffle.appliesAtOnce = YES;   // picked at once, then on every track change (PlayerField.x)
+    shuffle.changed = ^(BOOL on) { SGRPlayerBackgroundShuffleChanged(); };
     SGModRow *lowData = SGOptionRow(@"Download in Low Data Mode", @"Up to about 7 MB a song", SGKeyMotionLowData);
     lowData.appliesAtOnce = YES;   // read on each artwork request
-    lowData.visible = ^BOOL { return SGRPlayerBackground() == SGRPlayerBackgroundAnimated; };
+    lowData.visible = ^BOOL { return SGRPlayerBackgroundShuffleOn() || SGRPlayerBackgroundStored() == SGRPlayerBackgroundAnimated; };
     SGModRow *sources = SGMotionSourcesRow();
     sources.appliesAtOnce = YES;
     sources.visible = lowData.visible;
@@ -356,10 +368,10 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
         fluidSlider(@"Speed", SGRFluidSpeed, @"%"), fluidSlider(@"Warp", SGRFluidWarp, @"%"), fluidSlider(@"Blur", SGRFluidBlur, @""),
         fluidSlider(@"Saturation", SGRFluidSaturation, @"%"), fluidSlider(@"Brightness", SGRFluidBrightness, @"%"), reset,
     ];
-    for (SGModRow *row in fluid) row.visible = ^BOOL { return SGRPlayerBackground() == SGRPlayerBackgroundFluid; };
+    for (SGModRow *row in fluid) row.visible = ^BOOL { return SGRPlayerBackgroundShuffleOn() || SGRPlayerBackgroundStored() == SGRPlayerBackgroundFluid; };
 
     NSMutableArray<SGModSection *> *sections = [NSMutableArray arrayWithObjects:
-        SGSection(nil, @[sources, lowData]),
+        SGSection(nil, @[shuffle, sources, lowData]),
         SGNotedSection(nil, fluid, @"Brightness above 100% can make white text harder to read. A paused song holds the "
                                    @"background still. Animated and Visualizer use these where they show Fluid."),
         SGNotedSection(@"Controls", @[SGSwitchRow(@"Volume", nil, SGRKeyPlayerVolume),
@@ -371,7 +383,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     [sections addObjectsFromArray:more];
     // Fluid, Animated and Visualizer share the field (PlayerMotion.x reads the choice on every track, PlayerVisualiser.m
     // on the field's layout); Still and Colors are a field of another kind, made once a launch (PlayerField.x).
-    NSString *footer = @"Fluid, Animated and Visualizer change with the next song. Still, Colors and Hide on the player apply after you restart Spotify.";
+    NSString *footer = @"Fluid, Animated and Visualizer change with the next song, and New background each song picks among all five. Still, Colors and Hide on the player apply after you restart Spotify.";
     SGRPlayerPage *page = [[SGRPlayerPage alloc] initWithTitle:@"Player" intro:nil sections:sections footer:footer];
     page.needsRestart = YES;   // the footer: Still, Colors and Hide on the player need one
     weakPage = page;

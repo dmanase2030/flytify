@@ -502,6 +502,11 @@ void SGRPlayerVisualiserUpdate(void) {
 void SGRPlayerMenuSetBackground(SGRPlayerBackgroundKind kind) {
     SGRPlayerBackgroundKind current = SGRPlayerBackground();
     if (!SGPlayerMenuOffersAnimatedArtwork() || kind < SGRPlayerBackgroundFluid || kind == current) return;
+    // Picking by hand ends the shuffle: the pick is the choice from here.
+    if (SGRPlayerBackgroundShuffleOn()) {
+        SGSetEnabled(SGRKeyPlayerBackgroundShuffle, NO);
+        SGRPlayerBackgroundShuffleChanged();
+    }
     // Animated's own switch lets the clip go or looks it up, and calls back here.
     if (kind == SGRPlayerBackgroundAnimated || current == SGRPlayerBackgroundAnimated) SGPlayerMenuSetAnimatedArtwork(kind == SGRPlayerBackgroundAnimated);
     if (kind != SGRPlayerBackgroundAnimated) SGSetInt(SGRKeyPlayerBackground, kind);

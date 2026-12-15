@@ -49,7 +49,18 @@ typedef NS_ENUM(NSInteger, SGRPlayerBackgroundKind) {
     SGRPlayerBackgroundVisualiser, // a spectrum of the song over Fluid held still (PlayerVisualiser.m)
 };
 // The player's ⋯ menu switches between the last three, which share the Fluid field, without a restart.
-SGRPlayerBackgroundKind SGRPlayerBackground(void);
+// With New background each song on, the kind in force is a different one picked on every track change
+// and the stored choice is left alone, so turning it off goes back to that choice.
+#define SGRKeyPlayerBackgroundShuffle @"spotifyglass.redesign.player.backgroundShuffle"   // off until switched on
+SGRPlayerBackgroundKind SGRPlayerBackground(void);         // the kind in force, shuffled or stored
+SGRPlayerBackgroundKind SGRPlayerBackgroundStored(void);   // the Player page's choice, shuffle aside
+BOOL SGRPlayerBackgroundShuffleOn(void);
+// The Player page's shuffle switch was flipped: on picks a kind for the song playing, off goes back to
+// the stored choice, either at once (PlayerField.x).
+void SGRPlayerBackgroundShuffleChanged(void);
+// The kind in force changed under the player: the Animated artwork is looked up again or let go
+// (PlayerMotion.x).
+void SGRPlayerMotionBackgroundChanged(void);
 // The names of the choices, in order.
 NSArray<NSString *> *SGRPlayerBackgroundNames(void);
 

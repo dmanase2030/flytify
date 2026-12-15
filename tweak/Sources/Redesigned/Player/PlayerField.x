@@ -41,9 +41,53 @@ SGRArtworkField *SGRPlayerField(void) {
     return sg_field;
 }
 
-SGRPlayerBackgroundKind SGRPlayerBackground(void) {
+SGRPlayerBackgroundKind SGRPlayerBackgroundStored(void) {
     NSInteger kind = SGInt(SGRKeyPlayerBackground, SGEnabled(SGRKeyPlayerMotion) ? SGRPlayerBackgroundColours : SGRPlayerBackgroundStill);
     return kind >= SGRPlayerBackgroundStill && kind <= SGRPlayerBackgroundVisualiser ? kind : SGRPlayerBackgroundColours;
+}
+
+BOOL SGRPlayerBackgroundShuffleOn(void) {
+    return SGHidden(SGRKeyPlayerBackgroundShuffle);
+}
+
+// The kind the shuffle picked for the song playing, -1 for none picked yet.
+static NSInteger sg_shuffledKind = -1;
+
+SGRPlayerBackgroundKind SGRPlayerBackground(void) {
+    if (SGRPlayerBackgroundShuffleOn() && sg_shuffledKind >= 0) return (SGRPlayerBackgroundKind)sg_shuffledKind;
+    return SGRPlayerBackgroundStored();
+}
+
+// The field, the clip and the hills take the kind in force again, at once.
+static void applyBackground(void) {
+    SGRPlayerBackgroundKind kind = SGRPlayerBackground();
+    if (sg_field) {
+        sg_field.flows = kind == SGRPlayerBackgroundColours;
+        sg_field.fluid = kind >= SGRPlayerBackgroundFluid;
+    }
+    SGRPlayerMotionBackgroundChanged();
+    SGRPlayerVisualiserUpdate();
+    SGRPlayerHoldField();
+}
+
+// A kind other than the one in force, for the song now playing.
+static void pickShuffledBackground(void) {
+    SGRPlayerBackgroundKind current = SGRPlayerBackground(), kind;
+    do {
+        kind = (SGRPlayerBackgroundKind)arc4random_uniform(SGRPlayerBackgroundVisualiser + 1);
+    } while (kind == current);
+    sg_shuffledKind = kind;
+    SGLog(@"redesign player: background shuffled to %@", SGRPlayerBackgroundNames()[(NSUInteger)kind]);
+    applyBackground();
+}
+
+void SGRPlayerBackgroundShuffleChanged(void) {
+    if (SGRPlayerBackgroundShuffleOn()) {
+        pickShuffledBackground();
+        return;
+    }
+    sg_shuffledKind = -1;
+    applyBackground();
 }
 
 NSArray<NSString *> *SGRPlayerBackgroundNames(void) {
@@ -190,6 +234,7 @@ static void publishCover(void) {
     NSString *track = SGURIString(state.track.URI);
     if (!track || [track isEqualToString:_track]) return;
     _track = track;
+    if (SGRPlayerBackgroundShuffleOn()) pickShuffledBackground();
     for (NSNumber *delay in @[@0.3, @1, @2.5]) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ publishCover(); });
     }

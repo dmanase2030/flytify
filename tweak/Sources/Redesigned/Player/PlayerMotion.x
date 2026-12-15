@@ -677,10 +677,16 @@ void SGPlayerMenuSetAnimatedArtwork(BOOL on) {
 %end
 %end
 
+void SGRPlayerMotionBackgroundChanged(void) {
+    // The follower walks the playing track again under the kind now in force: Animated looks its clip
+    // up, anything else lets the clip go (beginTrack reads the kind).
+    if (sg_follower) [sg_follower restart];
+}
+
 %ctor {
     if (!SGRedesignedUI()) return;
-    SGRPlayerBackgroundKind background = SGRPlayerBackground();
-    if (background < SGRPlayerBackgroundFluid) return;
+    // The shuffle can land on Animated from any stored choice, so it keeps the follower too.
+    if (SGRPlayerBackgroundStored() < SGRPlayerBackgroundFluid && !SGRPlayerBackgroundShuffleOn()) return;
     sg_videos = [NSHashTable weakObjectsHashTable];
     // Here rather than on the clip's view, which is gone while they hold it off: the track is walked again
     // as either changes. The power state is reported off the main thread, which must not wait for main
