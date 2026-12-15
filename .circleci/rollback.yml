@@ -51,7 +51,7 @@ jobs:
               echo "scripts/$f is not on this branch, fetching it from $SCRIPTS_REF"
               printf 'header = "Authorization: Bearer %s"\n' "$GITHUB_TOKEN" | curl -fsS -K - \
                 -H "Accept: application/vnd.github.raw" -o "scripts/$f" \
-                "https://api.github.com/repos/dmanase2030/vitrine/contents/scripts/$f?ref=$SCRIPTS_REF"
+                "https://api.github.com/repos/dmanase2030/flytify/contents/scripts/$f?ref=$SCRIPTS_REF"
             done
       - run:
           name: Check the release has its IPA

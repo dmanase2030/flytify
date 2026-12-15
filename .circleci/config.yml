@@ -6,7 +6,7 @@ version: 2.1
 #             with ipa_url set: lint is skipped; build-ipa then validate-release (the old "ipa" behaviour, plus validation).
 #   deploy    needs ipa_url. preflight-release, tweak-lint, build-ipa, validate-release, deploy-release.
 #             deploy-release makes a DRAFT, prerelease GitHub Release v<version>-build.<pipeline number> on
-#             dmanase2030/vitrine with the IPA attached, and logs a CircleCI deploy marker (component vitrine,
+#             dmanase2030/flytify with the IPA attached, and logs a CircleCI deploy marker (component vitrine,
 #             environment sideload).
 #   rollback  needs rollback_tag (a tag deploy made). rollback-release checks the release and its IPA, re-validates
 #             the IPA, makes that release the [CURRENT] one and logs a rollback deploy marker.
@@ -43,7 +43,7 @@ commands:
             set +x
             if [ -z "${GITHUB_TOKEN:-}" ]; then
               echo "GITHUB_TOKEN is not set. Add it in CircleCI: Project Settings > Environment Variables" >&2
-              echo "(a GitHub fine-grained token for dmanase2030/vitrine with Contents: read and write). See docs/ci.md." >&2
+              echo "(a GitHub fine-grained token for dmanase2030/flytify with Contents: read and write). See docs/ci.md." >&2
               echo "FAILURE_REASON='GITHUB_TOKEN is not set in the CircleCI project'" > failure_reason.env
               exit 1
             fi

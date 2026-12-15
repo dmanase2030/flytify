@@ -15,7 +15,7 @@ Start any of them from CircleCI: open the project, choose **Trigger Pipeline**, 
 
 Deploy and rollback talk to GitHub. In CircleCI go to **Project Settings > Environment Variables > Add Environment
 Variable** and add `GITHUB_TOKEN`. Create it at GitHub > Settings > Developer settings > Fine-grained tokens, for the
-repository `dmanase2030/vitrine` only, permission **Contents: Read and write**. Nothing else is needed. Build and
+repository `dmanase2030/flytify` only, permission **Contents: Read and write**. Nothing else is needed. Build and
 lint never use it. Deploy fails in the first seconds ("GITHUB_TOKEN is not set") if it is missing.
 
 ## Build

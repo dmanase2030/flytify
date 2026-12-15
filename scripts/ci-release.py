@@ -14,7 +14,7 @@ The token is never printed.
 """
 import argparse, http.client, json, os, sys, urllib.error, urllib.parse, urllib.request
 
-REPO = os.environ.get("GITHUB_REPOSITORY_SLUG", "dmanase2030/vitrine")
+REPO = os.environ.get("GITHUB_REPOSITORY_SLUG", "dmanase2030/flytify")
 API = "https://api.github.com"
 CURRENT = "[CURRENT] "
 
