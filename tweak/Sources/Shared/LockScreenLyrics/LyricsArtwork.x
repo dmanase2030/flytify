@@ -31,6 +31,7 @@ static const double kShortest = 2, kLongest = 8;
 @property (nonatomic, copy) NSString *previous, *line, *next;   // nil for none
 @property (nonatomic) UIImage *cover;
 @property (nonatomic) SGLyricsClipStyle style;
+@property (nonatomic) SGLyricsClipDesign design;
 @property (nonatomic) NSURL *motion;          // the moving artwork under the words, nil for the blurred cover
 @property (nonatomic) double from, seconds;   // where in the song the clip starts and how long it is
 @end
@@ -116,12 +117,13 @@ static NSURL *clipFile(NSString *artworkID) {
 static UIImage *previewFor(NSString *artworkID, SGLockLine *line, CGSize size) {
     UIImage *preview = [sg_previews objectForKey:artworkID];
     if (preview) return preview;
-    BOOL tryMotion = line.motion && !motionFailed(line.motion);
+    // A design other than Classic draws over the cover, so moving artwork carries only Classic.
+    BOOL tryMotion = line.motion && line.design == SGLyricsClipDesignClassic && !motionFailed(line.motion);
     CGImageRef frame = tryMotion ? SGLyricsClipMotionFrame(line.motion, line.previous, line.line, line.next, line.from) : NULL;
     if (tryMotion && !frame) markMotionFailed(line.motion, artworkID);
     if (!frame) {
         CGImageRef backdrop = copyBackdropFor(line.cover, size);
-        frame = SGLyricsClipFrame(backdrop, line.line, line.next, size);
+        frame = SGLyricsClipFrame(backdrop, line.cover.CGImage, line.line, line.next, size, line.design);
         CGImageRelease(backdrop);
     }
     if (frame) [sg_previews setObject:(preview = [UIImage imageWithCGImage:frame]) forKey:artworkID];
@@ -135,13 +137,13 @@ static BOOL writeClip(NSString *artworkID, SGLockLine *line, CGSize size) {
     NSURL *file = clipFile(artworkID);
     if ([NSFileManager.defaultManager fileExistsAtPath:file.path]) return YES;
     CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
-    BOOL tryMotion = line.motion && !motionFailed(line.motion);
+    BOOL tryMotion = line.motion && line.design == SGLyricsClipDesignClassic && !motionFailed(line.motion);
     BOOL over = tryMotion && SGLyricsClipWriteOverMotion(file, line.motion, line.previous, line.line, line.next, line.from, line.seconds);
     if (tryMotion && !over) markMotionFailed(line.motion, artworkID);
     BOOL ok = over;
     if (!ok) {
         CGImageRef backdrop = copyBackdropFor(line.cover, size);
-        ok = SGLyricsClipWrite(file, backdrop, line.line, line.next, size, line.style);
+        ok = SGLyricsClipWrite(file, backdrop, line.cover.CGImage, line.line, line.next, size, line.style, line.design);
         CGImageRelease(backdrop);
     }
     // The first few of a launch of each kind, and any that fails: one a line would fill the log.
@@ -214,7 +216,7 @@ void SGLyricsArtworkSetMotion(NSString *uri, NSURL *file) {
 // What the artwork for line `index` shows, `resting` once its break has come (index -1, before the first line,
 // always rests). Over moving artwork, the stretch of song from when it shows until the next artwork does.
 static SGLockLine *lineAt(NSArray<SGKaraokeLine *> *lines, NSInteger index, BOOL resting, NSURL *motion,
-                          UIImage *cover, SGLyricsClipStyle style) {
+                          UIImage *cover, SGLyricsClipStyle style, SGLyricsClipDesign design) {
     SGLockLine *shown = [SGLockLine new];
     // Resting, the line sung is let go and the one coming shows alone.
     shown.line = resting ? nil : textAt(lines, index);
@@ -222,6 +224,7 @@ static SGLockLine *lineAt(NSArray<SGKaraokeLine *> *lines, NSInteger index, BOOL
     shown.previous = motion && !resting ? textAt(lines, index - 1) : nil;
     shown.cover = cover;
     shown.style = style;
+    shown.design = design;
     shown.motion = motion;
     NSInteger start = index < 0 ? 0 : resting ? SGKaraokeSungEnd(lines[index]) + kBreakMs : lines[index].start;
     NSInteger end = index + 1 < (NSInteger)lines.count ? lines[index + 1].start : index < 0 ? start : SGKaraokeSungEnd(lines[index]) + kBreakMs;
@@ -268,6 +271,9 @@ static void tick(void) {
         BOOL nextFarOff = index + 1 == (NSInteger)lines.count || lines[index + 1].start - position > kBreakMs;
         BOOL resting = index < 0 || (position > SGKaraokeSungEnd(lines[index]) + kBreakMs && nextFarOff);
         SGLyricsClipStyle style = (SGLyricsClipStyle)SGInt(SGKeyLockScreenLyricsStyle, SGLyricsClipStill);
+        NSInteger designValue = SGInt(SGKeyLockScreenLyricsDesign, SGLyricsClipDesignClassic);
+        SGLyricsClipDesign design = designValue >= SGLyricsClipDesignClassic && designValue <= SGLyricsClipDesignMessages
+            ? (SGLyricsClipDesign)designValue : SGLyricsClipDesignClassic;
         NSURL *motion = SGLockScreenArtwork() == SGLockArtworkMotionLyrics && [sg_motionURI isEqualToString:SGURIString(state.track.URI)]
             ? sg_motion : nil;
         if (motion && motionFailed(motion)) motion = nil;
@@ -279,7 +285,7 @@ static void tick(void) {
             told = CFAbsoluteTimeGetCurrent();
             motion = nil;
         }
-        NSString *look = SGLyricsClipLook(motion, style);
+        NSString *look = SGLyricsClipLook(motion, style, design);
         NSString *artworkID = [NSString stringWithFormat:@"%@-%ld%@-%@", trackID, (long)index, resting ? @"r" : @"", look];
         if ([artworkID isEqualToString:sg_shownID]) return;
         // Spotify's request block for its cover, read on main and kept once it is this track's.
@@ -295,11 +301,11 @@ static void tick(void) {
         setShown(artworkID);
         SGLockMotionShowPlain(NO);
         SGNowPlayingSetExtras(@"lyrics", @{MPNowPlayingInfoProperty3x4AnimatedArtwork:
-                                               artworkFor(artworkID, lineAt(lines, index, resting, motion, sg_cover, style))},
+                                               artworkFor(artworkID, lineAt(lines, index, resting, motion, sg_cover, style, design))},
                               state.track.trackTitle);
         if (index + 1 < (NSInteger)lines.count) {
             NSString *ahead = [NSString stringWithFormat:@"%@-%ld-%@", trackID, (long)index + 1, look];
-            drawAhead(ahead, lineAt(lines, index + 1, NO, motion, sg_cover, style));
+            drawAhead(ahead, lineAt(lines, index + 1, NO, motion, sg_cover, style, design));
         }
     }
 }

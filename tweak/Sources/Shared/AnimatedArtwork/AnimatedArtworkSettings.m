@@ -18,10 +18,18 @@ SGLockArtwork SGLockScreenArtwork(void) {
 NSArray *SGLockScreenMotionRows(void) {
     if (@available(iOS 26.0, *)) {
         SGLockScreenArtwork();   // moves the old switch over before the row reads the new key
-        SGModRow *style = SGChoiceRow(@"Lyrics style", @"Still draws each line once; Animated breathes the cover behind it. "
+        SGModRow *style = SGChoiceRow(@"Lyrics motion", @"Still draws each line once; Animated breathes the cover behind it. "
                                                        @"With moving artwork, for songs that have none",
                                       SGKeyLockScreenLyricsStyle, @[@"Still", @"Animated"], 0);
         style.visible = ^BOOL { return SGLockArtworkShowsLyrics(SGLockScreenArtwork()); };
+        SGModRow *design = SGChoiceRow(@"Artwork look", @"How the line is set over the cover. A look other than Classic "
+                                                         @"draws over the cover, not the moving artwork",
+                                       SGKeyLockScreenLyricsDesign,
+                                       @[@"Classic", @"Vinyl", @"Poster", @"Polaroid", @"Messages"], 0);
+        design.choiceNotes = @[@"The words over the blurred cover", @"The cover as a record's label, the line under it",
+                               @"The line set large and bold", @"The cover in a white frame, the line as its caption",
+                               @"The line in a chat bubble"];
+        design.visible = style.visible;
         SGModRow *lowData = SGOptionRow(@"Download in Low Data Mode", @"Moving artwork, up to about 7 MB a song", SGKeyMotionLowData);
         lowData.visible = ^BOOL {
             SGLockArtwork artwork = SGLockScreenArtwork();
@@ -40,8 +48,8 @@ NSArray *SGLockScreenMotionRows(void) {
                         SGLockArtworkOff);
         // Read on every track (LockScreenMotion.x, LyricsArtwork.x), so none of these
         // waits for a restart, whatever the page's intro says for its other rows.
-        for (SGModRow *row in @[artwork, style, star, sources, lowData]) row.appliesAtOnce = YES;
-        return @[artwork, style, star, sources, lowData];
+        for (SGModRow *row in @[artwork, style, design, star, sources, lowData]) row.appliesAtOnce = YES;
+        return @[artwork, style, design, star, sources, lowData];
     }
     return @[SGLockScreenArtworkNeedsRow()];
 }

@@ -9,14 +9,28 @@ typedef NS_ENUM(NSInteger, SGLyricsClipStyle) {
     SGLyricsClipAnimated,    // the cover breathes behind the words, in a loop
 };
 
+// How the line is set over the cover, apart from whether it moves. Classic is the words alone over the
+// blurred cover, as they have always been; the rest draw the sharp cover into the frame. A design other
+// than Classic is drawn over the cover even where moving artwork could carry the words.
+typedef NS_ENUM(NSInteger, SGLyricsClipDesign) {
+    SGLyricsClipDesignClassic = 0,
+    SGLyricsClipDesignVinyl,     // the cover as a record's label, the line under the disc
+    SGLyricsClipDesignPoster,    // the line set large and bold over the cover
+    SGLyricsClipDesignPolaroid,  // the cover in a white frame, the line as its caption
+    SGLyricsClipDesignMessages,  // the line in a chat bubble over the blurred cover
+};
+
 // The 3:4 size of a clip `pixels` wide, both sides a multiple of 16 for the encoder.
 CGSize SGLyricsClipSize(CGFloat pixels);
 // The cover blurred and darkened to fill `size`, made once per track; a dark field for a NULL cover.
 CGImageRef SGLyricsClipBackdrop(CGImageRef cover, CGSize size) CF_RETURNS_RETAINED;
-// The clip's first frame, for the lock screen's preview image. `line` or `next` may be nil.
-CGImageRef SGLyricsClipFrame(CGImageRef backdrop, NSString *line, NSString *next, CGSize size) CF_RETURNS_RETAINED;
+// The clip's first frame, for the lock screen's preview image. `line` or `next` may be nil; `cover` is
+// the sharp cover a design draws, NULL for none (the design then draws its shapes over the backdrop).
+CGImageRef SGLyricsClipFrame(CGImageRef backdrop, CGImageRef cover, NSString *line, NSString *next, CGSize size,
+                             SGLyricsClipDesign design) CF_RETURNS_RETAINED;
 // Writes the clip as H.264 to `file`, replacing it, and returns once it is written; NO if it was not.
-BOOL SGLyricsClipWrite(NSURL *file, CGImageRef backdrop, NSString *line, NSString *next, CGSize size, SGLyricsClipStyle style);
+BOOL SGLyricsClipWrite(NSURL *file, CGImageRef backdrop, CGImageRef cover, NSString *line, NSString *next, CGSize size,
+                       SGLyricsClipStyle style, SGLyricsClipDesign design);
 
 // The words over moving artwork instead: `motion` is a local video, played from `from` seconds into the
 // song, taken round its length, for `seconds`, round its end as often as needed; when the video is no
@@ -26,9 +40,9 @@ BOOL SGLyricsClipWrite(NSURL *file, CGImageRef backdrop, NSString *line, NSStrin
 // one that does not read. Blocks, so never on the main queue.
 BOOL SGLyricsClipWriteOverMotion(NSURL *file, NSURL *motion, NSString *previous, NSString *line, NSString *next,
                                  double from, double seconds);
-// The end of a line's artwork ID, so a clip kept under it is the one wanted: the style, which a clip falling
+// The end of a line's artwork ID, so a clip kept under it is the one wanted: the style and the design, which a clip falling
 // back to the cover is drawn in, and with moving artwork m and the first 16 characters of its file's name (the
 // store names files by a SHA-1 of their address), so another video for the track redraws the line showing.
-NSString *SGLyricsClipLook(NSURL *motion, SGLyricsClipStyle style);
+NSString *SGLyricsClipLook(NSURL *motion, SGLyricsClipStyle style, SGLyricsClipDesign design);
 // That clip's first frame, for the preview image, NULL where the clip would not be written.
 CGImageRef SGLyricsClipMotionFrame(NSURL *motion, NSString *previous, NSString *line, NSString *next, double from) CF_RETURNS_RETAINED;

@@ -149,7 +149,7 @@ int main(int argc, char **argv) {
                 NSString *name = [NSString stringWithFormat:@"%@-%@.mp4", c[0], style == SGLyricsClipStill ? @"still" : @"animated"];
                 NSURL *url = [out URLByAppendingPathComponent:name];
                 CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
-                BOOL written = SGLyricsClipWrite(url, [c[0] isEqual:@"empty"] ? plain : backdrop, c[1], c[2], size, style);
+                BOOL written = SGLyricsClipWrite(url, [c[0] isEqual:@"empty"] ? plain : backdrop, cover, c[1], c[2], size, style, SGLyricsClipDesignClassic);
                 double ms = (CFAbsoluteTimeGetCurrent() - start) * 1000;
                 printf("%s\n", name.UTF8String);
                 check(written, [NSString stringWithFormat:@"written in %.0f ms", ms]);
@@ -160,7 +160,15 @@ int main(int argc, char **argv) {
                 verify(url, [c[0] isEqual:@"empty"] ? plain : backdrop, size, style, [c[1] length] || [c[2] length]);
             }
         }
-        CGImageRef preview = SGLyricsClipFrame(backdrop, @"Hold on", @"we're almost there", size);
+        // Every design's preview, saved beside the classic one to be looked at.
+        NSArray<NSString *> *designs = @[@"classic", @"vinyl", @"poster", @"polaroid", @"messages"];
+        for (SGLyricsClipDesign design = SGLyricsClipDesignClassic; design <= SGLyricsClipDesignMessages; design++) {
+            CGImageRef designed = SGLyricsClipFrame(backdrop, cover, @"Hold on to the night", @"we're almost there", size, design);
+            check(designed && CGImageGetWidth(designed) == size.width, [NSString stringWithFormat:@"the %@ preview is the clip's size", designs[design]]);
+            savePNG(designed, [out URLByAppendingPathComponent:[NSString stringWithFormat:@"preview-%@.png", designs[design]]]);
+            CGImageRelease(designed);
+        }
+        CGImageRef preview = SGLyricsClipFrame(backdrop, cover, @"Hold on", @"we're almost there", size, SGLyricsClipDesignClassic);
         check(preview && CGImageGetWidth(preview) == size.width && CGImageGetHeight(preview) == size.height, @"the preview frame is the clip's size");
         savePNG(preview, [out URLByAppendingPathComponent:@"preview.png"]);
         CGImageRelease(preview);

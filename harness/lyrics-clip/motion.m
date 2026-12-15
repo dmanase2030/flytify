@@ -256,13 +256,16 @@ int motionMain(NSURL *out, int argc, char **argv) {
     printf("artwork IDs\n");
     NSURL *a = [NSURL fileURLWithPath:@"/c/Motion/3f9a0c11d2e4b5a6978877665544332211009988.mp4"];
     NSURL *b = [NSURL fileURLWithPath:@"/c/Motion/3f9a77aa00bb11cc22dd33ee44ff556677889900.mp4"];
-    check(![SGLyricsClipLook(a, SGLyricsClipStill) isEqual:SGLyricsClipLook(a, SGLyricsClipAnimated)],
-          [NSString stringWithFormat:@"the style is in it over moving artwork (%@, %@)", SGLyricsClipLook(a, SGLyricsClipStill),
-           SGLyricsClipLook(a, SGLyricsClipAnimated)]);
-    check(![SGLyricsClipLook(a, SGLyricsClipStill) isEqual:SGLyricsClipLook(b, SGLyricsClipStill)], @"another video gives another one");
-    check([SGLyricsClipLook(a, SGLyricsClipStill) isEqual:SGLyricsClipLook([a copy], SGLyricsClipStill)], @"the same video and style give the same one");
-    check(![SGLyricsClipLook(nil, SGLyricsClipStill) isEqual:SGLyricsClipLook(a, SGLyricsClipStill)]
-          && ![SGLyricsClipLook(nil, SGLyricsClipStill) isEqual:SGLyricsClipLook(nil, SGLyricsClipAnimated)], @"over the cover, the style alone");
+    check(![SGLyricsClipLook(a, SGLyricsClipStill, SGLyricsClipDesignClassic) isEqual:SGLyricsClipLook(a, SGLyricsClipAnimated, SGLyricsClipDesignClassic)],
+          [NSString stringWithFormat:@"the style is in it over moving artwork (%@, %@)", SGLyricsClipLook(a, SGLyricsClipStill, SGLyricsClipDesignClassic),
+           SGLyricsClipLook(a, SGLyricsClipAnimated, SGLyricsClipDesignClassic)]);
+    check(![SGLyricsClipLook(a, SGLyricsClipStill, SGLyricsClipDesignClassic) isEqual:SGLyricsClipLook(b, SGLyricsClipStill, SGLyricsClipDesignClassic)], @"another video gives another one");
+    check([SGLyricsClipLook(a, SGLyricsClipStill, SGLyricsClipDesignClassic) isEqual:SGLyricsClipLook([a copy], SGLyricsClipStill, SGLyricsClipDesignClassic)], @"the same video and style give the same one");
+    check(![SGLyricsClipLook(nil, SGLyricsClipStill, SGLyricsClipDesignClassic) isEqual:SGLyricsClipLook(a, SGLyricsClipStill, SGLyricsClipDesignClassic)]
+          && ![SGLyricsClipLook(nil, SGLyricsClipStill, SGLyricsClipDesignClassic) isEqual:SGLyricsClipLook(nil, SGLyricsClipAnimated, SGLyricsClipDesignClassic)], @"over the cover, the style alone");
+    check(![SGLyricsClipLook(nil, SGLyricsClipStill, SGLyricsClipDesignClassic) isEqual:SGLyricsClipLook(nil, SGLyricsClipStill, SGLyricsClipDesignVinyl)]
+          && ![SGLyricsClipLook(a, SGLyricsClipStill, SGLyricsClipDesignClassic) isEqual:SGLyricsClipLook(a, SGLyricsClipStill, SGLyricsClipDesignPoster)],
+          @"the design is in it, over the cover and over moving artwork");
 
     // A video gone from the store or cut short fails at once, with no preview, for LyricsArtwork.x to remember.
     printf("videos that will not read\n");
@@ -287,7 +290,7 @@ int motionMain(NSURL *out, int argc, char **argv) {
     // The lyrics clip as it is, Animated, for the Mac-to-phone ratio: the phone wrote 96 such frames in about 4 s.
     CGImageRef plain = SGLyricsClipBackdrop(NULL, SGLyricsClipSize(904));
     CFAbsoluteTime start = CFAbsoluteTimeGetCurrent();
-    SGLyricsClipWrite([out URLByAppendingPathComponent:@"animated.mp4"], plain, @"Hold on", @"we're almost there", SGLyricsClipSize(904), SGLyricsClipAnimated);
+    SGLyricsClipWrite([out URLByAppendingPathComponent:@"animated.mp4"], plain, NULL, @"Hold on", @"we're almost there", SGLyricsClipSize(904), SGLyricsClipAnimated, SGLyricsClipDesignClassic);
     double animatedMs = (CFAbsoluteTimeGetCurrent() - start) * 1000;
     CGImageRelease(plain);
     printf("the Animated lyrics clip, 60 frames at 896x1200: %.0f ms, %.1f ms a frame\n", animatedMs, animatedMs / 60);

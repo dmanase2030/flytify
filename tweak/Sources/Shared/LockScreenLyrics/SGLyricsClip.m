@@ -84,16 +84,22 @@ CGImageRef SGLyricsClipBackdrop(CGImageRef cover, CGSize size) {
     return backdrop;
 }
 
-static NSAttributedString *wordsAt(NSString *previous, NSString *line, NSString *next, CGFloat fontSize, CGFloat dimAlpha) {
+// A color for the words, red green blue alpha.
+typedef struct { CGFloat r, g, b, a; } Ink;
+static const Ink kWhiteInk = {1, 1, 1, 1}, kDarkInk = {0.08, 0.08, 0.1, 1};
+
+static NSAttributedString *wordsAt(NSString *previous, NSString *line, NSString *next, CGFloat fontSize, Ink litInk, Ink dimInk,
+                                   CTTextAlignment alignment) {
     CTFontRef font = CTFontCreateUIFontForLanguage(kCTFontUIFontEmphasizedSystem, fontSize, NULL);
     CGFloat spacing = fontSize * 0.6;
     CTParagraphStyleSetting settings[] = {
         {kCTParagraphStyleSpecifierParagraphSpacingBefore, sizeof(spacing), &spacing},
+        {kCTParagraphStyleSpecifierAlignment, sizeof(alignment), &alignment},
     };
-    CTParagraphStyleRef paragraph = CTParagraphStyleCreate(settings, 1);
+    CTParagraphStyleRef paragraph = CTParagraphStyleCreate(settings, 2);
     CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-    CGFloat white[] = {1, 1, 1, 1}, dim[] = {1, 1, 1, dimAlpha};
-    CGColorRef lit = CGColorCreate(space, white), unlit = CGColorCreate(space, dim);
+    CGFloat litParts[] = {litInk.r, litInk.g, litInk.b, litInk.a}, dimParts[] = {dimInk.r, dimInk.g, dimInk.b, dimInk.a};
+    CGColorRef lit = CGColorCreate(space, litParts), unlit = CGColorCreate(space, dimParts);
     NSMutableAttributedString *words = [NSMutableAttributedString new];
     NSDictionary *base = @{(id)kCTFontAttributeName: (__bridge id)font, (id)kCTParagraphStyleAttributeName: (__bridge id)paragraph};
     NSString *texts[] = {previous, line, next};
@@ -112,26 +118,27 @@ static NSAttributedString *wordsAt(NSString *previous, NSString *line, NSString 
     return words;
 }
 
-// The words alone on a clear image the size of the clip, nil when there are none. Over moving artwork they
-// carry a shadow, the dimmed lines are less dim, and the image is only the words' box, which `drawn` gets
-// the place of in the clip.
-static CGImageRef newWords(NSString *previous, NSString *line, NSString *next, CGSize size, CGRect *drawn) CF_RETURNS_RETAINED {
+// The words alone on a clear image the size of the clip, set in `box` (Core Graphics counts up from the
+// bottom) and centered in it, nil when there are none. The font is `fontShare` of the width, made
+// smaller while the words run taller than the box. With `drawn` given the words carry a shadow and the
+// image is only their box, which `drawn` gets the place of in the clip (over moving artwork).
+static CGImageRef newWordsIn(NSString *previous, NSString *line, NSString *next, CGSize size, CGRect box, CGFloat fontShare,
+                             Ink litInk, Ink dimInk, CTTextAlignment alignment, CGRect *drawn) CF_RETURNS_RETAINED {
     if (!previous.length && !line.length && !next.length) return NULL;
-    CGFloat width = round(size.width * kColumn);
-    CGFloat fontSize = size.width * kFont;
+    CGFloat width = round(box.size.width);
+    CGFloat fontSize = size.width * fontShare;
     CTFramesetterRef setter = NULL;
     CGSize fits = CGSizeZero;
-    // A long line is set smaller until the two lines fit; past the smallest size it runs taller.
+    // A long line is set smaller until the lines fit; past the smallest size it runs taller.
     for (CGFloat scale = 1; scale >= kSmallest - 0.01; scale -= 0.1) {
         if (setter) CFRelease(setter);
-        setter = CTFramesetterCreateWithAttributedString((__bridge CFAttributedStringRef)wordsAt(previous, line, next, fontSize * scale, drawn ? kMotionNextAlpha : kNextAlpha));
+        setter = CTFramesetterCreateWithAttributedString((__bridge CFAttributedStringRef)wordsAt(previous, line, next, fontSize * scale, litInk, dimInk, alignment));
         fits = CTFramesetterSuggestFrameSizeWithConstraints(setter, CFRangeMake(0, 0), NULL, CGSizeMake(width, CGFLOAT_MAX), NULL);
-        if (fits.height <= size.height * kTallest) break;
+        if (fits.height <= box.size.height) break;
     }
     CGFloat height = ceil(fits.height) + 1;
-    // Core Graphics counts up from the bottom.
-    CGRect box = CGRectMake(round((size.width - width) / 2), round(size.height * (1 - kCentreY) - height / 2), width, height);
-    CGPathRef path = CGPathCreateWithRect(box, NULL);
+    CGRect placed = CGRectMake(round(box.origin.x), round(CGRectGetMidY(box) - height / 2), width, height);
+    CGPathRef path = CGPathCreateWithRect(placed, NULL);
     CTFrameRef frame = CTFramesetterCreateFrame(setter, CFRangeMake(0, 0), path, NULL);
     CGContextRef context = newContext(size, NULL, 0);
     if (drawn) {
@@ -147,7 +154,7 @@ static CGImageRef newWords(NSString *previous, NSString *line, NSString *next, C
     CGContextRelease(context);
     if (drawn) {
         // Out to the shadow's reach, inside the clip; an image is cut from the top, Core Graphics counts from the bottom.
-        *drawn = CGRectIntersection(CGRectIntegral(CGRectInset(box, -fontSize, -fontSize)), (CGRect){CGPointZero, size});
+        *drawn = CGRectIntersection(CGRectIntegral(CGRectInset(placed, -fontSize, -fontSize)), (CGRect){CGPointZero, size});
         CGImageRef cut = CGImageCreateWithImageInRect(words, CGRectMake(drawn->origin.x, size.height - CGRectGetMaxY(*drawn),
                                                                         drawn->size.width, drawn->size.height));
         CGImageRelease(words);
@@ -159,25 +166,186 @@ static CGImageRef newWords(NSString *previous, NSString *line, NSString *next, C
     return words;
 }
 
+// The classic words: the middle column of the clip, centered a little above its middle, white with the
+// next line dimmed; over moving artwork (`drawn` given) the dimmed lines are less dim and shadowed.
+static CGImageRef newWords(NSString *previous, NSString *line, NSString *next, CGSize size, CGRect *drawn) CF_RETURNS_RETAINED {
+    CGFloat width = round(size.width * kColumn), height = size.height * kTallest;
+    CGRect box = CGRectMake(round((size.width - width) / 2), round(size.height * (1 - kCentreY) - height / 2), width, height);
+    Ink dim = {1, 1, 1, drawn ? kMotionNextAlpha : kNextAlpha};
+    return newWordsIn(previous, line, next, size, box, kFont, kWhiteInk, dim, kCTTextAlignmentLeft, drawn);
+}
+
+#pragma mark - the designs
+
+// Where each design puts its shapes and words, as shares of the clip. The lock screen cuts the clip's
+// sides off on a taller screen, so everything keeps to the middle column (kColumn) as the words do.
+static CGRect columnBox(CGSize size, CGFloat centreY, CGFloat heightShare) {
+    CGFloat width = round(size.width * kColumn);
+    return CGRectMake(round((size.width - width) / 2), round(size.height * centreY - size.height * heightShare / 2),
+                      width, round(size.height * heightShare));
+}
+static CGRect polaroidCard(CGSize size) {
+    CGFloat width = size.width * 0.52, height = size.height * 0.64;
+    return CGRectMake(round((size.width - width) / 2), round((size.height - height) / 2), round(width), round(height));
+}
+static CGRect messageBubble(CGSize size) { return columnBox(size, 0.58, 0.26); }
+
+// The cover drawn to fill `rect`, clipped to it (a circle where `round` is its radius).
+static void drawCover(CGContextRef context, CGImageRef cover, CGRect rect, CGFloat radius) {
+    if (!cover) return;
+    CGContextSaveGState(context);
+    CGPathRef clip = CGPathCreateWithRoundedRect(rect, radius, radius, NULL);
+    CGContextAddPath(context, clip);
+    CGContextClip(context);
+    CGPathRelease(clip);
+    CGFloat scale = MAX(rect.size.width / CGImageGetWidth(cover), rect.size.height / CGImageGetHeight(cover));
+    CGSize drawn = CGSizeMake(CGImageGetWidth(cover) * scale, CGImageGetHeight(cover) * scale);
+    CGContextSetInterpolationQuality(context, kCGInterpolationHigh);
+    CGContextDrawImage(context, CGRectMake(CGRectGetMidX(rect) - drawn.width / 2, CGRectGetMidY(rect) - drawn.height / 2,
+                                           drawn.width, drawn.height), cover);
+    CGContextRestoreGState(context);
+}
+
+static void fillRounded(CGContextRef context, CGRect rect, CGFloat radius, CGFloat r, CGFloat g, CGFloat b, CGFloat a) {
+    CGPathRef path = CGPathCreateWithRoundedRect(rect, radius, radius, NULL);
+    CGContextAddPath(context, path);
+    CGContextSetRGBFillColor(context, r, g, b, a);
+    CGContextFillPath(context);
+    CGPathRelease(path);
+}
+
+// The words of a design, on a clear image the size of the clip.
+static CGImageRef wordsForDesign(NSString *line, NSString *next, CGSize size, SGLyricsClipDesign design) CF_RETURNS_RETAINED {
+    Ink dimWhite = {1, 1, 1, kNextAlpha};
+    switch (design) {
+        case SGLyricsClipDesignClassic:
+            return newWords(nil, line, next, size, NULL);
+        case SGLyricsClipDesignVinyl:
+            return newWordsIn(nil, line, next, size, columnBox(size, 0.22, 0.34), kFont, kWhiteInk, dimWhite,
+                              kCTTextAlignmentCenter, NULL);
+        case SGLyricsClipDesignPoster:
+            return newWordsIn(nil, line.uppercaseString, next, size, columnBox(size, 0.5, 0.66), 0.085, kWhiteInk,
+                              dimWhite, kCTTextAlignmentLeft, NULL);
+        case SGLyricsClipDesignPolaroid: {
+            CGRect card = polaroidCard(size);
+            CGFloat inset = size.width * 0.035;
+            CGRect caption = CGRectMake(card.origin.x + inset, card.origin.y + inset * 0.4,
+                                        card.size.width - 2 * inset, card.size.height * 0.2);
+            Ink dimDark = {0.08, 0.08, 0.1, 0.45};
+            return newWordsIn(nil, line, next, size, caption, 0.034, kDarkInk, dimDark, kCTTextAlignmentCenter, NULL);
+        }
+        case SGLyricsClipDesignMessages: {
+            // The line in the bubble, the next dimmed under it: two sets of words on one image.
+            CGRect bubble = messageBubble(size);
+            CGRect inBubble = CGRectInset(bubble, size.width * 0.045, size.height * 0.02);
+            CGImageRef sung = newWordsIn(nil, line, nil, size, inBubble, 0.042, kWhiteInk, dimWhite,
+                                         kCTTextAlignmentLeft, NULL);
+            CGImageRef coming = newWordsIn(nil, nil, next, size, columnBox(size, 0.36, 0.14), 0.038, dimWhite, dimWhite,
+                                           kCTTextAlignmentLeft, NULL);
+            if (!sung && !coming) return NULL;
+            CGContextRef context = newContext(size, NULL, 0);
+            if (sung) CGContextDrawImage(context, (CGRect){CGPointZero, size}, sung);
+            if (coming) CGContextDrawImage(context, (CGRect){CGPointZero, size}, coming);
+            CGImageRef words = CGBitmapContextCreateImage(context);
+            CGContextRelease(context);
+            CGImageRelease(sung);
+            CGImageRelease(coming);
+            return words;
+        }
+    }
+    return NULL;
+}
+
+// A design's shapes over the backdrop, before its words: the disc, the card, the bubble, or the poster's
+// extra dimming. `phase` turns the record.
+static void drawDesign(CGContextRef context, CGImageRef cover, CGSize size, SGLyricsClipDesign design, double phase) {
+    switch (design) {
+        case SGLyricsClipDesignClassic:
+            return;
+        case SGLyricsClipDesignPoster:
+            CGContextSetRGBFillColor(context, 0, 0, 0, 0.35);
+            CGContextFillRect(context, (CGRect){CGPointZero, size});
+            return;
+        case SGLyricsClipDesignVinyl: {
+            CGPoint centre = CGPointMake(size.width / 2, size.height * 0.68);
+            CGFloat radius = size.width * 0.29;
+            CGRect disc = CGRectMake(centre.x - radius, centre.y - radius, radius * 2, radius * 2);
+            CGContextSetShadow(context, CGSizeMake(0, -size.width * 0.012), size.width * 0.03);
+            fillRounded(context, disc, radius, 0.04, 0.04, 0.05, 1);
+            CGContextSetShadow(context, CGSizeZero, 0);
+            // The grooves: rings a little lighter than the disc.
+            CGContextSetRGBStrokeColor(context, 1, 1, 1, 0.07);
+            for (CGFloat ring = 0.55; ring < 0.97; ring += 0.07) {
+                CGFloat r = radius * ring;
+                CGContextSetLineWidth(context, MAX(size.width * 0.002, 1));
+                CGContextStrokeEllipseInRect(context, CGRectMake(centre.x - r, centre.y - r, r * 2, r * 2));
+            }
+            // The label is the cover, turning with the record; the hole stays.
+            CGFloat label = radius * 0.42;
+            CGRect labelRect = CGRectMake(centre.x - label, centre.y - label, label * 2, label * 2);
+            CGContextSaveGState(context);
+            CGContextTranslateCTM(context, centre.x, centre.y);
+            CGContextRotateCTM(context, (CGFloat)(phase * 2 * M_PI));
+            CGContextTranslateCTM(context, -centre.x, -centre.y);
+            drawCover(context, cover, labelRect, label);
+            CGContextRestoreGState(context);
+            if (!cover) fillRounded(context, labelRect, label, 0.85, 0.2, 0.25, 1);
+            CGFloat hole = radius * 0.045;
+            fillRounded(context, CGRectMake(centre.x - hole, centre.y - hole, hole * 2, hole * 2), hole, 0.9, 0.9, 0.92, 1);
+            return;
+        }
+        case SGLyricsClipDesignPolaroid: {
+            CGRect card = polaroidCard(size);
+            CGFloat inset = size.width * 0.035;
+            CGContextSetShadow(context, CGSizeMake(0, -size.width * 0.012), size.width * 0.035);
+            fillRounded(context, card, size.width * 0.012, 0.97, 0.97, 0.96, 1);
+            CGContextSetShadow(context, CGSizeZero, 0);
+            CGFloat side = card.size.width - 2 * inset;
+            CGRect photo = CGRectMake(card.origin.x + inset, CGRectGetMaxY(card) - inset - side, side, side);
+            fillRounded(context, photo, size.width * 0.006, 0.12, 0.12, 0.14, 1);
+            drawCover(context, cover, photo, size.width * 0.006);
+            return;
+        }
+        case SGLyricsClipDesignMessages: {
+            CGRect bubble = messageBubble(size);
+            CGFloat radius = size.width * 0.045;
+            fillRounded(context, bubble, radius, 0.04, 0.52, 1, 1);
+            // The tail, at the bubble's lower left.
+            CGContextSetRGBFillColor(context, 0.04, 0.52, 1, 1);
+            CGContextBeginPath(context);
+            CGContextMoveToPoint(context, bubble.origin.x + radius * 0.4, bubble.origin.y + radius * 0.6);
+            CGContextAddLineToPoint(context, bubble.origin.x - radius * 0.35, bubble.origin.y - radius * 0.45);
+            CGContextAddLineToPoint(context, bubble.origin.x + radius * 1.1, bubble.origin.y + radius * 0.15);
+            CGContextClosePath(context);
+            CGContextFillPath(context);
+            return;
+        }
+    }
+}
+
 // A frame `phase` of the way through the loop, 0 to 1, into `context`.
-static void drawFrame(CGContextRef context, CGImageRef backdrop, CGImageRef words, CGSize size, double phase) {
+static void drawFrame(CGContextRef context, CGImageRef backdrop, CGImageRef cover, CGImageRef words, CGSize size,
+                      SGLyricsClipDesign design, double phase) {
     CGFloat grow = kBreath * (1 - cos(2 * M_PI * phase)) / 2;
     CGRect bounds = {CGPointZero, size};
     CGContextDrawImage(context, CGRectInset(bounds, -size.width * grow / 2, -size.height * grow / 2), backdrop);
+    drawDesign(context, cover, size, design, phase);
     if (words) CGContextDrawImage(context, bounds, words);
 }
 
-CGImageRef SGLyricsClipFrame(CGImageRef backdrop, NSString *line, NSString *next, CGSize size) {
-    CGImageRef words = newWords(nil, line, next, size, NULL);
+CGImageRef SGLyricsClipFrame(CGImageRef backdrop, CGImageRef cover, NSString *line, NSString *next, CGSize size,
+                             SGLyricsClipDesign design) {
+    CGImageRef words = wordsForDesign(line, next, size, design);
     CGContextRef context = newContext(size, NULL, 0);
-    drawFrame(context, backdrop, words, size, 0);
+    drawFrame(context, backdrop, cover, words, size, design, 0);
     CGImageRef frame = CGBitmapContextCreateImage(context);
     CGContextRelease(context);
     CGImageRelease(words);
     return frame;
 }
 
-BOOL SGLyricsClipWrite(NSURL *file, CGImageRef backdrop, NSString *line, NSString *next, CGSize size, SGLyricsClipStyle style) {
+BOOL SGLyricsClipWrite(NSURL *file, CGImageRef backdrop, CGImageRef cover, NSString *line, NSString *next, CGSize size,
+                       SGLyricsClipStyle style, SGLyricsClipDesign design) {
     // Written beside the file and moved over it once whole, so a clip cut off halfway is never found.
     NSURL *partial = [file URLByAppendingPathExtension:@"partial"];
     [NSFileManager.defaultManager removeItemAtURL:partial error:nil];
@@ -201,7 +369,7 @@ BOOL SGLyricsClipWrite(NSURL *file, CGImageRef backdrop, NSString *line, NSStrin
     [writer addInput:input];
     if (![writer startWriting]) return NO;
     [writer startSessionAtSourceTime:kCMTimeZero];
-    CGImageRef words = newWords(nil, line, next, size, NULL);
+    CGImageRef words = wordsForDesign(line, next, size, design);
     BOOL ok = YES;
     for (int32_t i = 0; i < frames && ok; i++) {
         while (!input.readyForMoreMediaData && writer.status == AVAssetWriterStatusWriting) [NSThread sleepForTimeInterval:0.002];
@@ -211,7 +379,7 @@ BOOL SGLyricsClipWrite(NSURL *file, CGImageRef backdrop, NSString *line, NSStrin
         if (!ok) break;
         CVPixelBufferLockBaseAddress(buffer, 0);
         CGContextRef context = newContext(size, CVPixelBufferGetBaseAddress(buffer), CVPixelBufferGetBytesPerRow(buffer));
-        drawFrame(context, backdrop, words, size, (double)i / frames);
+        drawFrame(context, backdrop, cover, words, size, design, (double)i / frames);
         CGContextRelease(context);
         CVPixelBufferUnlockBaseAddress(buffer, 0);
         ok = [adaptor appendPixelBuffer:buffer withPresentationTime:CMTimeMake(i, kFPS)];
@@ -490,8 +658,8 @@ BOOL SGLyricsClipWriteOverMotion(NSURL *file, NSURL *motionFile, NSString *previ
     return [NSFileManager.defaultManager moveItemAtURL:partial toURL:file error:nil];
 }
 
-NSString *SGLyricsClipLook(NSURL *motion, SGLyricsClipStyle style) {
-    if (!motion) return [NSString stringWithFormat:@"%ld", (long)style];
+NSString *SGLyricsClipLook(NSURL *motion, SGLyricsClipStyle style, SGLyricsClipDesign design) {
+    if (!motion) return [NSString stringWithFormat:@"%ldd%ld", (long)style, (long)design];
     NSString *name = motion.lastPathComponent.stringByDeletingPathExtension;
-    return [NSString stringWithFormat:@"m%@s%ld", name.length > 16 ? [name substringToIndex:16] : name, (long)style];
+    return [NSString stringWithFormat:@"m%@s%ldd%ld", name.length > 16 ? [name substringToIndex:16] : name, (long)style, (long)design];
 }
