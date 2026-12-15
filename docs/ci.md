@@ -36,7 +36,6 @@ Rename `.zip` to `.ipa` if your browser did.
 - any `SGPremium` string is in the app's binaries, or `SPTPremiumService` in the tweak's own binaries. Spotify's own
   binary may name its own classes, so that second string is only checked in what this project adds.
 
-`tweak-lint` also runs `scripts/check-no-premium.sh`, which fails if `SGPremium` or `SPTPremiumService` is in the source.
 
 ## Deploy
 

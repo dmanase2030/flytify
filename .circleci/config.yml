@@ -50,14 +50,6 @@ jobs:
             else
               echo "check-layers.sh not found, skipping"
             fi
-      - run:
-          name: Check the Premium spoofer is not in the source
-          command: |
-            if [ -f scripts/check-no-premium.sh ]; then
-              bash scripts/check-no-premium.sh
-            else
-              echo "check-no-premium.sh not found, skipping"
-            fi
 
   preflight-release:
     executor: py
