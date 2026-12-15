@@ -1,0 +1,86 @@
+version: 2.1
+
+# The rollback pipeline CircleCI runs from the Deploys page (Project Settings > Deploys > Rollback pipeline, or the
+# Rollback button). It is a separate pipeline definition that points at this file, so it is not part of config.yml.
+#
+# CircleCI fills in pipeline.deploy.* from the rollback dialog: the component, environment and version you pick.
+# Our deploys register their GitHub release tag as the version (v<version>-build.<n>), so target_version IS the
+# tag: this file maps it to the same steps as the rollback_tag action in config.yml, reusing scripts/ci-release.py
+# (verify the draft release and its IPA, re-validate the IPA, mark it [CURRENT], log a rollback marker).
+#
+# It does not check out the branch it was started on: the scripts come from SCRIPTS_REF (below), so it works even
+# when the Deploys page starts it on a branch that has no scripts/ folder, such as main. The repo is public, so the
+# clone needs no secret. Only GITHUB_TOKEN (project environment variable) is needed, to read the draft release.
+jobs:
+  deploy-release-rollback:
+    docker:
+      - image: cimg/python:3.12
+    resource_class: medium.gen2
+    environment:
+      COMPONENT_NAME: "<< pipeline.deploy.component_name >>"
+      ENVIRONMENT_NAME: "<< pipeline.deploy.environment_name >>"
+      NAMESPACE: "<< pipeline.deploy.namespace >>"
+      TARGET_VERSION: "<< pipeline.deploy.target_version >>"
+      CURRENT_VERSION: "<< pipeline.deploy.current_version >>"
+      ROLLBACK_REASON: "<< pipeline.deploy.reason >>"
+      SCRIPTS_REF: circleci-build-main
+    steps:
+      - run:
+          name: Check GITHUB_TOKEN and the target version
+          command: |
+            set +x
+            if [ -z "${GITHUB_TOKEN:-}" ]; then
+              echo "GITHUB_TOKEN is not set. Add it in CircleCI: Project Settings > Environment Variables (see docs/ci.md)." >&2
+              exit 1
+            fi
+            case "$TARGET_VERSION" in
+              v*-build.[0-9]*) ;;
+              *) echo "target_version must be a release tag a deploy made, like v1.0.0-beta.13-build.42 (got '$TARGET_VERSION')" >&2; exit 1 ;;
+            esac
+            echo "Rolling back ${COMPONENT_NAME} in ${ENVIRONMENT_NAME} from '${CURRENT_VERSION}' to $TARGET_VERSION. Reason: ${ROLLBACK_REASON:-none given}"
+      - run:
+          name: Get the CI scripts
+          command: git clone --depth 1 --branch "$SCRIPTS_REF" https://github.com/dmanase2030/vitrine.git "$HOME/vitrine"
+      - run:
+          name: Check the release has its IPA
+          working_directory: ~/vitrine
+          command: python3 scripts/ci-release.py verify --tag "$TARGET_VERSION"
+      - run:
+          name: Plan rollback marker
+          command: |
+            circleci run release plan deploy-release-rollback \
+              --environment-name="$ENVIRONMENT_NAME" \
+              --namespace="$NAMESPACE" \
+              --component-name="$COMPONENT_NAME" \
+              --target-version="$TARGET_VERSION" \
+              --rollback
+      - run:
+          name: Download and re-validate the release's IPA
+          working_directory: ~/vitrine
+          command: |
+            VERSION="$(printf '%s' "$TARGET_VERSION" | sed -E 's/^v(.*)-build\.[0-9]+$/\1/')"
+            python3 scripts/ci-release.py download --tag "$TARGET_VERSION" --out "$HOME/artifacts"
+            python3 scripts/validate-ipa.py "$HOME"/artifacts/vitrine-*.ipa --version "$VERSION"
+      - run:
+          name: Make it the current release
+          working_directory: ~/vitrine
+          command: python3 scripts/ci-release.py set-current --tag "$TARGET_VERSION"
+      - run:
+          name: Rollback marker RUNNING
+          command: circleci run release update deploy-release-rollback --status=RUNNING
+      - store_artifacts:
+          path: ~/artifacts
+          destination: vitrine-ipa
+      - run:
+          name: Rollback marker SUCCESS
+          when: on_success
+          command: circleci run release update deploy-release-rollback --status=SUCCESS
+      - run:
+          name: Rollback marker FAILED
+          when: on_fail
+          command: circleci run release update deploy-release-rollback --status=FAILED --failure-reason="rollback job failed, see its log" || true
+
+workflows:
+  rollback:
+    jobs:
+      - deploy-release-rollback

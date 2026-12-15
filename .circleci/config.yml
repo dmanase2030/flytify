@@ -1,0 +1,290 @@
+version: 2.1
+
+# One pipeline, three actions (set the "action" parameter in Trigger Pipeline; docs/ci.md walks through it):
+#
+#   build     (default) with ipa_url empty: tweak-lint only, which is also what every push runs.
+#             with ipa_url set: lint is skipped; build-ipa then validate-release (the old "ipa" behaviour, plus validation).
+#   deploy    needs ipa_url. preflight-release, tweak-lint, build-ipa, validate-release, deploy-release.
+#             deploy-release makes a DRAFT, prerelease GitHub Release v<version>-build.<pipeline number> on
+#             dmanase2030/vitrine with the IPA attached, and logs a CircleCI deploy marker (component vitrine,
+#             environment sideload).
+#   rollback  needs rollback_tag (a tag deploy made). rollback-release checks the release and its IPA, re-validates
+#             the IPA, makes that release the [CURRENT] one and logs a rollback deploy marker.
+#
+# .circleci/rollback.yml is the separate rollback pipeline the Deploys page runs (docs/ci.md); it maps CircleCI's
+#   pipeline.deploy.target_version (our release tag) to the same steps as action=rollback.
+#
+# The GitHub jobs read GITHUB_TOKEN from the project's environment variables (Project Settings > Environment
+# Variables). Nothing secret is in this file, and no job prints the token or ipa_url.
+parameters:
+  action:
+    type: enum
+    enum: [build, deploy, rollback]
+    default: build
+  ipa_url:
+    type: string
+    default: ""
+  rollback_tag:
+    type: string
+    default: ""
+
+executors:
+  py:
+    docker:
+      - image: cimg/python:3.12
+    resource_class: medium.gen2
+
+commands:
+  require-github-token:
+    steps:
+      - run:
+          name: Check GITHUB_TOKEN is set
+          command: |
+            set +x
+            if [ -z "${GITHUB_TOKEN:-}" ]; then
+              echo "GITHUB_TOKEN is not set. Add it in CircleCI: Project Settings > Environment Variables" >&2
+              echo "(a GitHub fine-grained token for dmanase2030/vitrine with Contents: read and write). See docs/ci.md." >&2
+              echo "FAILURE_REASON='GITHUB_TOKEN is not set in the CircleCI project'" > failure_reason.env
+              exit 1
+            fi
+  # Sets the deploy marker to FAILED. when: on_fail, so it runs only when an earlier step failed.
+  mark-failed:
+    parameters:
+      deploy_name:
+        type: string
+    steps:
+      - run:
+          name: Mark deploy FAILED
+          when: on_fail
+          command: |
+            [ -f failure_reason.env ] && . ./failure_reason.env
+            circleci run release update << parameters.deploy_name >> --status=FAILED \
+              --failure-reason="${FAILURE_REASON:-the job failed, see its log}" || true
+
+jobs:
+  tweak-lint:
+    docker:
+      - image: cimg/base:stable
+    resource_class: medium.gen2
+    steps:
+      - checkout
+      - run:
+          name: Check source layers
+          command: ./scripts/check-layers.sh
+      - run:
+          name: Check the Premium spoofer is not in the source
+          command: ./scripts/check-no-premium.sh
+
+  # Deploy only: fail in seconds, before the 15 minute Mac build, if the token, the ipa_url or the tag is wrong.
+  preflight-release:
+    executor: py
+    steps:
+      - checkout
+      - require-github-token
+      - run:
+          name: Check ipa_url and the release tag
+          command: |
+            set +x
+            [ -n "$IPA_URL" ] || { echo "action=deploy needs ipa_url" >&2; exit 1; }
+            TAG="v$(cat version.txt)-build.$PIPELINE_NUMBER"
+            python3 scripts/ci-release.py preflight --tag "$TAG"
+          environment:
+            IPA_URL: << pipeline.parameters.ipa_url >>
+            PIPELINE_NUMBER: << pipeline.number >>
+
+  # medium.gen2 is a Linux (Docker) class; the macos executor takes only m4pro.medium or m4pro.large.
+  build-ipa:
+    macos:
+      xcode: "27.3"
+    resource_class: m4pro.medium
+    environment:
+      HOMEBREW_NO_AUTO_UPDATE: "1"
+      HOMEBREW_NO_INSTALL_CLEANUP: "1"
+    steps:
+      - checkout
+      - run:
+          name: Check ipa_url is set
+          command: |
+            set +x
+            [ -n "$IPA_URL" ] || { echo "ipa_url is empty" >&2; exit 1; }
+          environment:
+            IPA_URL: << pipeline.parameters.ipa_url >>
+      - run:
+          name: Theos checkout
+          command: |
+            git clone --depth 1 --recursive --shallow-submodules https://github.com/theos/theos.git theos
+            echo 'export THEOS="$HOME/project/theos"' >> "$BASH_ENV"
+      - run:
+          name: Install tools
+          command: |
+            brew install make dpkg ldid
+            python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git
+            # Resolve the path once, here: a command substitution inside $BASH_ENV would run in every shell
+            # (and loop through pyenv's python3 shim, which is itself a bash script that sources $BASH_ENV).
+            USER_BIN="$(python3 -m site --user-base)/bin"
+            printf 'export PATH="%s:$PATH"\n' "$USER_BIN" >> "$BASH_ENV"
+      - run:
+          name: Download IPA
+          command: |
+            set +x
+            mkdir -p ipa
+            curl -fsSL "$IPA_URL" -o ipa/spotify.ipa
+            case "$(file --mime-type -b ipa/spotify.ipa)" in application/zip|application/x-ios-app) ;; *) echo "Not an IPA"; exit 1 ;; esac
+          environment:
+            IPA_URL: << pipeline.parameters.ipa_url >>
+      - run:
+          name: Make scripts executable
+          # The fork's scripts/pipeline.sh lost its executable bit; make release runs it directly.
+          command: chmod +x scripts/*.sh scripts/*.py
+      - run:
+          name: make release
+          # The fork's newer code trips -Werror on deprecations in Xcode 27 (e.g. contentEdgeInsets), which
+          # the older code did not; GO_EASY_ON_ME=1 is Theos's switch to keep warnings as warnings.
+          command: GO_EASY_ON_ME=1 make release
+      - run:
+          name: Collect IPA
+          command: |
+            ls out/*.ipa
+            mkdir -p artifacts
+            cp out/*.ipa artifacts/
+      - store_artifacts:
+          path: artifacts
+          destination: vitrine-ipa
+      - persist_to_workspace:
+          root: .
+          paths:
+            - artifacts
+
+  # Release validation: runs on the IPA build-ipa made, before anything is published. Any failed check fails the job
+  # (and so the deploy). The checks are listed at the top of scripts/validate-ipa.py.
+  validate-release:
+    executor: py
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - run:
+          name: Validate the IPA
+          command: |
+            mkdir -p validation
+            python3 scripts/validate-ipa.py artifacts/vitrine-*.ipa --report validation/report.json
+      - store_artifacts:
+          path: validation
+          destination: validation
+
+  deploy-release:
+    executor: py
+    steps:
+      - checkout
+      - attach_workspace:
+          at: .
+      - require-github-token
+      - run:
+          name: Work out the release tag
+          command: |
+            VERSION="$(cat version.txt)"
+            echo "export RELEASE_TAG='v${VERSION}-build.<< pipeline.number >>'" >> "$BASH_ENV"
+      - run:
+          name: Plan deploy marker
+          command: |
+            circleci run release plan deploy \
+              --environment-name=sideload \
+              --component-name=vitrine \
+              --target-version="$RELEASE_TAG"
+      - run:
+          name: Create the draft prerelease and attach the IPA
+          command: |
+            python3 scripts/ci-release.py create --tag "$RELEASE_TAG" --commit "$CIRCLE_SHA1" \
+              --ipa "$(ls artifacts/vitrine-*.ipa)" --build-url "$CIRCLE_BUILD_URL"
+      - run:
+          name: Deploy marker RUNNING
+          command: circleci run release update deploy --status=running
+      - run:
+          name: Verify the release
+          command: python3 scripts/ci-release.py verify --tag "$RELEASE_TAG"
+      - run:
+          name: Deploy marker SUCCESS
+          when: on_success
+          command: circleci run release update deploy --status=SUCCESS
+      - mark-failed:
+          deploy_name: deploy
+
+  rollback-release:
+    executor: py
+    environment:
+      ROLLBACK_TAG: "<< pipeline.parameters.rollback_tag >>"
+    steps:
+      - checkout
+      - require-github-token
+      - run:
+          name: Check rollback_tag and that the release has its IPA
+          command: |
+            case "$ROLLBACK_TAG" in
+              v*-build.[0-9]*) ;;
+              *) echo "rollback_tag must be a tag deploy made, like v1.0.0-beta.13-build.42 (got '$ROLLBACK_TAG')" >&2; exit 1 ;;
+            esac
+            python3 scripts/ci-release.py verify --tag "$ROLLBACK_TAG"
+      - run:
+          name: Plan rollback marker
+          command: |
+            circleci run release plan rollback \
+              --environment-name=sideload \
+              --component-name=vitrine \
+              --target-version="$ROLLBACK_TAG"
+      - run:
+          name: Download and re-validate the release's IPA
+          command: |
+            VERSION="$(printf '%s' "$ROLLBACK_TAG" | sed -E 's/^v(.*)-build\.[0-9]+$/\1/')"
+            python3 scripts/ci-release.py download --tag "$ROLLBACK_TAG" --out artifacts
+            python3 scripts/validate-ipa.py artifacts/vitrine-*.ipa --version "$VERSION"
+      - run:
+          name: Make it the current release
+          command: python3 scripts/ci-release.py set-current --tag "$ROLLBACK_TAG"
+      - run:
+          name: Rollback marker RUNNING
+          command: circleci run release update rollback --status=running
+      - store_artifacts:
+          path: artifacts
+          destination: vitrine-ipa
+      - run:
+          name: Rollback marker SUCCESS
+          when: on_success
+          command: circleci run release update rollback --status=SUCCESS
+      - mark-failed:
+          deploy_name: rollback
+
+workflows:
+  main:
+    when:
+      and:
+        - equal: [build, << pipeline.parameters.action >>]
+        - equal: ["", << pipeline.parameters.ipa_url >>]
+    jobs:
+      - tweak-lint
+  ipa:
+    when:
+      and:
+        - equal: [build, << pipeline.parameters.action >>]
+        - not:
+            equal: ["", << pipeline.parameters.ipa_url >>]
+    jobs:
+      - build-ipa
+      - validate-release:
+          requires: [build-ipa]
+  deploy:
+    when:
+      equal: [deploy, << pipeline.parameters.action >>]
+    jobs:
+      - tweak-lint
+      - preflight-release
+      - build-ipa:
+          requires: [tweak-lint, preflight-release]
+      - validate-release:
+          requires: [build-ipa]
+      - deploy-release:
+          requires: [validate-release]
+  rollback:
+    when:
+      equal: [rollback, << pipeline.parameters.action >>]
+    jobs:
+      - rollback-release

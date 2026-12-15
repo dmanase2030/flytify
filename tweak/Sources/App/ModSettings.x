@@ -406,11 +406,12 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *hero = SGRedesignedUIRow();
     SGModHomeHeader *header = [SGModHomeHeader new];
     __weak SGModPage *weakPage = page;
+    __weak SGModHomeHeader *weakHeader = header;
     header.onSearch = ^(NSString *text) { [weakPage applySearchText:text]; };
     header.onHero = ^(BOOL on) {
         SGSetEnabled(hero.key, on);
         if (hero.changed) hero.changed(on);
-        [header refreshHeroOn:SGFlag(hero.key, hero.defaultOn)];
+        [weakHeader refreshHeroOn:SGFlag(hero.key, hero.defaultOn)];
         [weakPage refreshVisibility];
     };
     header.onInfo = ^{
