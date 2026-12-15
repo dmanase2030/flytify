@@ -157,7 +157,7 @@ static void checkAttributes(void) {
 
     expect([after[@"type"] isEqual:@"premium"], @"type becomes premium");
     expect([after[@"catalogue"] isEqual:@"premium"], @"catalogue becomes premium");
-    expect([after[@"name"] isEqual:@"Spotify Premium"], @"the account is named Spotify Premium");
+    expect([after[@"name"] isEqual:@"Flytify"], @"the account is named Flytify");
     expect([after[@"financial-product"] isEqual:@"pr:premium,tc:0"], @"financial-product is a Premium one");
     expect([after[@"player-license"] isEqual:@"premium"], @"player-license becomes premium");
     expect([after[@"player-license-v2"] isEqual:@"premium"], @"player-license-v2 becomes premium");
