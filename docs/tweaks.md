@@ -165,7 +165,9 @@ Shared:
                   drawn on; the encoder cuts the 3:4 middle as SGMotionClip.m does, so nothing is scaled on the CPU.
                   The IDs end in the style and, over moving artwork, m and the first 16 characters of the file's name
                   (SGLyricsClipLook), so the clip arriving, a Canvas after an animated cover, or a change of style
-                  re-offers the line showing. Until it comes, and for a track with no moving artwork, the lines are drawn
+                  or of Artwork look (spotifyglass.lockscreen.lyricsDesign, Classic; Vinyl, Poster, Polaroid or
+                  Messages set the line over the sharp cover instead, and a look other than Classic is drawn over
+                  the cover even under Moving artwork with lyrics) re-offers the line showing. Until it comes, and for a track with no moving artwork, the lines are drawn
                   as Lyrics draws them, in the chosen style; so are they over a video that will not draw (turned, its
                   frames another size than it states, as a video with non-square pixels has, cut short or gone from the
                   store), which is remembered for the launch and tried again only when handed over again. A track with
@@ -579,7 +581,11 @@ Redesigned:
                   A word held 0.9 s or more glows and its letters rise in a wave as the sweep reaches
                   them. The size, the room between lines, the blur, the glow and the wave are the Lyrics page's look
                   (LyricsLook.h): five presets and a sheet of sliders, applied at once to every view, under a live
-                  preview of the view playing a song of its own (LyricsLookSettings.m). Laid out on the Mac against
+                  preview of the view playing a song of its own (LyricsLookSettings.m). Under the preview, Text
+                  style (spotifyglass.redesign.lyricsTextStyle, Plain) paints the sung words: Plain white, or a
+                  gradient down each word (Neon and Frost with a glow under the sweep, Chrome, Liquid Gold,
+                  Hologram, Blueprint), applied at once to the preview, the player and the sideways lyrics;
+                  the dim lines and the sweep are unchanged. Laid out on the Mac against
                   harness/lyrics/; the page against harness/lyrics-page/
     Home/         Home decluttered to music on black (an allow list of its sections: shortcuts, the DJ without its heading and
                   transcript, the shelves of cards, each with a switch on the Home page of Mod Settings; the previews and the
@@ -805,7 +811,7 @@ Ignore heat warnings, and under Advanced Runs on (Automatic: the Neural Engine
 beside the CPU; CPU only) and Prepare after updates, all applying straight away. Lock screen, on the main
 page under either look, opens the lock screen widget's page, titled Lock screen: Widget (the line in place of the artist,
 and Spotify's like and dislike buttons' flag, locked off while the star is on) then Artwork (Off, Moving artwork, Lyrics,
-Every song or Moving artwork with lyrics, the lyrics' style, Still or Animated, Switch with the star, the sources and Low Data Mode; below iOS 26
+Every song or Moving artwork with lyrics, the lyrics' motion, Still or Animated, its Artwork look, Classic, Vinyl, Poster, Polaroid or Messages, Switch with the star, the sources and Low Data Mode; below iOS 26
 one row saying why not). Spotify's podcast, audiobook and artwork flags stay in All flags. Player: Gestures and Blocked artists (with the count on the row), which work with either look;
 in the native look also Now playing bar (its device button and its flags), Queue & devices, and
 Spotify's own player screen (artwork background, glass header buttons, Disable Canvas and the sheet,
@@ -816,7 +822,10 @@ for Animated while the player has no clip, the card looks the playing track's up
 (SGMotionClipFor, the player's sources, size and Low Data Mode, into the store the player reads), Fluid until it
 is in, then the clip over it, poster first (harness/player/ `preview`);
 under it a segmented control of the five backgrounds (Still, Colors, Fluid, Animated, Visualizer, changing the card at once)
-with a note on what the one picked does, Artwork sources and Download in Low Data Mode while Animated is chosen,
+with a note on what the one picked does, New background each song (spotifyglass.redesign.player.backgroundShuffle, off;
+on, every track change picks a different one of the five for that song and the stored choice is left alone, so
+switching it off, or picking a background by hand on the page or in the player's menu, goes back to the choice),
+Artwork sources and Download in Low Data Mode while Animated is chosen or the shuffle is on,
 while Fluid is chosen its five sliders and a red Reset (Redesigned/Kit/SGRFluid.h, spotifyglass.redesign.fluid.*):
 Speed (25-300 %, how fast the four blurred copies turn, picked up from the angle each is at), Warp (0-100 %, how
 far from the middle they turn and how much the upper three show; at none one copy turns alone), Blur (2-24, the
