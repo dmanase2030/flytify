@@ -324,14 +324,21 @@ static NSURL *customIconURL(void) {
 }
 
 - (UIButton *)chip:(NSString *)title selected:(BOOL)selected tag:(NSInteger)tag action:(SEL)action {
-    UIButton *chip = [UIButton buttonWithType:UIButtonTypeCustom];
-    [chip setTitle:title forState:UIControlStateNormal];
-    chip.titleLabel.font = [UIFont systemFontOfSize:12.5 weight:selected ? UIFontWeightBold : UIFontWeightRegular];
-    [chip setTitleColor:selected ? UIColor.blackColor : UIColor.whiteColor forState:UIControlStateNormal];
-    chip.backgroundColor = selected ? SGColorRGB(_accent < 0 ? SGSpotifyGreen : _accent)
-                                     : [UIColor colorWithWhite:1 alpha:0.08];
-    chip.layer.cornerRadius = 14;
-    chip.contentEdgeInsets = UIEdgeInsetsMake(6, 12, 6, 12);
+    UIFont *font = [UIFont systemFontOfSize:12.5 weight:selected ? UIFontWeightBold : UIFontWeightRegular];
+    UIButtonConfiguration *config = [UIButtonConfiguration plainButtonConfiguration];
+    config.title = title;
+    config.baseForegroundColor = selected ? UIColor.blackColor : UIColor.whiteColor;
+    config.contentInsets = NSDirectionalEdgeInsetsMake(6, 12, 6, 12);
+    config.titleTextAttributesTransformer = ^NSDictionary<NSAttributedStringKey, id> *(NSDictionary<NSAttributedStringKey, id> *incoming) {
+        NSMutableDictionary *attrs = [incoming mutableCopy];
+        attrs[NSFontAttributeName] = font;
+        return attrs;
+    };
+    config.background.backgroundColor = selected ? SGColorRGB(_accent < 0 ? SGSpotifyGreen : _accent)
+                                                  : [UIColor colorWithWhite:1 alpha:0.08];
+    config.cornerStyle = UIButtonConfigurationCornerStyleFixed;
+    config.background.cornerRadius = 14;
+    UIButton *chip = [UIButton buttonWithConfiguration:config primaryAction:nil];
     chip.tag = tag;
     [chip addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
     return chip;
