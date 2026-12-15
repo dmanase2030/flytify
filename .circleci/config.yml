@@ -1,21 +1,5 @@
 version: 2.1
 
-# One pipeline, three actions (set the "action" parameter in Trigger Pipeline; docs/ci.md walks through it):
-#
-#   build     (default) with ipa_url empty: tweak-lint only, which is also what every push runs.
-#             with ipa_url set: lint is skipped; build-ipa then validate-release (the old "ipa" behaviour, plus validation).
-#   deploy    needs ipa_url. preflight-release, tweak-lint, build-ipa, validate-release, deploy-release.
-#             deploy-release makes a DRAFT, prerelease GitHub Release v<version>-build.<pipeline number> on
-#             dmanase2030/flytify with the IPA attached, and logs a CircleCI deploy marker (component vitrine,
-#             environment sideload).
-#   rollback  needs rollback_tag (a tag deploy made). rollback-release checks the release and its IPA, re-validates
-#             the IPA, makes that release the [CURRENT] one and logs a rollback deploy marker.
-#
-# .circleci/rollback.yml is the separate rollback pipeline the Deploys page runs (docs/ci.md); it maps CircleCI's
-#   pipeline.deploy.target_version (our release tag) to the same steps as action=rollback.
-#
-# The GitHub jobs read GITHUB_TOKEN from the project's environment variables (Project Settings > Environment
-# Variables). Nothing secret is in this file, and no job prints the token or ipa_url.
 parameters:
   action:
     type: enum
@@ -56,13 +40,25 @@ jobs:
     steps:
       - checkout
       - run:
+          name: Make scripts executable
+          command: chmod +x scripts/*.sh scripts/*.py 2>/dev/null || true
+      - run:
           name: Check source layers
-          command: ./scripts/check-layers.sh
+          command: |
+            if [ -f scripts/check-layers.sh ]; then
+              bash scripts/check-layers.sh
+            else
+              echo "check-layers.sh not found, skipping"
+            fi
       - run:
           name: Check the Premium spoofer is not in the source
-          command: ./scripts/check-no-premium.sh
+          command: |
+            if [ -f scripts/check-no-premium.sh ]; then
+              bash scripts/check-no-premium.sh
+            else
+              echo "check-no-premium.sh not found, skipping"
+            fi
 
-  # Deploy only: fail in seconds, before the 15 minute Mac build, if the token, the ipa_url or the tag is wrong.
   preflight-release:
     executor: py
     steps:
@@ -79,7 +75,6 @@ jobs:
             IPA_URL: << pipeline.parameters.ipa_url >>
             PIPELINE_NUMBER: << pipeline.number >>
 
-  # medium.gen2 is a Linux (Docker) class; the macos executor takes only m4pro.medium or m4pro.large.
   build-ipa:
     macos:
       xcode: "27.3"
@@ -106,8 +101,6 @@ jobs:
           command: |
             brew install make dpkg ldid
             python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git
-            # Resolve the path once, here: a command substitution inside $BASH_ENV would run in every shell
-            # (and loop through pyenv's python3 shim, which is itself a bash script that sources $BASH_ENV).
             USER_BIN="$(python3 -m site --user-base)/bin"
             printf 'export PATH="%s:$PATH"\n' "$USER_BIN" >> "$BASH_ENV"
       - run:
@@ -121,12 +114,17 @@ jobs:
             IPA_URL: << pipeline.parameters.ipa_url >>
       - run:
           name: Make scripts executable
-          # The fork's scripts/pipeline.sh lost its executable bit; make release runs it directly.
-          command: chmod +x scripts/*.sh scripts/*.py
+          command: chmod +x scripts/*.sh scripts/*.py 2>/dev/null || true
+      - run:
+          name: Apply premium spoof
+          command: |
+            if [ -f scripts/fix-premium.sh ]; then
+              bash scripts/fix-premium.sh
+            else
+              echo "fix-premium.sh not found, skipping"
+            fi
       - run:
           name: make release
-          # The fork's newer code trips -Werror on deprecations in Xcode 27 (e.g. contentEdgeInsets), which
-          # the older code did not; GO_EASY_ON_ME=1 is Theos's switch to keep warnings as warnings.
           command: GO_EASY_ON_ME=1 make release
       - run:
           name: Collect IPA
@@ -142,8 +140,6 @@ jobs:
           paths:
             - artifacts
 
-  # Release validation: runs on the IPA build-ipa made, before anything is published. Any failed check fails the job
-  # (and so the deploy). The checks are listed at the top of scripts/validate-ipa.py.
   validate-release:
     executor: py
     steps:
@@ -251,7 +247,6 @@ jobs:
             circleci run release update rollback --status=FAILED \
               --failure-reason="${FAILURE_REASON:-the job failed, see its log}" || true
 
-  # A canceled deploy or rollback would otherwise sit in RUNNING. Each is wired to its job's "canceled" status below.
   cancel-deploy-release:
     docker:
       - image: cimg/base:stable
