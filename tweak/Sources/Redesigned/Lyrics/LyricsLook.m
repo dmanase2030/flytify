@@ -68,6 +68,21 @@ NSInteger SGRLyricsLookPresetIndex(SGRLyricsLook look) {
     return -1;
 }
 
+NSArray<NSString *> *SGRLyricsTextStyleNames(void) {
+    return @[@"Plain", @"Neon", @"Chrome", @"Frost", @"Liquid Gold", @"Hologram", @"Blueprint"];
+}
+
+SGRLyricsTextStyle SGRLyricsTextStyleNow(void) {
+    NSInteger style = [NSUserDefaults.standardUserDefaults integerForKey:SGRKeyLyricsTextStyle];
+    return style >= SGRLyricsTextStylePlain && style <= SGRLyricsTextStyleBlueprint ? (SGRLyricsTextStyle)style
+                                                                                     : SGRLyricsTextStylePlain;
+}
+
+void SGRSetLyricsTextStyle(SGRLyricsTextStyle style) {
+    [NSUserDefaults.standardUserDefaults setInteger:style forKey:SGRKeyLyricsTextStyle];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGRLyricsLookDidChangeNotification object:nil];
+}
+
 #pragma mark - the preview's song
 
 // Each word as [text, start, end] in ms; a line runs from its first word's start to its last word's end.

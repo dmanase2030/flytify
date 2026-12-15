@@ -287,5 +287,16 @@ static UIButtonConfiguration *chipConfiguration(NSString *title, NSString *symbo
 @end
 
 UIViewController *SGRLyricsSettingsPage(NSString *title, NSString *intro, NSArray<SGModSection *> *sections) {
-    return [[SGRLyricsPage alloc] initWithTitle:title note:intro sections:sections];
+    // The text style first, under the preview that shows it as it is picked: the preview above is the
+    // sample line, sung in the style chosen.
+    SGModRow *style = SGChoiceRow(@"Text style", @"How the sung words are painted, in the player and sideways too",
+                                  SGRKeyLyricsTextStyle, SGRLyricsTextStyleNames(), SGRLyricsTextStylePlain);
+    style.choiceNotes = @[@"White, as they have always been", @"Pink, glowing like a sign", @"Metallic silver",
+                          @"Icy blue, softly glowing", @"Gold, light to dark to light", @"Every color at once",
+                          @"White into blueprint blue"];
+    style.choiceFooter = @"The preview at the top of the page sings in the style picked.";
+    style.appliesAtOnce = YES;   // the preview and every lyrics view follow at once
+    style.chosen = ^(NSInteger index) { SGRSetLyricsTextStyle((SGRLyricsTextStyle)index); };
+    NSArray<SGModSection *> *all = [@[SGSection(nil, @[style])] arrayByAddingObjectsFromArray:sections];
+    return [[SGRLyricsPage alloc] initWithTitle:title note:intro sections:all];
 }

@@ -54,6 +54,66 @@ static const double kGlowFromMs = 900, kGlowFullMs = 2400, kGlowFadeMs = 450;
 static const CGFloat kGlowRadius = 9, kGlowOpacity = 0.85;
 // How strongly the glow and the wave below are drawn, the Lyrics page's (LyricsLook.h), 1 being as here.
 static CGFloat sgr_glowScale = 1, sgr_waveScale = 1;
+// The Lyrics page's text style (LyricsLook.h): how the sung words are painted. Plain is white, as they
+// have always been; the rest are a gradient down the word, Neon and Frost with a glow under it.
+static SGRLyricsTextStyle sgr_textStyle = SGRLyricsTextStylePlain;
+
+static UIColor *rgb(CGFloat r, CGFloat g, CGFloat b) {
+    return [UIColor colorWithRed:r / 255 green:g / 255 blue:b / 255 alpha:1];
+}
+
+// The stops of the style's gradient, top to bottom; nil for Plain.
+static NSArray<UIColor *> *styleStops(void) {
+    switch (sgr_textStyle) {
+        case SGRLyricsTextStylePlain: return nil;
+        case SGRLyricsTextStyleNeon: return @[rgb(255, 122, 217), rgb(255, 46, 136), rgb(255, 46, 136)];
+        case SGRLyricsTextStyleChrome: return @[rgb(255, 255, 255), rgb(154, 163, 173), rgb(240, 244, 248), rgb(90, 98, 108)];
+        case SGRLyricsTextStyleFrost: return @[rgb(255, 255, 255), rgb(191, 233, 255), rgb(127, 212, 255)];
+        case SGRLyricsTextStyleLiquidGold: return @[rgb(255, 243, 176), rgb(245, 197, 66), rgb(184, 134, 11), rgb(255, 226, 122)];
+        case SGRLyricsTextStyleHologram: return @[rgb(255, 157, 226), rgb(157, 226, 255), rgb(182, 255, 157), rgb(255, 245, 157)];
+        case SGRLyricsTextStyleBlueprint: return @[rgb(255, 255, 255), rgb(156, 200, 255), rgb(84, 150, 255)];
+    }
+    return nil;
+}
+
+// The color the sung words are set in at this font: white for Plain, else the style's gradient as a
+// pattern one line tall, so every word carries the whole of it. Made once per style and size.
+static UIColor *litColor(UIFont *font) {
+    NSArray<UIColor *> *stops = styleStops();
+    if (!stops) return UIColor.whiteColor;
+    static NSMutableDictionary<NSString *, UIColor *> *made;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ made = [NSMutableDictionary dictionary]; });
+    NSString *key = [NSString stringWithFormat:@"%ld-%.0f", (long)sgr_textStyle, font.lineHeight];
+    UIColor *color = made[key];
+    if (color) return color;
+    CGFloat height = MAX(ceil(font.lineHeight), 1);
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(1, height)];
+    UIImage *strip = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        NSMutableArray *colors = [NSMutableArray array];
+        for (UIColor *stop in stops) [colors addObject:(id)stop.CGColor];
+        CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+        CGGradientRef gradient = CGGradientCreateWithColors(space, (__bridge CFArrayRef)colors, NULL);
+        CGContextDrawLinearGradient(context.CGContext, gradient, CGPointZero, CGPointMake(0, height), 0);
+        CGGradientRelease(gradient);
+        CGColorSpaceRelease(space);
+    }];
+    color = [UIColor colorWithPatternImage:strip];
+    made[key] = color;
+    return color;
+}
+
+// The glow a style carries under every sung word, before a held word's own: its color, or nil.
+static UIColor *styleGlowColor(void) {
+    switch (sgr_textStyle) {
+        case SGRLyricsTextStyleNeon: return rgb(255, 46, 136);
+        case SGRLyricsTextStyleFrost: return rgb(127, 212, 255);
+        default: return nil;
+    }
+}
+static CGFloat styleGlowOpacity(void) {
+    return sgr_textStyle == SGRLyricsTextStyleNeon ? 0.8 : sgr_textStyle == SGRLyricsTextStyleFrost ? 0.5 : 0;
+}
 // A word held long enough to glow lifts its letters one after another as the sweep reaches each, a wave
 // running through it, as high as this share of the font for the word held longest: a letter starts up a
 // little before the sweep's edge reaches its middle and is up over this share of the word's time. They come
@@ -208,7 +268,7 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
     if (letters.count > 1) {
         NSMutableArray<UILabel *> *dim = [NSMutableArray array], *lit = [NSMutableArray array];
         [self addSubview:lettersOf(letters, xs, font, [UIColor colorWithWhite:1 alpha:kDimAlpha], self.bounds.size, dim)];
-        _lit = lettersOf(letters, xs, font, UIColor.whiteColor, self.bounds.size, lit);
+        _lit = lettersOf(letters, xs, font, litColor(font), self.bounds.size, lit);
         _dimLetters = dim;
         _litLetters = lit;
         _letterAt = calloc(letters.count, sizeof(CGFloat));
@@ -220,7 +280,7 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
         _waveHeight = font.pointSize * kWaveShare;
     } else {
         [self addSubview:wordLabel(word.text, font, [UIColor colorWithWhite:1 alpha:kDimAlpha], self.bounds, rightToLeft)];
-        _lit = wordLabel(word.text, font, UIColor.whiteColor, self.bounds, rightToLeft);
+        _lit = wordLabel(word.text, font, litColor(font), self.bounds, rightToLeft);
     }
     // Hidden until the line is sung: a masked layer is drawn offscreen every frame even when the
     // mask leaves nothing of it, and a song has hundreds of words waiting their turn.
@@ -234,6 +294,13 @@ static UIView *lettersOf(NSArray<NSString *> *letters, NSArray<NSNumber *> *xs, 
     _fill.startPoint = CGPointMake(rightToLeft ? 1 : 0, 0.5);
     _fill.endPoint = CGPointMake(rightToLeft ? 0 : 1, 0.5);
     _lit.layer.mask = _fill;
+    if (styleGlowColor()) {
+        // The style's own glow, under the sweep's mask like a held word's, so only the sung part lights.
+        _lit.layer.shadowColor = styleGlowColor().CGColor;
+        _lit.layer.shadowOffset = CGSizeZero;
+        _lit.layer.shadowRadius = kGlowRadius;
+        _lit.layer.shadowOpacity = styleGlowOpacity();
+    }
     _filled = NAN;
     [self fillTo:-CGFLOAT_MAX];
     return self;
@@ -293,10 +360,10 @@ static double heldStrength(double held) {
     CALayer *layer = _lit.layer;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
-    layer.shadowColor = UIColor.whiteColor.CGColor;
+    layer.shadowColor = (styleGlowColor() ?: UIColor.whiteColor).CGColor;
     layer.shadowOffset = CGSizeZero;
     layer.shadowRadius = kGlowRadius * (0.5 + glow / 2) * (0.75 + sgr_glowScale / 4);
-    layer.shadowOpacity = MIN(1, kGlowOpacity * glow * sgr_glowScale);
+    layer.shadowOpacity = MAX(styleGlowOpacity(), MIN(1, kGlowOpacity * glow * sgr_glowScale));
     [CATransaction commit];
 }
 
@@ -335,7 +402,7 @@ static double heldStrength(double held) {
 
 - (void)unglow {
     _glow = 0;
-    _lit.layer.shadowOpacity = 0;
+    _lit.layer.shadowOpacity = styleGlowOpacity();
 }
 
 @end
@@ -1422,6 +1489,7 @@ typedef struct {
     _maxBlur = kMaxBlur * look.blur;
     sgr_glowScale = look.glow;
     sgr_waveScale = look.wave;
+    sgr_textStyle = SGRLyricsTextStyleNow();
 }
 
 - (void)lookChanged {

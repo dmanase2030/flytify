@@ -19,6 +19,23 @@ extern NSNotificationName const SGRLyricsLookDidChangeNotification;
 SGRLyricsLook SGRLyricsLookNow(void);
 void SGRSetLyricsLook(SGRLyricsLook look, id changer);
 
+// How the sung words themselves are painted, from the Lyrics page: Plain is the white they have always
+// been; the rest are a gradient down each word, some with a glow of their own. Applies at once, the
+// page's preview among the views it reaches, by the same notification as the look.
+typedef NS_ENUM(NSInteger, SGRLyricsTextStyle) {
+    SGRLyricsTextStylePlain = 0,
+    SGRLyricsTextStyleNeon,
+    SGRLyricsTextStyleChrome,
+    SGRLyricsTextStyleFrost,
+    SGRLyricsTextStyleLiquidGold,
+    SGRLyricsTextStyleHologram,
+    SGRLyricsTextStyleBlueprint,
+};
+#define SGRKeyLyricsTextStyle @"spotifyglass.redesign.lyricsTextStyle"
+NSArray<NSString *> *SGRLyricsTextStyleNames(void);
+SGRLyricsTextStyle SGRLyricsTextStyleNow(void);
+void SGRSetLyricsTextStyle(SGRLyricsTextStyle style);
+
 // The presets, by name, Apple Music's first.
 NSArray<NSString *> *SGRLyricsLookPresetNames(void);
 SGRLyricsLook SGRLyricsLookPreset(NSUInteger index);
