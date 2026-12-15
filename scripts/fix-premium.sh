@@ -19,6 +19,8 @@ NS_ASSUME_NONNULL_END
 EOF
 
 cat > "$CORE/SGPremium.x" <<'EOF'
+#import <UIKit/UIKit.h>
+#import <Foundation/Foundation.h>
 #import "SGPremium.h"
 
 static NSString * const kSGPremiumKey = @"SGPremiumEnabled";
@@ -36,8 +38,10 @@ BOOL SGPremiumEnabled(void) { return g_premiumEnabled; }
 void SGPremiumSetEnabled(BOOL e) {
     g_premiumEnabled = e;
     [[NSUserDefaults standardUserDefaults] setBool:e forKey:kSGPremiumKey];
+    [[NSUserDefaults standardUserDefaults] synchronize];
 }
 
+// ─── layer 1: product state ───────────────────────────────
 %hook SPTPremiumService
 - (BOOL)isPremium { return SGPremiumEnabled() ? YES : %orig; }
 %end
@@ -46,6 +50,7 @@ void SGPremiumSetEnabled(BOOL e) {
 - (BOOL)isPremium { return SGPremiumEnabled() ? YES : %orig; }
 %end
 
+// ─── layer 2: account payload rewrite ─────────────────────
 %hook SPTDataLoaderService
 - (void)modifyAttributes:(NSMutableDictionary<NSString *, id> *)attributes {
     %orig;
@@ -59,20 +64,26 @@ void SGPremiumSetEnabled(BOOL e) {
 }
 %end
 
+// ─── layer 3: kill upsell / paywall popups ────────────────
 static BOOL SGPremiumIsUpsellVC(UIViewController *vc) {
     if (!vc) return NO;
     NSString *n = NSStringFromClass([vc class]);
+    if (!n) return NO;
     return [n localizedCaseInsensitiveContainsString:@"Premium"] ||
            [n localizedCaseInsensitiveContainsString:@"Upsell"]  ||
            [n localizedCaseInsensitiveContainsString:@"FreeTier"] ||
-           [n localizedCaseInsensitiveContainsString:@"Paywall"];
+           [n localizedCaseInsensitiveContainsString:@"Paywall"] ||
+           [n localizedCaseInsensitiveContainsString:@"Plus"];
 }
 
 %hook PopUpPresentableContainer
 - (void)presentViewController:(UIViewController *)vc
                      animated:(BOOL)animated
                    completion:(void (^)(void))completion {
-    if (SGPremiumEnabled() && SGPremiumIsUpsellVC(vc)) return;
+    if (SGPremiumEnabled() && SGPremiumIsUpsellVC(vc)) {
+        SGLog(@"suppressed upsell VC");
+        return;
+    }
     %orig;
 }
 %end
@@ -80,13 +91,17 @@ static BOOL SGPremiumIsUpsellVC(UIViewController *vc) {
 %hook SPTPopupManager
 - (void)presentPopup:(id)popup {
     if (!SGPremiumEnabled()) return %orig;
-    NSString *n = NSStringFromClass([popup class]);
-    if ([n localizedCaseInsensitiveContainsString:@"Premium"] ||
-        [n localizedCaseInsensitiveContainsString:@"Upsell"]) return;
+    NSString *n = popup ? NSStringFromClass([popup class]) : nil;
+    if (n && ([n localizedCaseInsensitiveContainsString:@"Premium"] ||
+              [n localizedCaseInsensitiveContainsString:@"Upsell"])) {
+        SGLog(@"suppressed upsell popup");
+        return;
+    }
     %orig;
 }
 %end
 
+// ─── layer 4: on-demand / skip gate ───────────────────────
 %hook SPTAppRemoteUserCapabilities
 - (BOOL)canPlayOnDemand { return SGPremiumEnabled() ? YES : %orig; }
 %end
@@ -97,4 +112,12 @@ static BOOL SGPremiumIsUpsellVC(UIViewController *vc) {
 EOF
 
 echo "== wrote SGPremium.h and SGPremium.x"
+
+if [[ -f tweak/Sources/Core/SGPremium.x ]]; then
+  echo "== SGPremium.x present under tweak/Sources/Core"
+else
+  echo "!! SGPremium.x missing"
+  exit 1
+fi
+
 echo "== next: make -C tweak package"
