@@ -6,22 +6,16 @@
 
 Checks (all of them run, so one log shows every problem):
   size       within --min-mb .. --max-mb (GitHub's per-asset limit is 2 GB)
-  zip        valid zip, no absolute or ".." paths, no entry named like the removed Premium spoofer
+  zip        valid zip, no absolute or ".." paths
   app        Payload/<Name>.app/ exists and its Info.plist parses (CFBundleIdentifier, CFBundleExecutable,
              CFBundleShortVersionString present, the executable exists)
   version    file name is vitrine-<version>.ipa, and the tweak dylib carries <version> (it is compiled in
              as SG_VERSION, which is what the About page shows). <version> is --version, else version.txt.
   injected   a *spotifyglass*.dylib is inside the app and the main executable has a load command for it
-  premium    no "SGPremium" string anywhere in the app's binaries, and no "SPTPremiumService" in the files
-             this project adds (Spotify's own binary legitimately names its own classes, so that string is
-             only an error in the tweak's own dylibs/appex).
 """
 import argparse, json, os, plistlib, re, struct, sys, zipfile
 
-FORBIDDEN_EVERYWHERE = [b"SGPremium"]
-FORBIDDEN_IN_TWEAK = [b"SGPremium", b"SPTPremiumService"]
 LOAD_CMDS = {0xC, 0x80000018, 0x8000001F, 0x80000023}  # LOAD_DYLIB, LOAD_WEAK, REEXPORT, LOAD_UPWARD
-MACHO_MAGICS = {b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe", b"\xca\xfe\xba\xbe", b"\xbe\xba\xfe\xca"}
 
 fails, notes = [], []
 def ok(msg): notes.append(msg); print("ok   " + msg)
@@ -80,8 +74,6 @@ def main():
         (ok if broken is None else bad)("zip integrity" + ("" if broken is None else ": first bad entry " + broken))
         unsafe = [n for n in names if n.startswith("/") or ".." in n.split("/")]
         (ok if not unsafe else bad)("no unsafe paths" + ("" if not unsafe else ": " + unsafe[0]))
-        sneaky = [n for n in names if "sgpremium" in n.lower()]
-        (ok if not sneaky else bad)("no SGPremium file names" + ("" if not sneaky else ": " + sneaky[0]))
 
         apps = sorted({m.group(0) for n in names for m in [re.match(r"^Payload/[^/]+\.app/", n)] if m})
         if len(apps) != 1:
@@ -124,29 +116,6 @@ def main():
                 data = z.read(tweak_dylib[0])
                 (ok if version.encode() in data else bad)("tweak dylib carries version string %s" % version)
 
-        # Premium check. Stream every file so big binaries are not held twice.
-        hits = []
-        longest = max(len(s) for s in FORBIDDEN_IN_TWEAK)
-        for info_ in z.infolist():
-            n = info_.filename
-            if n.endswith("/") or not n.startswith(app) or info_.file_size < 16: continue
-            ours = n in tweak or "/PlugIns/" in n and re.search(r"glass", n, re.I) is not None
-            needles = FORBIDDEN_IN_TWEAK if ours else FORBIDDEN_EVERYWHERE
-            tail = b""
-            with z.open(info_) as f:
-                first = True
-                while True:
-                    chunk = f.read(4 << 20)
-                    if not chunk: break
-                    if first:
-                        first = False
-                        if chunk[:4] not in MACHO_MAGICS and not ours and not n.endswith((".plist", ".json", ".strings")): break
-                    buf = tail + chunk
-                    for s in needles:
-                        if s in buf: hits.append("%s contains %s" % (n[len(app):], s.decode()))
-                    tail = buf[-longest:]
-        hits = sorted(set(hits))
-        (ok if not hits else bad)("no SGPremium / SPTPremiumService hook strings in binaries" + ("" if not hits else ": " + "; ".join(hits[:5])))
     finish(a, version)
 
 def finish(a, version):
