@@ -47,19 +47,6 @@ commands:
               echo "FAILURE_REASON='GITHUB_TOKEN is not set in the CircleCI project'" > failure_reason.env
               exit 1
             fi
-  # Sets the deploy marker to FAILED. when: on_fail, so it runs only when an earlier step failed.
-  mark-failed:
-    parameters:
-      deploy_name:
-        type: string
-    steps:
-      - run:
-          name: Mark deploy FAILED
-          when: on_fail
-          command: |
-            [ -f failure_reason.env ] && . ./failure_reason.env
-            circleci run release update << parameters.deploy_name >> --status=FAILED \
-              --failure-reason="${FAILURE_REASON:-the job failed, see its log}" || true
 
 jobs:
   tweak-lint:
@@ -188,8 +175,8 @@ jobs:
           name: Plan deploy marker
           command: |
             circleci run release plan deploy \
-              --environment-name=sideload \
-              --component-name=vitrine \
+              --environment-name="sideload" \
+              --component-name="vitrine" \
               --target-version="$RELEASE_TAG"
       - run:
           name: Create the draft prerelease and attach the IPA
@@ -198,7 +185,7 @@ jobs:
               --ipa "$(ls artifacts/vitrine-*.ipa)" --build-url "$CIRCLE_BUILD_URL"
       - run:
           name: Deploy marker RUNNING
-          command: circleci run release update deploy --status=running
+          command: circleci run release update deploy --status=RUNNING
       - run:
           name: Verify the release
           command: python3 scripts/ci-release.py verify --tag "$RELEASE_TAG"
@@ -206,8 +193,13 @@ jobs:
           name: Deploy marker SUCCESS
           when: on_success
           command: circleci run release update deploy --status=SUCCESS
-      - mark-failed:
-          deploy_name: deploy
+      - run:
+          name: Update deployment status to failed
+          when: on_fail
+          command: |
+            [ -f failure_reason.env ] && . ./failure_reason.env
+            circleci run release update deploy --status=FAILED \
+              --failure-reason="${FAILURE_REASON:-the job failed, see its log}" || true
 
   rollback-release:
     executor: py
@@ -228,9 +220,10 @@ jobs:
           name: Plan rollback marker
           command: |
             circleci run release plan rollback \
-              --environment-name=sideload \
-              --component-name=vitrine \
-              --target-version="$ROLLBACK_TAG"
+              --environment-name="sideload" \
+              --component-name="vitrine" \
+              --target-version="$ROLLBACK_TAG" \
+              --rollback
       - run:
           name: Download and re-validate the release's IPA
           command: |
@@ -242,7 +235,7 @@ jobs:
           command: python3 scripts/ci-release.py set-current --tag "$ROLLBACK_TAG"
       - run:
           name: Rollback marker RUNNING
-          command: circleci run release update rollback --status=running
+          command: circleci run release update rollback --status=RUNNING
       - store_artifacts:
           path: artifacts
           destination: vitrine-ipa
@@ -250,8 +243,32 @@ jobs:
           name: Rollback marker SUCCESS
           when: on_success
           command: circleci run release update rollback --status=SUCCESS
-      - mark-failed:
-          deploy_name: rollback
+      - run:
+          name: Update deployment status to failed
+          when: on_fail
+          command: |
+            [ -f failure_reason.env ] && . ./failure_reason.env
+            circleci run release update rollback --status=FAILED \
+              --failure-reason="${FAILURE_REASON:-the job failed, see its log}" || true
+
+  # A canceled deploy or rollback would otherwise sit in RUNNING. Each is wired to its job's "canceled" status below.
+  cancel-deploy-release:
+    docker:
+      - image: cimg/base:stable
+    resource_class: medium.gen2
+    steps:
+      - run:
+          name: Update planned release to CANCELED
+          command: circleci run release update deploy --status=CANCELED || true
+
+  cancel-rollback-release:
+    docker:
+      - image: cimg/base:stable
+    resource_class: medium.gen2
+    steps:
+      - run:
+          name: Update planned release to CANCELED
+          command: circleci run release update rollback --status=CANCELED || true
 
 workflows:
   main:
@@ -283,8 +300,16 @@ workflows:
           requires: [build-ipa]
       - deploy-release:
           requires: [validate-release]
+      - cancel-deploy-release:
+          requires:
+            - deploy-release:
+                - canceled
   rollback:
     when:
       equal: [rollback, << pipeline.parameters.action >>]
     jobs:
       - rollback-release
+      - cancel-rollback-release:
+          requires:
+            - rollback-release:
+                - canceled

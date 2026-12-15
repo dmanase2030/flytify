@@ -58,15 +58,21 @@ Drafts cannot be GitHub's "latest release", which is why current is shown by the
 
 ## The Rollback button on CircleCI's Deploys page
 
-The button runs a separate **pipeline definition**, not `config.yml`. This repo has the file for it: `.circleci/rollback.yml`.
-Its job `deploy-release-rollback` reads what you pick in the dialog (`pipeline.deploy.target_version`, the component,
-environment, current version and reason) and runs the same steps as `action=rollback`. The target version it expects is the
-release tag a deploy made (`v<version>-build.<n>`), which is exactly what the deploy markers record as the version.
-It fetches its scripts from the `circleci-build-main` branch itself, so it does not depend on which branch it starts on.
+The button runs a separate **pipeline definition**, not `config.yml`: one named `rollback` whose config file path is
+`.circleci/rollback.yml`. CircleCI's deploy setup (the `circleci-deploy-setup` skill) expects this layout:
 
-To register it: **Project Settings > Deploys**. Make a pipeline definition named `rollback` (config file path
-`.circleci/rollback.yml`, same GitHub repository) under **Project Settings > Project Setup**, then choose it on the
-**Rollback pipeline** card and save. Skip the wizard's "generate rollback config" step (choose "I already have a rollback
-config"); the wizard builds its config from a deploy job it finds in `config.yml` and fails with "no deployment jobs found"
-when it cannot find one. Pipelines started from the Deploys page run on the project's default branch (`main`), which has no
-`.circleci` folder, so if the button does nothing, run the rollback with Trigger Pipeline on `circleci-build-main` instead.
+- the deploy job (`deploy-release` in `config.yml`) plans and updates deploy markers itself, with a literal plan name
+  (`deploy`), `RUNNING` after the deploy step, and `SUCCESS`/`FAILED` at the end;
+- the rollback job is named `<deploy job>-rollback` (`deploy-release-rollback`), reads the dialog's choices from
+  `pipeline.deploy.*`, plans with `--rollback`, and has a cancel job;
+- both files are on the repository's **default branch**. Pipelines started from the Deploys page run there, and CircleCI
+  reports "config file .circleci/config.yml could not be located in main" for a branch that does not have the file.
+
+The target version in the dialog is the release tag a deploy made (`v<version>-build.<n>`); that tag is exactly what the deploy
+markers record as the version. `rollback.yml` verifies that draft release and its IPA, re-validates the IPA, marks the release
+`[CURRENT]` and logs a rollback marker, with the same steps as `action=rollback`.
+
+To register it: **Project Settings > Project Setup > Create pipeline definition** with name `rollback`, config file path
+`.circleci/rollback.yml`, this repository (no triggers). Then **Project Settings > Deploys > Rollback pipeline**: choose
+`rollback` and save. If the guided rollback setup says "no deployment jobs found", skip its generate step and choose "I
+already have a rollback config". Any run needs the `GITHUB_TOKEN` project variable (the repository is private).
