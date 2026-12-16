@@ -295,7 +295,7 @@ UIView *SGRFindByIdentifier(UIView *root, NSString *identifier, const void *cach
     if (!(self = [super initWithFrame:frame])) return nil;
     self.userInteractionEnabled = NO;
     self.accessibilityElementsHidden = YES;
-    _cornerRadius = SGRRadiusArtwork;
+    _cornerRadius = SGRRadiusArtworkValue();
     _pathBounds = CGRectNull;
     CALayer *layer = self.layer;
     layer.shadowColor = UIColor.blackColor.CGColor;

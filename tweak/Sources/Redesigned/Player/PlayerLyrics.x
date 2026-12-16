@@ -303,9 +303,9 @@ static CGAffineTransform thumbTransform(SGRLyricsLayout l) {
 // The corners as they will be drawn: a radius under a scale is drawn scaled, so the thumbnail asks for
 // the radius it wants divided by the shrink, and the two ends of the animation are 12pt and 8pt corners.
 static CGFloat thumbRadius(SGRLyricsLayout l, BOOL open) {
-    if (!open) return SGRRadiusArtwork;
+    if (!open) return SGRRadiusArtworkValue();
     CGFloat scale = l.cover.size.width > 0 ? l.thumb.size.width / l.cover.size.width : 1;
-    return scale > 0 ? SGRRadiusCover / scale : SGRRadiusArtwork;
+    return scale > 0 ? SGRRadiusCoverValue() / scale : SGRRadiusArtworkValue();
 }
 
 #pragma mark - the lines on their own
