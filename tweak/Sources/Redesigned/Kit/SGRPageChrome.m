@@ -20,7 +20,10 @@ BOOL SGRFullBleedHeaderOn(void) {
 static const CGFloat kStickyHeight = 52, kStickyInset = 16, kStickyGap = 8, kStickyCover = 36;
 
 @interface SGRStickyHeader : UIView
-@property (nonatomic, weak) UIScrollView *scroll;
+// Strong: KVO does not retain its observer, and the observed scroll view must not
+// dealloc with this still registered on it. No cycle: the scroll view does not
+// retain the sticky header, which the page holds.
+@property (nonatomic, strong) UIScrollView *scroll;
 @property (nonatomic) CGFloat reveal;
 @property (nonatomic) BOOL wanted;   // a title and a play control to show, once scrolled to it
 @property (nonatomic, weak) UIView *fadeView;   // the big header's title block, faded out as this fades in
@@ -77,12 +80,16 @@ static const CGFloat kStickyHeight = 52, kStickyInset = 16, kStickyGap = 8, kSti
 
 - (void)layoutSubviews {
     [super layoutSubviews];
+    if (!isfinite(self.bounds.size.width) || !isfinite(self.bounds.size.height)) return;
     static char kGlassKey;
     SGRGlassCapsuleInside(self, &kGlassKey, self.bounds.size, NO);
     CGFloat height = self.bounds.size.height;
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     CGFloat playWidth = _play.hidden ? 0 : MIN(MAX(104, [_play sgr_width]), self.bounds.size.width * 0.42);
-    CGFloat coverSide = MIN(height - 8, round(kStickyCover * SGRRowCoverScale()));
+    if (!isfinite(playWidth)) playWidth = 0;
+    CGFloat coverScale = SGRRowCoverScale();
+    CGFloat coverSide = isfinite(coverScale) ? round(kStickyCover * coverScale) : kStickyCover;
+    coverSide = MIN(MAX(0, height - 8), MAX(0, coverSide));
     _cover.layer.cornerRadius = SGRRadiusThumbValue();
     CGFloat coverX = rtl ? self.bounds.size.width - 8 - coverSide : 8;
     _cover.frame = CGRectMake(coverX, (height - coverSide) / 2, coverSide, coverSide);
@@ -98,8 +105,10 @@ static const CGFloat kStickyHeight = 52, kStickyInset = 16, kStickyGap = 8, kSti
     UIWindow *window = page.window;
     CGFloat top = window ? window.safeAreaInsets.top : page.safeAreaInsets.top;
     if (window) top = [page convertPoint:CGPointMake(0, top) fromView:nil].y;
+    if (!isfinite(top)) top = 0;
+    CGFloat pageWidth = isfinite(page.bounds.size.width) ? page.bounds.size.width : 0;
     CGRect frame = CGRectMake(kStickyInset, top + SGRGlassCircleSize + kStickyGap,
-                              MAX(0, page.bounds.size.width - 2 * kStickyInset), kStickyHeight);
+                              MAX(0, pageWidth - 2 * kStickyInset), kStickyHeight);
     if (!CGRectEqualToRect(self.frame, frame)) self.frame = frame;
     [self sgr_updateVisibility];
 }
@@ -111,8 +120,10 @@ static const CGFloat kStickyHeight = 52, kStickyInset = 16, kStickyGap = 8, kSti
 // while it is showing, so it never eats a tap meant for a row.
 - (void)sgr_updateVisibility {
     CGFloat offset = self.scroll ? self.scroll.contentOffset.y + self.scroll.adjustedContentInset.top : 0;
-    CGFloat reveal = MAX(self.reveal, 160);
+    if (!isfinite(offset)) offset = 0;
+    CGFloat reveal = isfinite(self.reveal) ? MAX(self.reveal, 160) : 160;
     CGFloat shown = self.wanted && self.scroll ? MIN(1, MAX(0, (offset - reveal) / 48)) : 0;
+    if (!isfinite(shown)) shown = 0;
     if (fabs(self.alpha - shown) > 0.01) self.alpha = shown;
     self.hidden = shown <= 0.01;
     self.userInteractionEnabled = shown > 0.6;
@@ -134,11 +145,14 @@ static const CGFloat kStickyHeight = 52, kStickyInset = 16, kStickyGap = 8, kSti
 }
 
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    if (object != _scroll || ![keyPath isEqualToString:@"contentOffset"]) return;
     [self sgr_updateVisibility];
 }
 
 - (void)dealloc {
-    if (_watching) [_scroll removeObserver:self forKeyPath:@"contentOffset"];
+    // _scroll is strong, so it is still alive here to take the observer off.
+    if (_watching && _scroll) [_scroll removeObserver:self forKeyPath:@"contentOffset"];
+    _watching = NO;
 }
 
 @end
@@ -172,7 +186,7 @@ void SGRStickyHeaderUpdateFading(UIView *page, const void *key, NSString *title,
     if (header.fadeView && header.fadeView != fadeView) header.fadeView.alpha = 1;
     header.fadeView = fadeView;
     header.wanted = title.length > 0 && play != nil;
-    header.reveal = reveal;
+    header.reveal = isfinite(reveal) ? reveal : 160;
     header.scroll = scroll;
     [header showTitle:title cover:cover play:play];
     [header placeInPage:page];

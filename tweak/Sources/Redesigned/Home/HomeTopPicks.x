@@ -68,7 +68,7 @@ static CGFloat targetWidth(void) {
 // shelf's cell loses (kOffsetKey, read as the cell is measured).
 static void headingAside(NSCollectionLayoutSection *made, UICollectionViewLayout *layout) {
     NSMutableArray<NSCollectionLayoutBoundarySupplementaryItem *> *items = [NSMutableArray array];
-    CGFloat band = made.contentInsets.top;
+    CGFloat band = isfinite(made.contentInsets.top) ? made.contentInsets.top : 0;
     for (NSCollectionLayoutBoundarySupplementaryItem *item in made.boundarySupplementaryItems) {
         if (![item.elementKind isEqualToString:UICollectionElementKindSectionHeader] || !item.extendsBoundary) {
             [items addObject:item];
@@ -81,7 +81,8 @@ static void headingAside(NSCollectionLayoutSection *made, UICollectionViewLayout
         aside.pinToVisibleBounds = item.pinToVisibleBounds;
         aside.zIndex = item.zIndex;
         [items addObject:aside];
-        if (item.layoutSize.heightDimension.isAbsolute || item.layoutSize.heightDimension.isEstimated) band += item.layoutSize.heightDimension.dimension;
+        if ((item.layoutSize.heightDimension.isAbsolute || item.layoutSize.heightDimension.isEstimated)
+            && isfinite(item.layoutSize.heightDimension.dimension)) band += item.layoutSize.heightDimension.dimension;
     }
     made.boundarySupplementaryItems = items;
     NSDirectionalEdgeInsets insets = made.contentInsets;
@@ -96,7 +97,8 @@ static UICollectionViewCompositionalLayoutSectionProvider wrapped(UICollectionVi
         BOOL was = sg_enlarging;
         CGFloat wasWidth = sg_cardWidth, wasGrow = sg_cardGrow, wasContainer = sg_containerWidth;
         sg_enlarging = layout && objc_getAssociatedObject(layout, &kLargeKey) != nil;
-        sg_containerWidth = environment.container.effectiveContentSize.width;
+        CGFloat containerWidth = environment.container.effectiveContentSize.width;
+        sg_containerWidth = isfinite(containerWidth) && containerWidth > 0 ? containerWidth : 0;
         sg_cardWidth = sg_cardGrow = 0;
         NSCollectionLayoutSection *made = provider(section, environment);
         if (sg_enlarging && made) headingAside(made, layout);
@@ -151,7 +153,8 @@ static BOOL blocks(UICollectionViewLayout *layout, CGRect *grid, CGRect *shelf, 
     NSInteger shelfSection = sg_topIndex == NSIntegerMax ? NSNotFound : sg_topIndex / 10000, shelfItem = sg_topIndex % 10000;
     sg_blocksGridSection = sg_gridSection;
     sg_blocksShelfSection = shelfSection;
-    if (sg_gridSection == NSNotFound || shelfSection == NSNotFound || sg_gridSection >= shelfSection) return NO;
+    if (sg_gridSection == NSNotFound || shelfSection == NSNotFound || sg_gridSection < 0 || shelfSection < 0
+        || shelfItem < 0 || sg_gridSection >= shelfSection) return NO;
     UICollectionView *list = layout.collectionView;
     NSInteger sections = list.numberOfSections;
     if (sg_gridSection >= sections || [list numberOfItemsInSection:sg_gridSection] < 1) {
@@ -174,7 +177,9 @@ static BOOL blocks(UICollectionViewLayout *layout, CGRect *grid, CGRect *shelf, 
         }
     }
     sg_unmoved = NO;
-    if (!a || !b || last > CGRectGetMinY(b.frame)) return NO;
+    if (!a || !b || !isfinite(last) || !isfinite(CGRectGetMinY(a.frame)) || !isfinite(CGRectGetMaxY(a.frame))
+        || !isfinite(CGRectGetMinY(b.frame)) || !isfinite(CGRectGetMaxY(b.frame))
+        || last > CGRectGetMinY(b.frame)) return NO;
     *grid = sg_blocksGrid = a.frame;
     *shelf = sg_blocksShelf = b.frame;
     *before = sg_blocksBefore = last;
@@ -255,7 +260,8 @@ static void move(UICollectionViewLayoutAttributes *attributes, CGRect grid, CGRe
 
 %hook NSCollectionLayoutSize
 + (instancetype)sizeWithWidthDimension:(NSCollectionLayoutDimension *)width heightDimension:(NSCollectionLayoutDimension *)height {
-    if (!width.isAbsolute || width.dimension < kSmallest || sg_containerWidth <= 0) return %orig;
+    if (!width.isAbsolute || !isfinite(width.dimension) || !isfinite(height.dimension)
+        || width.dimension < kSmallest || !(sg_containerWidth > 0) || !isfinite(sg_containerWidth)) return %orig;
     BOOL sized = height.isAbsolute || height.isEstimated;
     // The cards come first, then the row that holds them all (1634 by 195 on the phone): the row is as many cards
     // wide, so it widens as much, but grows in height only as much as a card does.
@@ -263,8 +269,9 @@ static void move(UICollectionViewLayoutAttributes *attributes, CGRect grid, CGRe
         sg_cardWidth = width.dimension;
         if (sized) sg_cardGrow = MAX(0, targetWidth() + kFooter - height.dimension);
     }
-    if (!sg_enlarging || !sized || sg_cardGrow <= 0) return %orig;
+    if (!sg_enlarging || !sized || !(sg_cardGrow > 0) || !isfinite(sg_cardGrow) || !(sg_cardWidth > 0)) return %orig;
     CGFloat scale = targetWidth() / sg_cardWidth;
+    if (!isfinite(scale) || scale <= 0) return %orig;
     NSCollectionLayoutDimension *wider = [NSCollectionLayoutDimension absoluteDimension:round(width.dimension * scale)];
     NSCollectionLayoutDimension *taller = height.isAbsolute ? [NSCollectionLayoutDimension absoluteDimension:height.dimension + sg_cardGrow]
                                                             : [NSCollectionLayoutDimension estimatedDimension:height.dimension + sg_cardGrow];
@@ -309,6 +316,7 @@ static NSArray *feed(UICollectionView *list) {
 
 // The section's identity in the model, nil for none or when the model can't be read.
 static NSString *feedIdentity(UICollectionView *list, NSInteger section) {
+    if (!list || section < 0) return nil;
     NSArray *identities = feed(list);
     id identity = section < (NSInteger)identities.count ? identities[section] : nil;
     return [identity isKindOfClass:NSString.class] ? identity : nil;
@@ -317,7 +325,7 @@ static NSString *feedIdentity(UICollectionView *list, NSInteger section) {
 // A heading read off a shelf's cell that is not what the model last said of its section: the model moved on under
 // the same section count, and is read again.
 static void feedRead(UICollectionView *list, NSInteger section, NSString *onScreen) {
-    if (!sg_feed || sg_feedSections != list.numberOfSections || section >= (NSInteger)sg_feed.count) return;
+    if (!list || section < 0 || !sg_feed || sg_feedSections != list.numberOfSections || section >= (NSInteger)sg_feed.count) return;
     id entry = sg_feed[section];
     if ([entry isKindOfClass:NSString.class] && [entry isEqualToString:onScreen]) return;
     SGLog(@"redesign home: the feed's model moved on under section %ld (\"%@\" on screen, %@ in the model)", (long)section, onScreen, entry);
@@ -363,9 +371,15 @@ static void dropLarge(UICollectionView *shelf) {
     objc_setAssociatedObject(shelf.collectionViewLayout, &kLargeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (sg_largeShelf == shelf) sg_largeShelf = nil;
     SGRHomeSetPageTint(nil);
-    [shelf.collectionViewLayout invalidateLayout];
+    // Deferred: dropLarge is called from a cell's measuring
+    // (preferredLayoutAttributesFittingAttributes:), and invalidating a layout
+    // mid-measure re-enters it. The mark is already off, so nothing this pass
+    // reads is stale; the shelf is made again on the next pass.
     __weak UICollectionView *weakShelf = shelf;
-    dispatch_async(dispatch_get_main_queue(), ^{ [weakShelf reloadData]; });
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [weakShelf.collectionViewLayout invalidateLayout];
+        [weakShelf reloadData];
+    });
 }
 
 %hook _TtC12Element_List18CollectionViewCell
@@ -376,6 +390,7 @@ static void dropLarge(UICollectionView *shelf) {
     // Home's sections only, as HomeSections.x tells them: a shelf on another page is not Home's top.
     if (![NSStringFromClass(object_getClass(content)) containsString:@"Home_EvoPageImpl13HomeStructure"]) return %orig;
     UIView *root = content.subviews.firstObject;
+    if (!attributes.indexPath || attributes.indexPath.section < 0 || attributes.indexPath.item < 0) return %orig;
     NSInteger index = attributes.indexPath.section * 10000 + attributes.indexPath.item;
     UIView *list = ((UIView *)self).superview;
     while (list && ![list isKindOfClass:UICollectionView.class]) list = list.superview;
@@ -403,6 +418,11 @@ static void dropLarge(UICollectionView *shelf) {
         }
     }
     UICollectionViewLayoutAttributes *result = %orig;
+    if (!result) return result;
+    // A NaN size handed back to UIKit poisons the whole layout; clamp to finite.
+    if (!isfinite(result.size.width) || !isfinite(result.size.height))
+        result.size = CGSizeMake(isfinite(result.size.width) ? MAX(0, result.size.width) : 0,
+                                 isfinite(result.size.height) ? MAX(0, result.size.height) : 0);
     if (list) topFromFeed((UICollectionView *)list);
     if (!shelf || ![root isKindOfClass:shelf] || result.size.height <= kHeading) {
         // The top's place holds something else now (the feed came again): the next shelf measured takes it.
@@ -438,10 +458,19 @@ static void dropLarge(UICollectionView *shelf) {
     if (was && !large) dropLarge((UICollectionView *)root);
     if (large && !was) {
         objc_setAssociatedObject(layout, &kLargeKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [layout invalidateLayout];
-        // Laid out large now, so the band its heading took (kOffsetKey) and the cards' height are known to the size
-        // below on this pass, not on a later one, which would set the cell to a wrong height in between.
-        [root layoutIfNeeded];
+        // Not laid out large on this pass: invalidating and forcing layout inside
+        // preferredLayoutAttributesFittingAttributes: re-enters the layout that is
+        // measuring this cell. The mark is set now, so the provider enlarges on the
+        // next pass; that pass is queued here and the cell measured again after it,
+        // when the band (kOffsetKey) and the cards' height are known. Until then
+        // the size below is Spotify's own, one pass behind rather than recursive.
+        __weak UIView *weakRoot = root;
+        __weak UICollectionViewLayout *weakLayout = layout;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            [weakLayout invalidateLayout];
+            [weakRoot layoutIfNeeded];
+            if (weakRoot) SGRHomeMeasureAgain(weakRoot);
+        });
         static dispatch_once_t once;
         dispatch_once(&once, ^{
             SGLog(@"redesign home: top picks at %ld, its layout %@ (%@)", (long)index, NSStringFromClass(layout.class),
@@ -457,15 +486,22 @@ static void dropLarge(UICollectionView *shelf) {
         objc_setAssociatedObject(layout, &kNaturalKey, natural, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     NSNumber *grow = objc_getAssociatedObject(layout, &kGrowKey);
+    if (grow && !isfinite(grow.doubleValue)) grow = nil;
+    if (natural && !isfinite(natural.doubleValue)) natural = nil;
     // The band the heading and the section's top inset took, which the large shelf no longer has (headingAside): its
     // cell is that much shorter.
     CGFloat offset = large ? [objc_getAssociatedObject(layout, &kOffsetKey) doubleValue] : 0;
+    if (!isfinite(offset)) offset = 0;
     // Never shorter than what the shelf lays out: Spotify's height can be taken before its tallest card sized
     // itself (a title on 4 lines), and the shelf then scrolls inside its cell. The shelf's height comes from its
     // cards, not from the cell, so taking it does not feed back.
+    CGFloat contentHeight = layout.collectionViewContentSize.height;
+    if (!isfinite(contentHeight)) contentHeight = 0;
     if (natural && large && grow) result.size = CGSizeMake(result.size.width, MAX(natural.doubleValue + grow.doubleValue - offset,
-                                                                              ceil(layout.collectionViewContentSize.height)));
+                                                                              ceil(contentHeight)));
     else if (natural && was) result.size = CGSizeMake(result.size.width, natural.doubleValue);
+    if (!isfinite(result.size.height) || result.size.height < 0)
+        result.size = CGSizeMake(result.size.width, natural ? MAX(0, natural.doubleValue) : 0);
     return result;
 }
 %end
@@ -474,6 +510,7 @@ static void dropLarge(UICollectionView *shelf) {
 // The large shelf's cards sized themselves after its cell was measured and no longer fit: measure the cell again.
 - (void)setContentSize:(CGSize)size {
     %orig;
+    if (!isfinite(size.height) || !isfinite(size.width)) return;
     UICollectionView *shelf = (UICollectionView *)self;
     UICollectionViewLayout *layout = shelf.collectionViewLayout;
     if (!objc_getAssociatedObject(layout, &kLargeKey) || size.height <= shelf.bounds.size.height + 0.5) return;
@@ -649,7 +686,8 @@ static BOOL styleLargeCard(UIView *card) {
         if ([sub isKindOfClass:UIImageView.class]) cover = (UIImageView *)sub;
     }
     // In the large shelf, not just wide: a shortcut tile is 200pt on a 440pt phone.
-    if (!SGRHomeInTopPicks(card) || card.bounds.size.width < kLargeCard || !cover) {
+    if (!SGRHomeInTopPicks(card) || !isfinite(card.bounds.size.width) || !isfinite(card.bounds.size.height)
+        || card.bounds.size.width < kLargeCard || !cover) {
         if (parts) restore(card, parts);
         return NO;
     }

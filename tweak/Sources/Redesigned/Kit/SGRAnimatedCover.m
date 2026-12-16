@@ -29,6 +29,8 @@ BOOL SGRAnimatedCoversEverywhereOn(void) {
 @implementation SGRAnimatedCoverOverlay {
     AVPlayerLayer *_layer;
     id _endObserver;
+    AVPlayerItem *_item;   // held while its status is observed, so the KVO pair stays ordered
+    BOOL _watchingItem;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -46,15 +48,16 @@ BOOL SGRAnimatedCoversEverywhereOn(void) {
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    _layer.frame = self.bounds;
-    self.layer.cornerRadius = self.superview.layer.cornerRadius;
+    if (!CGRectEqualToRect(_layer.frame, self.bounds)) _layer.frame = self.bounds;
+    CGFloat radius = self.superview.layer.cornerRadius;
+    if (isfinite(radius) && self.layer.cornerRadius != radius) self.layer.cornerRadius = radius;
     self.layer.cornerCurve = kCACornerCurveContinuous;
 }
 
 - (void)didMoveToWindow {
     [super didMoveToWindow];
     // Off screen pauses rather than decoding for nobody; back on screen it resumes.
-    if (self.window) [_player play];
+    if (self.window && _item.status != AVPlayerItemStatusFailed) [_player play];
     else [_player pause];
 }
 
@@ -62,24 +65,56 @@ BOOL SGRAnimatedCoversEverywhereOn(void) {
     [self stop];
     if (!file) return;
     AVPlayerItem *item = [AVPlayerItem playerItemWithURL:file];
+    if (!item) return;
+    _item = item;
+    [item addObserver:self forKeyPath:@"status" options:0 context:NULL];
+    _watchingItem = YES;
     _player = [AVPlayer playerWithPlayerItem:item];
     _player.muted = YES;
     _player.actionAtItemEnd = AVPlayerActionAtItemEndNone;
     _layer.player = _player;
     self.hidden = NO;
     __weak AVPlayer *weakPlayer = _player;
+    __weak SGRAnimatedCoverOverlay *weakSelf = self;
     _endObserver = [NSNotificationCenter.defaultCenter
         addObserverForName:AVPlayerItemDidPlayToEndTimeNotification object:item queue:nil
                 usingBlock:^(NSNotification *note) {
+                    AVPlayerItem *ended = note.object;
+                    CMTime duration = ended.duration;
+                    // A zero, indefinite or invalid duration seeked to zero and
+                    // played again ends at once and loops tight; the still cover
+                    // is the right picture for a clip with no length.
+                    if (!CMTIME_IS_VALID(duration) || CMTIME_IS_INDEFINITE(duration)
+                        || !isfinite(CMTimeGetSeconds(duration)) || CMTimeGetSeconds(duration) <= 0) {
+                        dispatch_async(dispatch_get_main_queue(), ^{ [weakSelf stop]; });
+                        return;
+                    }
                     [weakPlayer seekToTime:kCMTimeZero];
                     [weakPlayer play];
                 }];
+    if (item.status == AVPlayerItemStatusFailed) { [self stop]; return; }
     if (self.window) [_player play];
+}
+
+// A clip that fails to load (a truncated cache file, a codec the phone lacks) takes
+// the overlay off rather than leaving a black or frozen cover over the still one.
+- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
+    if (object != _item || ![keyPath isEqualToString:@"status"]) return;
+    if (((AVPlayerItem *)object).status != AVPlayerItemStatusFailed) return;
+    __weak SGRAnimatedCoverOverlay *weakSelf = self;
+    AVPlayerItem *failed = object;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        SGRAnimatedCoverOverlay *strong = weakSelf;
+        if (strong && strong->_item == failed) [strong stop];
+    });
 }
 
 - (void)stop {
     if (_endObserver) [NSNotificationCenter.defaultCenter removeObserver:_endObserver];
     _endObserver = nil;
+    if (_watchingItem && _item) [_item removeObserver:self forKeyPath:@"status"];
+    _watchingItem = NO;
+    _item = nil;
     [_player pause];
     _player = nil;
     _layer.player = nil;
@@ -152,7 +187,8 @@ static void animateCover(UIView *cover, BOOL follows) {
     }
     overlay.follows = follows;
     [sg_covers addObject:cover];
-    overlay.frame = cover.bounds;
+    if (isfinite(cover.bounds.size.width) && isfinite(cover.bounds.size.height)
+        && !CGRectEqualToRect(overlay.frame, cover.bounds)) overlay.frame = cover.bounds;
     if (overlay.superview != cover) [cover addSubview:overlay];
     if ([overlay.uri isEqualToString:shown.uri]) return;
     overlay.uri = shown.uri;
@@ -161,16 +197,23 @@ static void animateCover(UIView *cover, BOOL follows) {
     NSString *uri = shown.uri;
     __weak SGRAnimatedCoverOverlay *weakOverlay = overlay;
     // Small: the closest stream at or above a row cover's pixels, never the full-screen clip.
-    CGFloat pixels = MAX(cover.bounds.size.width, 48) * UIScreen.mainScreen.scale;
+    CGFloat coverWidth = isfinite(cover.bounds.size.width) ? cover.bounds.size.width : 48;
+    CGFloat pixels = MAX(coverWidth, 48) * UIScreen.mainScreen.scale;
     SGMotionClipFor(uri, shown.canvasURL, shown.artist, shown.album, SGMotionSquare, pixels,
                     ^(NSURL *file, NSString *source) {
-                        SGRAnimatedCoverOverlay *strong = weakOverlay;
-                        // Verified for the track playing now, not only the one asked for:
-                        // a skip since the ask makes this another song's video.
-                        SGShownTrack *now = SGShownTrackNow();
-                        if (strong && strong.ask == ask && [strong.uri isEqualToString:uri]
-                            && now.current && [now.uri isEqualToString:uri])
-                            [strong showFile:file];
+                        // Always hop: on a cache hit this can run synchronously,
+                        // inside the layout pass that asked, and showFile builds a
+                        // player and unhides the overlay there. One runloop later
+                        // the ask is re-verified whole.
+                        dispatch_async(dispatch_get_main_queue(), ^{
+                            SGRAnimatedCoverOverlay *strong = weakOverlay;
+                            // Verified for the track playing now, not only the one asked for:
+                            // a skip since the ask makes this another song's video.
+                            SGShownTrack *now = SGShownTrackNow();
+                            if (strong && strong.ask == ask && [strong.uri isEqualToString:uri]
+                                && now.current && [now.uri isEqualToString:uri])
+                                [strong showFile:file];
+                        });
                     });
 }
 
