@@ -3,9 +3,14 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Artist.h"
+#import "Redesigned/Kit/SGRPageChrome.h"
 
 UIViewController *SGRArtistSettingsPage(void) {
+    SGModRow *fullBleed = SGSwitchRow(@"Full-bleed header",
+        @"The photo across the top of the artist's page", SGRKeyFullBleedHeader);
+    fullBleed.isNew = YES;
     return [[SGModPage alloc] initWithTitle:@"Artists" intro:SGRestartNote sections:@[
+        SGSection(@"Artist pages", @[fullBleed]),
         SGNotedSection(@"Apple Music", @[
             SGSwitchRow(@"Artist logos", @"In place of the name on an artist's page", SGRKeyArtistLogo),
         ], @"Only the artist's name is sent to Apple Music."),

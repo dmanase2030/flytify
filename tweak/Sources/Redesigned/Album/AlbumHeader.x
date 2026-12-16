@@ -32,14 +32,14 @@
 
 // How much of the cover's height the dissolve into the field covers, and the scrim over the top of it that
 // keeps the status bar and the back button legible on a bright picture. The playlist's numbers: one page.
-static const CGFloat kDissolve = 0.46, kTopScrim = 140, kTopScrimAlpha = 0.28;
+static const CGFloat kDissolve = 0.62, kTopScrim = 140, kTopScrimAlpha = 0.28;
 // A header whose text begins nearer the top than this is one mid load, not one to measure the hero from;
 // and an artwork view narrower than this is a placeholder glyph rather than the cover.
 static const CGFloat kMinHero = 120, kMinCover = 80;
 
 static char kHeaderKey, kCoverKey, kTitleKey, kParentKey, kMetaKey, kAddKey, kDownloadKey, kPlayKey, kShuffleKey;
 static char kHeroKey, kHeroHeightKey, kHeaderHeightKey, kInfoKey, kHeaderWatchedKey, kRetryKey;
-static char kExploreKey, kRowWatchedKey, kMoreKey, kPinnedMoreKey;
+static char kExploreKey, kRowWatchedKey, kMoreKey, kPinnedMoreKey, kStickyKey;
 
 #pragma mark - moving Spotify's views
 
@@ -196,10 +196,14 @@ static void *kReadyContext = &kReadyContext;
     // instead of going through gray.
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    // Five stops on an ease curve, so the cover melts into the field with no band where the fade
+    // changes pace -- the seam a two-stop fade shows on a smooth cover.
     _dissolve.colors = @[(id)[color colorWithAlphaComponent:0].CGColor,
-                         (id)[color colorWithAlphaComponent:0.72].CGColor,
+                         (id)[color colorWithAlphaComponent:0.18].CGColor,
+                         (id)[color colorWithAlphaComponent:0.48].CGColor,
+                         (id)[color colorWithAlphaComponent:0.8].CGColor,
                          (id)color.CGColor];
-    _dissolve.locations = @[@0, @0.62, @1];
+    _dissolve.locations = @[@0, @0.34, @0.58, @0.82, @1];
     [CATransaction commit];
 }
 
@@ -472,6 +476,7 @@ static SGRHeaderInfo *applyInfo(UIView *header, UIView *page) {
     // More, pinned over the page rather than left in the header, which is blanked and scrolls away.
     SGRPinnedMore(page, &kPinnedMoreKey, SGRFindByIdentifier(header, @"Components.UI.ContextMenuButton*", &kMoreKey));
 
+    info.onCover = SGRFullBleedHeaderOn();
     UIView *play = floatingIn(page, @"header-play-button", &kPlayKey);
     UIView *shuffle = floatingIn(page, @"Components.UI.ShuffleButton", &kShuffleKey);
     UIView *add = SGRFindByIdentifier(header, @"Components.UI.AddToButton", &kAddKey);
@@ -574,7 +579,14 @@ static void applyHeader(UIView *header, UIView *page) {
     objc_setAssociatedObject(header, &kHeaderHeightKey, @(rest), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     CGFloat bottom = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:header.bounds.size.width] + SGRHeaderInfoTitleRise;
     UIView *cover = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.ArtWorkElement.WithCoverArt", &kCoverKey);
-    if (cover) applyHero(header, cover, bottom);
+    if (cover && SGRFullBleedHeaderOn()) applyHero(header, cover, bottom);
+    else if (cover) conceal(cover);
+    // The sticky mini header, for once the big header has scrolled away: cover, title, Play.
+    SGRAlbumHero *heroView = objc_getAssociatedObject(header, &kHeroKey);
+    UIView *titleRow = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.TitleRow", &kTitleKey);
+    SGRStickyHeaderUpdate(page, &kStickyKey, firstText(titleRow), heroView.picture.image,
+                          floatingIn(page, @"header-play-button", &kPlayKey),
+                          SGRPageScrollView(page), rest - 160);
     SGRAlbumHero *hero = objc_getAssociatedObject(header, &kHeroKey);
     UIView *title = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.TitleRow", &kTitleKey);
     UIView *parent = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.ParentRow", &kParentKey);

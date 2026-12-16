@@ -35,14 +35,14 @@
 
 // How much of the photo's height the dissolve into the field covers, and the scrim over the top of it that
 // keeps the status bar and the back button legible on a bright picture. The playlist's and the album's.
-static const CGFloat kDissolve = 0.46, kTopScrim = 140, kTopScrimAlpha = 0.28;
+static const CGFloat kDissolve = 0.62, kTopScrim = 140, kTopScrimAlpha = 0.28;
 // A photo view narrower than this is a placeholder glyph, and a picture shorter than this one mid load.
 static const CGFloat kMinCover = 80, kMinHero = 120;
 // The collapsed ImageHeaderView, Spotify's navigation bar; the text fades out over the last kFade before it.
 static const CGFloat kBar = 100, kFade = 150;
 
 static char kInfoKey, kHeroKey, kHeroHeightKey, kContainerHeightKey, kRowWatchedKey;
-static char kTitleKey, kMetaKey, kShuffleKey, kPlayKey, kFollowKey, kArtworkKey, kBarKey, kMoreKey, kMoreButtonKey;
+static char kTitleKey, kMetaKey, kShuffleKey, kPlayKey, kFollowKey, kArtworkKey, kBarKey, kMoreKey, kMoreButtonKey, kStickyKey, kExploreKey;
 
 #pragma mark - Spotify's views
 
@@ -106,6 +106,8 @@ static UIView *containerOf(UIView *header) {
 @interface SGRArtistHero : UIView
 @property (nonatomic, readonly) UIImageView *picture;
 @property (nonatomic, copy) UIColor *fieldColor;
+// The artist's initial, shown large on the field tint when there is no photo to show.
+@property (nonatomic, copy) NSString *initial;
 // The photo in Spotify's artwork view, and every photo it puts there afterward: the hero keeps itself
 // right, rather than being handed a picture on each of the header's passes and staying empty between them.
 // The same view again only re-reads it.
@@ -115,6 +117,7 @@ static UIView *containerOf(UIView *header) {
 @implementation SGRArtistHero {
     CAGradientLayer *_scrim, *_dissolve;
     __weak UIImageView *_artwork;
+    UILabel *_initialLabel;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -128,6 +131,12 @@ static UIView *containerOf(UIView *header) {
     _picture.clipsToBounds = YES;
     _picture.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [self addSubview:_picture];
+
+    _initialLabel = [UILabel new];
+    _initialLabel.font = [UIFont systemFontOfSize:120 weight:UIFontWeightBold];
+    _initialLabel.textColor = [UIColor colorWithWhite:1 alpha:0.32];
+    _initialLabel.textAlignment = NSTextAlignmentCenter;
+    [self addSubview:_initialLabel];
 
     _scrim = [CAGradientLayer layer];
     _scrim.zPosition = 1;
@@ -158,10 +167,13 @@ static UIView *containerOf(UIView *header) {
     // The clear end is the same color with no alpha, so the fade keeps its hue instead of going through gray.
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    // Five stops on an ease curve, so the photo melts into the field with no visible seam.
     _dissolve.colors = @[(id)[color colorWithAlphaComponent:0].CGColor,
-                         (id)[color colorWithAlphaComponent:0.72].CGColor,
+                         (id)[color colorWithAlphaComponent:0.18].CGColor,
+                         (id)[color colorWithAlphaComponent:0.48].CGColor,
+                         (id)[color colorWithAlphaComponent:0.8].CGColor,
                          (id)color.CGColor];
-    _dissolve.locations = @[@0, @0.62, @1];
+    _dissolve.locations = @[@0, @0.34, @0.58, @0.82, @1];
     [CATransaction commit];
 }
 
@@ -170,6 +182,8 @@ static UIView *containerOf(UIView *header) {
     CGRect bounds = self.bounds;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
+    _initialLabel.frame = CGRectMake(0, bounds.size.height * 0.16, bounds.size.width, 140);
+    _initialLabel.hidden = _picture.image != nil || !_initial.length;
     _scrim.frame = CGRectMake(0, 0, bounds.size.width, MIN(kTopScrim, bounds.size.height));
     CGFloat fade = round(bounds.size.height * kDissolve);
     _dissolve.frame = CGRectMake(0, bounds.size.height - fade, bounds.size.width, fade);
@@ -188,10 +202,18 @@ static UIView *containerOf(UIView *header) {
 // `late` is a photo that arrived after the header had laid out -- the artist opened for the first time,
 // whose picture is still being fetched while the page is already on screen (issue #52). The log line says
 // once that the watch, and not one of the header's passes, is what filled the hero.
+- (void)setInitial:(NSString *)initial {
+    if ([_initial isEqualToString:initial]) return;
+    _initial = [initial copy];
+    _initialLabel.text = initial;
+    [self setNeedsLayout];
+}
+
 - (void)takeArtwork:(UIImageView *)source late:(BOOL)late {
     UIImage *image = source.image;
     if (!image || _picture.image == image) return;
     _picture.image = image;
+    [self setNeedsLayout];
     // The page's field takes its color from the same picture.
     SGRArtistSetArtwork(self, image);
     static BOOL logged;
@@ -287,6 +309,9 @@ static void applyHeader(UIView *header) {
         info.trailingOnSymbol = @"person.fill.checkmark";
         objc_setAssociatedObject(container, &kInfoKey, info, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    info.roundPlay = YES;
+    info.leadingSymbol = @"info.circle";
+    info.onCover = SGRFullBleedHeaderOn();
     if (info.superview != container) [container addSubview:info];
     setFrame(info, container.bounds);
 
@@ -297,9 +322,15 @@ static void applyHeader(UIView *header) {
     showLogo(info, name);
 
     UIView *shuffle = SGRFindByIdentifier(header, @"Components.UI.ShuffleButton", &kShuffleKey);
+    UIView *explore = SGRFindByIdentifier(header, @"Components.UI.WatchFeedEntityExplorerButton", &kExploreKey);
     UIView *play = SGRFindByIdentifier(header, @"header-play-button", &kPlayKey);
     UIView *follow = SGRFindByIdentifier(header, @"Curation.FollowButtonElementKit.FollowButton", &kFollowKey);
-    [info showShuffle:shuffle play:play trailing:follow trailingFallback:nil playColor:SGRArtistFieldColor(container)];
+    // The screenshot's row: about (Spotify's explore control, drawn as an i) on the left, the big
+    // round white Play in the middle, follow on the right. No explore control, shuffle keeps the
+    // left place rather than a dead i.
+    if (!explore) info.leadingSymbol = nil;
+    [info showShuffle:explore ?: shuffle play:play trailing:follow trailingFallback:nil
+            playColor:SGRArtistFieldColor(container)];
 
     // More, in the top trailing corner of the page itself rather than of the container, which scrolls away
     // with the photo: pinned there it is the same button in the same place on the album and the playlist,
@@ -318,7 +349,13 @@ static void applyHeader(UIView *header) {
     CGFloat rest = MAX([objc_getAssociatedObject(container, &kContainerHeightKey) doubleValue], container.bounds.size.height);
     objc_setAssociatedObject(container, &kContainerHeightKey, @(rest), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     CGFloat bottom = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:container.bounds.size.width] + SGRHeaderInfoTitleRise;
-    applyHero(container, artwork, bottom);
+    if (SGRFullBleedHeaderOn()) applyHero(container, artwork, bottom);
+    SGRArtistHero *hero = objc_getAssociatedObject(container, &kHeroKey);
+    hero.initial = name.length ? [name substringToIndex:1].uppercaseString : nil;
+    // The sticky mini header, for once the photo has scrolled away: photo, name, Play.
+    UIView *page = SGRArtistPageOf(container);
+    SGRStickyHeaderUpdate(page, &kStickyKey, name, hero.picture.image, play,
+                          SGRPageScrollView(page), rest - 220);
 
     // The buttons arrive after the header has laid out, in a row that keeps its size and so lays nothing out
     // again (Native/Artist/Artist.x): the row's own pass is watched, a plain UIStackView.

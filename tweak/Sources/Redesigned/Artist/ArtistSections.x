@@ -22,7 +22,7 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Artist.h"
 
-static char kSettledKey, kKindsKey, kDroppedKey;
+static char kSettledKey, kKindsKey, kDroppedKey, kDecorKey, kRowKey;
 
 // The "You liked" row's heart sits on a 24pt black disc at the avatar's corner, a ring on any field but black
 // (device 2026-10-08). The disc goes; a soft shadow keeps the heart readable on the photo.
@@ -189,8 +189,47 @@ static void logOnce(NSString *what) {
     return result;
 }
 
+// Popular's rows: the playing track's equalizer over its cover and its title in the accent, the
+// first screenful staggering in. The cover, title and play count stay Spotify's.
+static void decoratePopular(UIView *cell) {
+    UIView *row = SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey);
+    if (!row) return;
+    __block UIImageView *cover = nil;
+    __block UILabel *title = nil;
+    SGForEachView(row, ^(UIView *v) {
+        if (!cover && [v isKindOfClass:UIImageView.class] && v.bounds.size.width >= 32
+            && fabs(v.bounds.size.width - v.bounds.size.height) < 2) cover = (UIImageView *)v;
+        if (!title && [v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length > 1)
+            title = (UILabel *)v;
+    });
+    if (!cover || !title) return;
+    BOOL paused = NO;
+    BOOL playing = SGRRowIsPlaying(title.text, nil, &paused);
+    NSInteger item = 0;
+    for (UIView *v = cell.superview; v && !item; v = v.superview) {
+        if ([v isKindOfClass:UICollectionView.class]) {
+            NSIndexPath *path = [(UICollectionView *)v indexPathForCell:(UICollectionViewCell *)cell];
+            item = path ? path.item + 1 : 0;
+        }
+    }
+    CGRect frame = [row convertRect:cover.bounds fromView:cover];
+    // A soft disc under the bars so they read on any cover; only while playing.
+    SGRDecorateTrackRow(cell, &kDecorKey, row, frame, 0, playing, paused, title,
+                        item > 0 && item <= 14 ? item - 1 : -1);
+}
+
+- (void)setHighlighted:(BOOL)highlighted {
+    %orig;
+    if (SGRReduceMotion() || !SGRArtistPageOf((UIView *)self)) return;
+    SGRAnimate(SGRMotionPress, ^{
+        ((UIView *)self).transform = highlighted ? CGAffineTransformMakeScale(0.98, 0.98)
+                                                 : CGAffineTransformIdentity;
+    }, nil);
+}
+
 // The cell's own passes size the content to the cell again.
 - (void)layoutSubviews {
+    SGRRowDecorRestore((UIView *)self, &kDecorKey);
     %orig;
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
     NSNumber *settled = objc_getAssociatedObject(self, &kSettledKey);
@@ -201,10 +240,12 @@ static void logOnce(NSString *what) {
         // fade Popular's "See more" draws over its last track (device, trees/continuous/3.txt 2026-09-18).
         SGRClearCellPaint(cell);
         clearLikedBadge(cell);
+        if (!settled) decoratePopular(cell);
     }
 }
 
 - (void)prepareForReuse {
+    SGRRowDecorRestore((UIView *)self, &kDecorKey);
     %orig;
     if (objc_getAssociatedObject(self, &kSettledKey)) unsettle((UICollectionViewCell *)self);
 }

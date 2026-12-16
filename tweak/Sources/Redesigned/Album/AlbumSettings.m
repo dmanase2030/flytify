@@ -4,9 +4,15 @@
 #import "Settings/SGModPage.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 #import "Album.h"
+#import "Redesigned/Kit/SGRPageChrome.h"
 
 UIViewController *SGRAlbumSettingsPage(void) {
+    SGModRow *fullBleed = SGSwitchRow(@"Full-bleed header",
+        @"The cover across the top of album and playlist pages, numbered tracks under it",
+        SGRKeyFullBleedHeader);
+    fullBleed.isNew = YES;
     return [[SGModPage alloc] initWithTitle:@"Albums" intro:SGRestartNote sections:@[
+        SGSection(@"Album and playlist pages", @[fullBleed]),
         SGNotedSection(@"Apple Music", @[
             SGSwitchRow(@"Animated covers", @"At the top of an album that has one, about 5 MB each", SGRKeyAlbumMotion),
             SGOptionRow(@"Download in Low Data Mode", nil, SGKeyMotionLowData),

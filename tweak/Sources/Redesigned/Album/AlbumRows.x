@@ -36,7 +36,7 @@ static const CGFloat kHairline = 0.5;
 // Between the end of the title's text and the badge drawn after it.
 static const CGFloat kBadgeGap = 4;
 
-static char kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kArtistKey, kChangeKey;
+static char kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kArtistKey, kChangeKey, kDecorKey, kShiftKey;
 
 static void clearSurface(UIView *view) {
     UIColor *color = view.backgroundColor;
@@ -53,8 +53,8 @@ static void applyHairline(UIView *row) {
     line.backgroundColor = SGRHairline().CGColor;
     if (line.superlayer != row.layer) [row.layer addSublayer:line];
     CGRect bounds = row.bounds;
-    CGRect frame = CGRectMake(SGRSideMargin, bounds.size.height - kHairline,
-                              MAX(0, bounds.size.width - 2 * SGRSideMargin), kHairline);
+    CGRect frame = CGRectMake(SGRSideMargin + 36, bounds.size.height - kHairline,
+                              MAX(0, bounds.size.width - SGRSideMargin - 36 - SGRSideMargin), kHairline);
     if (CGRectEqualToRect(line.frame, frame)) return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -207,6 +207,35 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page) {
 
 #pragma mark - the rows
 
+// The number gutter: the title and subtitle wrappers move right by its width, their frames kept to
+// put back before the next pass, as the credit change keeps its own.
+static const CGFloat kGutter = 36;
+@interface SGRShift : NSObject
+@property (nonatomic, weak) UIView *title, *subtitle;
+@property (nonatomic) CGRect titleFrame, subtitleFrame;
+@end
+@implementation SGRShift
+@end
+
+static void restoreShift(UIView *cell) {
+    SGRShift *shift = objc_getAssociatedObject(cell, &kShiftKey);
+    if (!shift) return;
+    objc_setAssociatedObject(cell, &kShiftKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (shift.title && shift.title.frame.origin.x == shift.titleFrame.origin.x + kGutter)
+        shift.title.frame = shift.titleFrame;
+    if (shift.subtitle && shift.subtitle.frame.origin.x == shift.subtitleFrame.origin.x + kGutter)
+        shift.subtitle.frame = shift.subtitleFrame;
+}
+
+static NSInteger trackNumber(UIView *cell) {
+    for (UIView *v = cell.superview; v; v = v.superview) {
+        if (![v isKindOfClass:UICollectionView.class]) continue;
+        NSIndexPath *path = [(UICollectionView *)v indexPathForCell:(UICollectionViewCell *)cell];
+        return path ? path.item + 1 : 0;
+    }
+    return 0;
+}
+
 static void applyRow(UIView *cell, UIView *page) {
     clearSurface(cell);
     UIView *row = SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey);
@@ -224,6 +253,32 @@ static void applyRow(UIView *cell, UIView *page) {
         if (![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
     });
 
+    // Numbered rows, the screenshot's layout: number (or the playing equalizer) in a gutter the
+    // text moves right for, the playing title in the accent.
+    UIView *titleBox = SGRFindByIdentifier(row, @"EncoreConsumerMobile.View.Granular.Title", &kTitleKey);
+    UILabel *title = onlyLabel(titleBox);
+    UILabel *artist = onlyLabel(subtitle);
+    NSInteger number = trackNumber(cell);
+    if (number > 0 && titleBox) {
+        SGRShift *shift = [SGRShift new];
+        shift.title = titleBox;
+        shift.titleFrame = titleBox.frame;
+        titleBox.frame = CGRectOffset(titleBox.frame, kGutter, 0);
+        titleBox.frame = CGRectMake(titleBox.frame.origin.x, titleBox.frame.origin.y,
+                                    MAX(0, titleBox.frame.size.width - kGutter), titleBox.frame.size.height);
+        if (subtitle) {
+            shift.subtitle = subtitle;
+            shift.subtitleFrame = subtitle.frame;
+            subtitle.frame = CGRectMake(subtitle.frame.origin.x + kGutter, subtitle.frame.origin.y,
+                                        MAX(0, subtitle.frame.size.width - kGutter), subtitle.frame.size.height);
+        }
+        objc_setAssociatedObject(cell, &kShiftKey, shift, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        BOOL paused = NO;
+        BOOL playing = SGRRowIsPlaying(title.text, artist.text, &paused);
+        CGRect gutter = CGRectMake(SGRSideMargin - 6, 0, 30, row.bounds.size.height);
+        SGRDecorateTrackRow(cell, &kDecorKey, row, gutter, number, playing, paused, title,
+                            number <= 12 ? number - 1 : -1);
+    }
     applyHairline(row);
     if (hidesCredits()) applyCredit(cell, row, page);
 }
@@ -249,6 +304,8 @@ static BOOL isTrackContent(UIView *content) {
 %hook _TtC12Element_List18CollectionViewCell
 - (void)layoutSubviews {
     restoreCredit((UIView *)self);
+    restoreShift((UIView *)self);
+    SGRRowDecorRestore((UIView *)self, &kDecorKey);
     %orig;
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
     if (!isTrackContent(cell.contentView.subviews.firstObject)) return;
@@ -256,7 +313,18 @@ static BOOL isTrackContent(UIView *content) {
     if (page) applyRow(cell, page);
 }
 
+- (void)setHighlighted:(BOOL)highlighted {
+    %orig;
+    if (SGRReduceMotion()) return;
+    SGRAnimate(SGRMotionPress, ^{
+        ((UIView *)self).transform = highlighted ? CGAffineTransformMakeScale(0.98, 0.98)
+                                                 : CGAffineTransformIdentity;
+    }, nil);
+}
+
 - (void)prepareForReuse {
+    restoreShift((UIView *)self);
+    SGRRowDecorRestore((UIView *)self, &kDecorKey);
     %orig;
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
     if (restoreCredit(cell) || isTrackContent(cell.contentView.subviews.firstObject)) [cell setNeedsLayout];
