@@ -28,7 +28,7 @@
 // Under the text rather than the whole row, as the Music app draws it; the trailing end clears the page margin.
 static const CGFloat kHairline = 0.5, kHairlineGap = 12;
 
-static char kRowKey, kArtKey, kSubtitleKey, kLineKey, kToolbarKey;
+static char kRowKey, kArtKey, kSubtitleKey, kLineKey, kToolbarKey, kDecorKey, kTitleKey;
 
 static UIView *identified(UIView *root, NSString *identifier, const void *cacheKey) {
     return SGRFindByIdentifier(root, identifier, cacheKey);
@@ -83,11 +83,55 @@ static void applyRow(UIView *cell) {
         if (![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
     });
 
+    // Numbered rows, the screenshot's layout: the number (or the playing equalizer) where the
+    // thumbnail sat, the playing title in the accent. The artwork goes by alpha, put back on reuse.
+    if (art) {
+        if (art.alpha != 0) art.alpha = 0;
+        NSInteger number = 0;
+        for (UIView *v = cell.superview; v && !number; v = v.superview) {
+            if ([v isKindOfClass:UICollectionView.class]) {
+                NSIndexPath *path = [(UICollectionView *)v indexPathForCell:(UICollectionViewCell *)cell];
+                number = path ? path.item + 1 : 0;
+            }
+        }
+        UIView *titleBox = identified(row, @"Track.Row.Content.Title", &kTitleKey);
+        __block UILabel *title = nil, *artist = nil;
+        SGForEachView(titleBox, ^(UIView *v) {
+            if (!title && [v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length) title = (UILabel *)v;
+        });
+        SGForEachView(subtitle, ^(UIView *v) {
+            if (!artist && [v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length) artist = (UILabel *)v;
+        });
+        if (number > 0) {
+            BOOL paused = NO;
+            BOOL playing = SGRRowIsPlaying(title.text, artist.text, &paused);
+            CGRect frame = [row convertRect:art.bounds fromView:art];
+            SGRDecorateTrackRow(cell, &kDecorKey, row, frame, number, playing, paused, title,
+                                number <= 12 ? number - 1 : -1);
+        }
+    }
     applyHairline(row, leading);
 }
 
 %hook _TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell
+- (void)setHighlighted:(BOOL)highlighted {
+    %orig;
+    if (SGRReduceMotion()) return;
+    SGRAnimate(SGRMotionPress, ^{
+        ((UIView *)self).transform = highlighted ? CGAffineTransformMakeScale(0.98, 0.98)
+                                                 : CGAffineTransformIdentity;
+    }, nil);
+}
+
+- (void)prepareForReuse {
+    SGRRowDecorRestore((UIView *)self, &kDecorKey);
+    UIView *art = identified((UIView *)self, @"Encore.ImageView", &kArtKey);
+    if (art.alpha == 0) art.alpha = 1;
+    %orig;
+}
+
 - (void)layoutSubviews {
+    SGRRowDecorRestore((UIView *)self, &kDecorKey);
     %orig;
     UIView *cell = (UIView *)self;
     if (!SGRPlaylistHeaderOf(cell)) return;

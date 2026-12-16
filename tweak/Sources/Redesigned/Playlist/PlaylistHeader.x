@@ -35,13 +35,13 @@
 
 // How much of the cover's height the dissolve into the field covers, and the scrim over the top of it that
 // keeps the status bar and the back button legible on a bright picture.
-static const CGFloat kDissolve = 0.46, kTopScrim = 140, kTopScrimAlpha = 0.28;
+static const CGFloat kDissolve = 0.62, kTopScrim = 140, kTopScrimAlpha = 0.28;
 // A header whose cover square is smaller than this is one mid collapse or mid load, not one to measure
 // the hero from; and an artwork view narrower than this is a placeholder glyph rather than the cover.
 static const CGFloat kMinHero = 120, kMinCover = 80;
 
 static char kCoverKey, kMetaKey, kPlayKey, kLayoutKey, kToolbarKey, kScrimKey, kBarScrimKey;
-static char kShuffleKey, kAddKey, kDownloadKey, kInfoKey, kBlockHeightKey, kBlockWatchedKey;
+static char kShuffleKey, kAddKey, kDownloadKey, kInfoKey, kBlockHeightKey, kBlockWatchedKey, kStickyKey;
 static char kHeroKey, kHeroHeightKey, kRestPlaneKey, kRowKey, kRowWatchedKey, kMoreKey, kCreatorKey, kPinnedMoreKey, kSortKey;
 
 #pragma mark - finding things
@@ -135,8 +135,12 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
     [self.layer addSublayer:_scrim];
 
     _dissolve = [CAGradientLayer layer];
+    // Five stops on an ease curve, so the cover melts into the field with no visible seam.
     _dissolve.colors = @[(id)UIColor.blackColor.CGColor, (id)UIColor.blackColor.CGColor,
-                         (id)[UIColor colorWithWhite:0 alpha:0.28].CGColor, (id)UIColor.clearColor.CGColor];
+                         (id)[UIColor colorWithWhite:0 alpha:0.82].CGColor,
+                         (id)[UIColor colorWithWhite:0 alpha:0.52].CGColor,
+                         (id)[UIColor colorWithWhite:0 alpha:0.2].CGColor,
+                         (id)UIColor.clearColor.CGColor];
     self.layer.mask = _dissolve;
     return self;
 }
@@ -149,7 +153,9 @@ static UIView *firstOfClass(UIView *root, Class wanted) {
     _scrim.frame = CGRectMake(0, 0, bounds.size.width, MIN(kTopScrim, bounds.size.height));
     CGFloat height = MAX(1, bounds.size.height), fade = round(height * kDissolve);
     _dissolve.frame = bounds;
-    _dissolve.locations = @[@0, @((height - fade) / height), @((height - fade * 0.38) / height), @1];
+    CGFloat start = (height - fade) / height;
+    _dissolve.locations = @[@0, @(start), @(start + (1 - start) * 0.34), @(start + (1 - start) * 0.58),
+                            @(start + (1 - start) * 0.82), @1];
     [CATransaction commit];
 }
 
@@ -328,6 +334,7 @@ static BOOL showsDownload(UIView *save, UIView *download) {
 // it is saved, showsDownload), download for one's own and for Liked Songs, which Spotify reports as neither
 // owned nor unsaved (isOwnedBySelf NO, formatListType liked-songs).
 static void showPlaylist(SGRHeaderInfo *info, UIView *block, UIView *root, id model) {
+    info.onCover = SGRFullBleedHeaderOn();
     NSString *title = modelString(model, @"playlistName") ?: firstText(block, nil);
     [info showTitle:title creator:creatorIn(block) length:lengthIn(block)
               about:plainText(modelString(model, @"playlistDescription"))];
@@ -562,7 +569,16 @@ static void applyHeader(UIView *layout) {
         objc_setAssociatedObject(block, &kBlockHeightKey, @(rest), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     CGFloat reach = rest - SGRHeaderInfoBottom - [info contentHeightForWidth:info.bounds.size.width] + SGRHeaderInfoTitleRise;
-    if (cover) applyHero(layout, cover, plane, block, reach, stretch);
+    if (cover && SGRFullBleedHeaderOn()) applyHero(layout, cover, plane, block, reach, stretch);
+    else if (cover) conceal(cover);
+    // The sticky mini header, for once the big header has scrolled away: cover, title, Play.
+    UIView *page = SGRPlaylistPageOf(layout);
+    SGRPlaylistHero *heroView = objc_getAssociatedObject(plane, &kHeroKey);
+    SGRStickyHeaderUpdate(page, &kStickyKey,
+                          modelString(viewModelOf(headerVC), @"playlistName") ?: firstText(block, nil),
+                          heroView.picture.image,
+                          SGRFindByIdentifier(headerRoot, @"header-play-button", &kPlayKey),
+                          SGRPageScrollView(page), CGRectGetMaxY(block.frame) - 160);
     // Liked Songs has no cover at all, so there is nothing for its page to wait for once it has its title.
     else if (info.window && modelString(viewModelOf(headerVC), @"playlistName")) SGRPlaylistShowPage(layout);
 }
