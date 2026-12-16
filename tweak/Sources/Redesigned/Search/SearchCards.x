@@ -180,7 +180,7 @@ static void roundCover(UIView *content) {
         if (![sub.accessibilityIdentifier isEqualToString:@"Encore.ImageView"]) continue;
         for (UIView *image in sub.subviews) {
             if (![image isKindOfClass:UIImageView.class]) continue;
-            roundCorners(image, SGRRadiusThumb);
+            roundCorners(image, SGRRadiusThumbValue());
             if (!image.layer.masksToBounds) image.layer.masksToBounds = YES;
         }
     }
@@ -324,20 +324,20 @@ static void style(UIView *box) {
     // The card is cut at the card radius by the Box, which clips already and which Spotify gives no radius. Spotify puts
     // its own 4pt back on the content view between layout passes, and the color and the cover then showed past the glass
     // at the corners (on the phone, 2026-09-17); the content view keeps the card radius only for as long as it lasts.
-    if (content.layer.cornerRadius != SGRRadiusCard && objc_getAssociatedObject(box, &kRoundedKey)) {
+    if (content.layer.cornerRadius != SGRRadiusCardValue() && objc_getAssociatedObject(box, &kRoundedKey)) {
         logOnce([NSString stringWithFormat:@"Spotify set a card's content radius back to %.0f; the Box's corner holds", content.layer.cornerRadius]);
     }
     objc_setAssociatedObject(box, &kRoundedKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    roundCorners(box, SGRRadiusCard);
+    roundCorners(box, SGRRadiusCardValue());
     if (!box.layer.masksToBounds) box.layer.masksToBounds = YES;
-    roundCorners(content, SGRRadiusCard);
+    roundCorners(content, SGRRadiusCardValue());
     CGRect bounds = content.bounds;
     if (!CGRectEqualToRect(parts.plate.frame, bounds)) parts.plate.frame = bounds;
     if (parts.art && !CGRectEqualToRect(parts.art.frame, bounds)) parts.art.frame = bounds;
     if (parts.scrim && !CGRectEqualToRect(parts.scrim.frame, bounds)) parts.scrim.frame = bounds;
     if (parts.glass && !CGRectEqualToRect(parts.glass.frame, bounds)) {
         parts.glass.frame = bounds;
-        SGShapeGlass(parts.glass, SGRRadiusCard, NO);
+        SGShapeGlass(parts.glass, SGRRadiusCardValue(), NO);
     }
     moveTitleIn(content);
     roundCover(content);
@@ -356,6 +356,7 @@ static void style(UIView *box) {
     BOOL was = [box isHighlighted];
     %orig;
     if (was == highlighted || !isCategoryCard(box)) return;
+    if (highlighted) SGRTapHaptic();
     SGRAnimate(SGRMotionPress, ^{
         box.transform = highlighted ? CGAffineTransformMakeScale(kPressScale, kPressScale) : CGAffineTransformIdentity;
     }, nil);

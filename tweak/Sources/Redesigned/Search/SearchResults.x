@@ -194,7 +194,7 @@ static void roundCover(UIImageView *cover) {
     CGFloat side = MIN(cover.bounds.size.width, cover.bounds.size.height);
     CALayer *layer = cover.layer;
     if (side < 1 || layer.cornerRadius >= side / 2 - 0.5) return;
-    if (layer.cornerRadius != SGRRadiusThumb) layer.cornerRadius = SGRRadiusThumb;
+    if (layer.cornerRadius != SGRRadiusThumbValue()) layer.cornerRadius = SGRRadiusThumbValue();
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     if (!layer.masksToBounds) layer.masksToBounds = YES;
 }
@@ -237,11 +237,11 @@ static void card(UIView *cell, BOOL shown) {
         surface = [UIView new];
         surface.userInteractionEnabled = NO;
         surface.accessibilityElementsHidden = YES;
-        surface.layer.cornerRadius = kCardRadius;
         surface.layer.cornerCurve = kCACornerCurveContinuous;
         surface.layer.zPosition = -1;
         objc_setAssociatedObject(cell, &kCardKey, surface, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    surface.layer.cornerRadius = kCardRadius * SGRRadiusScale();
     surface.backgroundColor = [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 0.14 : 0.08];
     UIView *host = [cell isKindOfClass:UICollectionViewCell.class] ? ((UICollectionViewCell *)cell).contentView
                                                                    : ((UITableViewCell *)cell).contentView;
@@ -303,6 +303,7 @@ static void styleRow(UIView *cell) {
 
     SGRClearCellPaint(cell);
     roundCover(cover);
+    SGRApplyRowCoverSize(cover);
     if (![title.textColor isEqual:SGRPrimary()]) title.textColor = SGRPrimary();
     if (subtitle && ![subtitle.textColor isEqual:SGRSecondary()]) subtitle.textColor = SGRSecondary();
 
@@ -328,7 +329,9 @@ static void styleRow(UIView *cell) {
 }
 
 static void press(UIView *cell, BOOL highlighted) {
-    if (!SGRSearchRedesignOn() || SGRReduceMotion() || !searchContext(cell)) return;
+    if (!SGRSearchRedesignOn() || !searchContext(cell)) return;
+    if (highlighted) SGRTapHaptic();
+    if (SGRReduceMotion()) return;
     SGRAnimate(SGRMotionPress, ^{
         cell.transform = highlighted ? CGAffineTransformMakeScale(kPressScale, kPressScale)
                                      : CGAffineTransformIdentity;

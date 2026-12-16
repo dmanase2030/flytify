@@ -203,6 +203,7 @@ static void decoratePopular(UIView *cell) {
             title = (UILabel *)v;
     });
     if (!cover || !title) return;
+    SGRApplyRowCoverSize(cover);
     BOOL paused = NO;
     BOOL playing = SGRRowIsPlaying(title.text, nil, &paused);
     NSInteger item = 0;
@@ -220,6 +221,7 @@ static void decoratePopular(UIView *cell) {
 
 - (void)setHighlighted:(BOOL)highlighted {
     %orig;
+    if (highlighted && SGRArtistPageOf((UIView *)self)) SGRTapHaptic();
     if (SGRReduceMotion() || !SGRArtistPageOf((UIView *)self)) return;
     SGRAnimate(SGRMotionPress, ^{
         ((UIView *)self).transform = highlighted ? CGAffineTransformMakeScale(0.98, 0.98)

@@ -102,12 +102,12 @@ static void card(UIView *cell, BOOL shown) {
         surface = [UIView new];
         surface.userInteractionEnabled = NO;
         surface.accessibilityElementsHidden = YES;
-        surface.layer.cornerRadius = kCardRadius;
         surface.layer.cornerCurve = kCACornerCurveContinuous;
         surface.layer.zPosition = -1;
         objc_setAssociatedObject(cell, &kCardKey, surface, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     // A glass card's fill over the sheet's own material; flat where Reduce Transparency asks for no glass.
+    surface.layer.cornerRadius = kCardRadius * SGRRadiusScale();
     surface.backgroundColor = SGRReduceTransparency()
         ? SGCardBackground()
         : [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 0.14 : 0.08];
@@ -206,10 +206,11 @@ static void styleRow(UIView *cell) {
     SGRClearCellPaint(cell);
     CGFloat side = MIN(cover.bounds.size.width, cover.bounds.size.height);
     if (side >= 1 && cover.layer.cornerRadius < side / 2 - 0.5) {
-        cover.layer.cornerRadius = SGRRadiusThumb;
+        cover.layer.cornerRadius = SGRRadiusThumbValue();
         cover.layer.cornerCurve = kCACornerCurveContinuous;
         cover.layer.masksToBounds = YES;
     }
+    SGRApplyRowCoverSize(cover);
     if (![title.textColor isEqual:SGRPrimary()]) title.textColor = SGRPrimary();
     if (![subtitle.textColor isEqual:SGRSecondary()]) subtitle.textColor = SGRSecondary();
     card(cell, YES);
@@ -245,6 +246,11 @@ static void unstyle(UIView *cell) {
         [(UIView *)self setNeedsLayout];
 }
 
+- (void)setHighlighted:(BOOL)highlighted {
+    %orig;
+    if (highlighted && SGRQueueRedesignOn() && queueContext((UIView *)self)) SGRTapHaptic();
+}
+
 - (void)prepareForReuse {
     unstyle((UIView *)self);
     %orig;
@@ -262,6 +268,11 @@ static void unstyle(UIView *cell) {
     %orig;
     if (SGRQueueRedesignOn() && ((UIView *)self).window && queueContext((UIView *)self))
         [(UIView *)self setNeedsLayout];
+}
+
+- (void)setHighlighted:(BOOL)highlighted animated:(BOOL)animated {
+    %orig;
+    if (highlighted && SGRQueueRedesignOn() && queueContext((UIView *)self)) SGRTapHaptic();
 }
 
 - (void)prepareForReuse {

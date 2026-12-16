@@ -315,6 +315,7 @@ static BOOL isTrackContent(UIView *content) {
 
 - (void)setHighlighted:(BOOL)highlighted {
     %orig;
+    if (highlighted && SGRAlbumPageOf((UIView *)self)) SGRTapHaptic();
     if (SGRReduceMotion()) return;
     SGRAnimate(SGRMotionPress, ^{
         ((UIView *)self).transform = highlighted ? CGAffineTransformMakeScale(0.98, 0.98)
