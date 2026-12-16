@@ -61,7 +61,9 @@ UIViewController *SGAboutPage(void) {
         withSymbol(SGPageRow(@"Licenses", ^UIViewController *{ return SGLicensesPage(); }), @"doc.text"),
         replay,
     ]];
-    if (SGWhatsNewChanges().count) [links insertObject:withSymbol(SGActionRow(@"What's New", nil, ^{ SGShowWhatsNew(); }), @"sparkles") atIndex:links.count - 1];
+    SGModRow *whatsNew = withSymbol(SGActionRow(@"What's new", @"What this version brought", ^{ SGShowWhatsNew(); }), @"sparkles");
+    whatsNew.isNew = YES;
+    [links insertObject:whatsNew atIndex:links.count - 1];
     NSMutableArray<SGModRow *> *build = [NSMutableArray arrayWithObjects:updates, betas,
         SGStatRow(@"Version", ^NSString *{ return @(SG_VERSION); }),
         SGStatRow(@"Spotify", ^NSString *{ return spotify; }), nil];

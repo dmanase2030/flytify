@@ -3,7 +3,12 @@
 #import "Onboarding.h"
 #import "App/About/About.h"
 
-// This build's section of CHANGELOG.md, written by scripts/whats-new.sh when tweak/Makefile runs.
+// The What's new sheet, shown on the first load of every new version (Onboarding.x decides when).
+// Its rows are curated here, newest version first: EVERY release adds an entry at the top of
+// SGWhatsNewEntries with its version and highlight rows (symbol, title, one-line subtitle), so the
+// sheet always has something to say. A build whose version has no entry of its own (an unreleased
+// build between versions) shows the newest entry instead of nothing. Only if the list were empty
+// would it fall back to this build's CHANGELOG.md section, written by scripts/whats-new.sh.
 #if __has_include("SGWhatsNewNotes.h")
 #import "SGWhatsNewNotes.h"
 #else
@@ -17,15 +22,43 @@ NSArray<SGUpdateChange *> *SGWhatsNewChanges(void) {
     return changes;
 }
 
-// A symbol a kind of change wears down the sheet, as Release Please names the kinds (release-please-config.json).
-static NSString *symbolFor(NSString *kind) {
-    NSDictionary<NSString *, NSString *> *symbols = @{
-        @"Features": @"sparkles",
-        @"Fixes": @"wrench.and.screwdriver",
-        @"Performance": @"gauge.with.dots.needle.67percent",
-        @"Reverts": @"arrow.uturn.backward",
-    };
-    return symbols[kind] ?: @"circle.fill";
+// One entry per version, newest first. Add the new version's entry above the last one on every
+// release; keep it to the highlights a user would notice, one line each.
+static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
+    return @[
+        @{@"version": @"1.0.0-beta.13", @"rows": @[
+            @[@"rectangle.on.rectangle.angled", @"Album, Playlist and Artist pages",
+              @"Full-bleed cover or photo headers, numbered tracks, sticky mini header."],
+            @[@"house.fill", @"Home, Search and Library redesigns",
+              @"Greeting header, cover-art browse tiles, grid or list library."],
+            @[@"list.bullet.rectangle", @"Context menus and Queue",
+              @"Cover header and icon rows on long-press, glass queue rows."],
+            @[@"paintbrush.fill", @"Corner radius, cover size, haptics",
+              @"New Appearance settings, plus tab bar icon size."],
+            @[@"play.circle.fill", @"Preview shows your song",
+              @"Appearance preview follows the track actually playing."],
+            @[@"person.crop.circle.fill", @"Your plan: Flytify",
+              @"The plan row is back in the drawer and Settings."],
+            @[@"rectangle.topthird.inset.filled", @"Top edge picker",
+              @"Blur, Solid or Off for the top of every screen."],
+            @[@"textformat", @"Lyrics Text styles",
+              @"Plain, Neon, Chrome, Frost, Liquid Gold, Hologram, Blueprint."],
+            @[@"lock.fill", @"Lock screen Artwork looks",
+              @"Classic, Vinyl, Poster, Polaroid and Messages."],
+        ]},
+    ];
+}
+
+// The rows to show: this version's entry, else the newest entry there is.
+static NSArray<NSArray<NSString *> *> *SGWhatsNewRows(void) {
+    NSArray<NSDictionary *> *entries = SGWhatsNewEntries();
+    for (NSDictionary *entry in entries)
+        if ([entry[@"version"] isEqualToString:@(SG_VERSION)]) return entry[@"rows"];
+    return entries.firstObject[@"rows"] ?: @[];
+}
+
+static UIColor *SGWhatsNewPink(void) {
+    return [UIColor colorWithRed:1.0 green:0.36 blue:0.54 alpha:1.0]; // #ff5c8a
 }
 
 static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight, UIColor *color) {
@@ -41,8 +74,9 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
 
 #pragma mark - the sheet
 
-// What this version brought, the way the system's apps say it after an update: a large title, the
-// changes under their kind with a symbol each, and Continue. A page sheet, so a swipe down closes it too.
+// Flat black, pink accent, icon tiles, no emoji: "What's new", the Flytify version and plan pill,
+// the highlight rows, and Start listening. A page sheet, so a swipe down closes it too; either way
+// the version is marked seen and the sheet does not come back until the next version.
 @interface SGWhatsNewController : UIViewController
 @end
 
@@ -56,48 +90,76 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
     return self;
 }
 
-- (UIView *)rowFor:(SGUpdateChange *)change {
-    UIImageView *icon = SGSymbolView(symbolFor(change.kind), 20, UIImageSymbolWeightSemibold, 30);
-    icon.tintColor = SGGreen();
-    // Commit titles start in lower case; a sentence on a sheet does not.
-    NSString *line = change.text.length ? [[change.text substringToIndex:1].uppercaseString stringByAppendingString:[change.text substringFromIndex:1]] : @"";
-    UILabel *text = label(line, UIFontTextStyleBody, UIFontWeightRegular, UIColor.whiteColor);
-    [text setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
+- (UIView *)rowWithSymbol:(NSString *)symbol title:(NSString *)title subtitle:(NSString *)subtitle {
+    UIImageView *icon = SGSymbolView(symbol, 17, UIImageSymbolWeightSemibold, 36);
+    icon.tintColor = UIColor.whiteColor;
+    icon.backgroundColor = [UIColor colorWithWhite:1 alpha:0.10];
+    icon.layer.cornerRadius = 9;
+    icon.layer.cornerCurve = kCACornerCurveContinuous;
+    icon.clipsToBounds = YES;
+    UILabel *name = label(title, UIFontTextStyleHeadline, UIFontWeightSemibold, UIColor.whiteColor);
+    UILabel *line = label(subtitle, UIFontTextStyleSubheadline, UIFontWeightRegular, SGGrey());
+    UIStackView *text = [[UIStackView alloc] initWithArrangedSubviews:@[name, line]];
+    text.axis = UILayoutConstraintAxisVertical;
+    text.spacing = 2;
     UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[icon, text]];
-    row.alignment = UIStackViewAlignmentFirstBaseline;
+    row.alignment = UIStackViewAlignmentCenter;
     row.spacing = 14;
-    [NSLayoutConstraint activateConstraints:@[[icon.widthAnchor constraintEqualToConstant:30]]];
+    [NSLayoutConstraint activateConstraints:@[
+        [icon.widthAnchor constraintEqualToConstant:36],
+        [icon.heightAnchor constraintEqualToConstant:36],
+    ]];
     return row;
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    // iOS 26 gives a sheet its own material; before it the sheet takes the mod's page color.
-    if (@available(iOS 26.0, *)) {} else self.view.backgroundColor = SGPageBackground();
+    self.view.backgroundColor = UIColor.blackColor;
 
-    UILabel *title = label(@"What's New in Flytify", UIFontTextStyleLargeTitle, UIFontWeightBold, UIColor.whiteColor);
-    title.textAlignment = NSTextAlignmentCenter;
+    UILabel *title = label(@"What's new", UIFontTextStyleLargeTitle, UIFontWeightBold, UIColor.whiteColor);
     title.accessibilityTraits = UIAccessibilityTraitHeader;
-    UILabel *version = label([NSString stringWithFormat:@"Version %s", SG_VERSION], UIFontTextStyleSubheadline, UIFontWeightRegular, SGGrey());
-    version.textAlignment = NSTextAlignmentCenter;
+    UILabel *version = label([NSString stringWithFormat:@"Flytify %s", SG_VERSION],
+                             UIFontTextStyleSubheadline, UIFontWeightRegular, SGGrey());
 
-    UIStackView *column = [[UIStackView alloc] initWithArrangedSubviews:@[title, version]];
+    UILabel *planText = label(@"Your plan", UIFontTextStyleFootnote, UIFontWeightRegular, SGGrey());
+    UILabel *pill = label(@"Flytify", UIFontTextStyleFootnote, UIFontWeightBold,
+                          [UIColor colorWithWhite:0.92 alpha:1.0]);
+    pill.textAlignment = NSTextAlignmentCenter;
+    pill.backgroundColor = [UIColor colorWithWhite:0.23 alpha:1.0];
+    pill.layer.cornerRadius = 11;
+    pill.layer.cornerCurve = kCACornerCurveContinuous;
+    pill.clipsToBounds = YES;
+    [NSLayoutConstraint activateConstraints:@[
+        [pill.heightAnchor constraintEqualToConstant:22],
+        [pill.widthAnchor constraintGreaterThanOrEqualToConstant:64],
+    ]];
+    UIStackView *plan = [[UIStackView alloc] initWithArrangedSubviews:@[planText, pill, [UIView new]]];
+    plan.alignment = UIStackViewAlignmentCenter;
+    plan.spacing = 8;
+
+    UIStackView *column = [[UIStackView alloc] initWithArrangedSubviews:@[title, version, plan]];
     column.axis = UILayoutConstraintAxisVertical;
     column.spacing = 6;
-    [column setCustomSpacing:32 afterView:version];
-    NSString *kind = nil;
-    for (SGUpdateChange *change in SGWhatsNewChanges()) {
-        if (![change.kind isEqualToString:kind]) {
-            kind = change.kind;
-            UILabel *heading = label(kind, UIFontTextStyleTitle3, UIFontWeightSemibold, UIColor.whiteColor);
-            heading.accessibilityTraits = UIAccessibilityTraitHeader;
-            if (column.arrangedSubviews.count > 2) [column setCustomSpacing:28 afterView:column.arrangedSubviews.lastObject];
-            [column addArrangedSubview:heading];
-            [column setCustomSpacing:14 afterView:heading];
+    [column setCustomSpacing:10 afterView:version];
+    [column setCustomSpacing:28 afterView:plan];
+
+    NSArray<NSArray<NSString *> *> *rows = SGWhatsNewRows();
+    if (rows.count) {
+        for (NSArray<NSString *> *row in rows) {
+            UIView *view = [self rowWithSymbol:row[0] title:row[1] subtitle:row[2]];
+            [column addArrangedSubview:view];
+            [column setCustomSpacing:18 afterView:view];
         }
-        UIView *row = [self rowFor:change];
-        [column addArrangedSubview:row];
-        [column setCustomSpacing:16 afterView:row];
+    } else {
+        // No curated entry at all: this build's changelog lines, plainly.
+        for (SGUpdateChange *change in SGWhatsNewChanges()) {
+            NSString *line = change.text.length
+                ? [[change.text substringToIndex:1].uppercaseString
+                       stringByAppendingString:[change.text substringFromIndex:1]] : @"";
+            UIView *view = [self rowWithSymbol:@"sparkles" title:line subtitle:change.kind ?: @""];
+            [column addArrangedSubview:view];
+            [column setCustomSpacing:18 afterView:view];
+        }
     }
     column.translatesAutoresizingMaskIntoConstraints = NO;
 
@@ -107,13 +169,21 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
     [scroll addSubview:column];
     [self.view addSubview:scroll];
 
-    UIButton *done = SGOnboardingButton(@"Continue");
+    UIButtonConfiguration *config = [UIButtonConfiguration filledButtonConfiguration];
+    config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+    config.baseBackgroundColor = SGWhatsNewPink();
+    config.baseForegroundColor = UIColor.whiteColor;
+    config.contentInsets = NSDirectionalEdgeInsetsMake(15, 20, 15, 20);
+    config.attributedTitle = [[NSAttributedString alloc] initWithString:@"Start listening"
+        attributes:@{NSFontAttributeName: [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]}];
+    UIButton *done = [UIButton buttonWithConfiguration:config primaryAction:nil];
+    done.translatesAutoresizingMaskIntoConstraints = NO;
     [done addAction:[UIAction actionWithHandler:^(UIAction *action) {
         [self dismissViewControllerAnimated:YES completion:nil];
     }] forControlEvents:UIControlEventTouchUpInside];
     [self.view addSubview:done];
 
-    const CGFloat margin = 32;
+    const CGFloat margin = 24;
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
     UILayoutGuide *frame = scroll.frameLayoutGuide, *content = scroll.contentLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
@@ -121,7 +191,7 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
         [scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
         [scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
         [scroll.bottomAnchor constraintEqualToAnchor:done.topAnchor constant:-12],
-        [column.topAnchor constraintEqualToAnchor:content.topAnchor constant:56],
+        [column.topAnchor constraintEqualToAnchor:content.topAnchor constant:48],
         [column.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-16],
         [column.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:margin],
         [column.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-margin],
@@ -132,10 +202,14 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
     ]];
 }
 
-// Continue and a swipe down both end here; the signing sheet waits for whatever held the screen.
+// Start listening and a swipe down both end here: the version counts as seen, and the signing
+// sheet waits for whatever held the screen.
 - (void)viewDidDisappear:(BOOL)animated {
     [super viewDidDisappear:animated];
-    if (self.isBeingDismissed) SGShowSigningFixIfPending();
+    if (self.isBeingDismissed) {
+        [NSUserDefaults.standardUserDefaults setObject:@(SG_VERSION) forKey:SGKeyWhatsNewSeen];
+        SGShowSigningFixIfPending();
+    }
 }
 
 @end
@@ -149,7 +223,8 @@ BOOL SGWhatsNewShowing(void) {
 }
 
 void SGShowWhatsNew(void) {
-    if (sg_sheet || !SGWhatsNewChanges().count) return;
+    if (sg_sheet) return;
+    if (!SGWhatsNewRows().count && !SGWhatsNewChanges().count) return;
     UIViewController *top = SGTopController();
     // Presenting from an alert lands nowhere; the sheet waits for it to go.
     if (!top || [top isKindOfClass:UIAlertController.class]) {

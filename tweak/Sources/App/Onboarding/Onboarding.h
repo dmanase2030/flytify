@@ -20,8 +20,10 @@ void SGShowOnboarding(void);
 // The tour or What's new holds the screen; other sheets wait for it (App/About).
 BOOL SGOnboardingShowing(void);
 
-// WhatsNew.m: this build's section of CHANGELOG.md, read through App/About/Update.m's parser; empty for a
-// build with no section of its own, which then has no sheet and no row.
+// WhatsNew.m: the sheet shown on the first load of every new version. Its highlight rows are curated
+// per version in WhatsNew.m (newest first, an entry added on every release); a build with no entry of
+// its own shows the newest entry, so the sheet always shows. SGWhatsNewChanges is the CHANGELOG.md
+// fallback, read through App/About/Update.m's parser.
 @class SGUpdateChange;
 NSArray<SGUpdateChange *> *SGWhatsNewChanges(void);
 void SGShowWhatsNew(void);
@@ -44,5 +46,5 @@ NSString *SGSpotifyVersion(void);
 NSArray<SGModRow *> *SGEnvironmentWarningRows(void);
 void SGCheckEnvironmentOnce(void);
 
-// The tour's prominent glass button, also What's new's Continue.
+// The tour's prominent glass button.
 UIButton *SGOnboardingButton(NSString *title);
