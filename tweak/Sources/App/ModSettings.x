@@ -1,7 +1,7 @@
 // Settings: a Mod Settings row at the end of Spotify's settings list opens the mod's own page, its rows
 // grouped by what they are as the system Settings app groups its own, in cards with no headings: what the
 // app looks like (Redesigned UI's switch, Appearance, Tab bar), the screens a page of its own changes
-// (Home & Library in the native look, Player, Lyrics, and Home, Search, Library, Albums and Artists in the redesign), the features
+// (Home & Library in the native look, Player, Lyrics, and Home, Search, Library, Context menus, Queue, Albums and Artists in the redesign), the features
 // that work under either look (Sing, Spatial voice, Audio effects, AutoMix, Live Activity, AirPods gestures, Listening
 // stats), the system's side (Lock screen, Vibrations; Premium, ads & privacy), the advanced pages (Labs, All flags, a
 // searchable list of every flag with an override per flag) and Mod, the build, its updates and links. The
@@ -36,6 +36,8 @@
 #import "Redesigned/Artist/Artist.h"
 #import "Redesigned/Search/Search.h"
 #import "Redesigned/Library/Library.h"
+#import "Redesigned/ContextMenu/ContextMenu.h"
+#import "Redesigned/Queue/Queue.h"
 #import "Pages.h"
 
 static const CGFloat kRowHeight = 56;
@@ -356,7 +358,15 @@ static UIViewController *modSettingsPage(void) {
                                 ^UIViewController *{ return SGRLibrarySettingsPage(); });
     library.visible = redesigned;
     library.isNew = YES;
-    [sections addObject:SGSection(@"Screens", @[redesignedHome, search, library, home, albums, artists])];
+    SGModRow *contextMenus = pageRow(@"Context menus", @"Long-press menus in the redesign", @"ellipsis.circle.fill",
+                                     ^UIViewController *{ return SGRContextMenuSettingsPage(); });
+    contextMenus.visible = redesigned;
+    contextMenus.isNew = YES;
+    SGModRow *queue = pageRow(@"Queue", @"The queue sheet in the redesign", @"text.line.first.and.arrowtriangle.forward",
+                              ^UIViewController *{ return SGRQueueSettingsPage(); });
+    queue.visible = redesigned;
+    queue.isNew = YES;
+    [sections addObject:SGSection(@"Screens", @[redesignedHome, search, library, contextMenus, queue, home, albums, artists])];
 
     // Sing and the audio effects work on the sound, so both looks have them; Audio effects says how many are on.
     SGModRow *sing = pageRow(@"Karaoke", @"Vocals turned down while a song plays", @"mic.fill",

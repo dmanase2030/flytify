@@ -1,9 +1,14 @@
 // The redesign's ⋯ opens the system menu instead of Spotify's sheet, the way the Music app's does: the
 // player's ⋯ and the ⋯ every redesigned entity page pins to its corner (playlist, album, artist and the
-// pages that share their templates). Always on in the redesign; no setting.
+// pages that share their templates). Always on in the redesign; no setting. The long-press menu (a song,
+// album, artist or playlist held down) keeps Spotify's sheet and restyles it in place, under the Context
+// menu redesign switch (on until switched off; off, the sheet as it was before the switch existed).
 //
-//     ContextMenu.x   the takeover: Spotify's sheet presented unseen, its rows read into a UIMenu shown from
-//                     the ⋯, a pick fired on the sheet, and the sheet itself as the fallback
+//     ContextMenu.x       the takeover: Spotify's sheet presented unseen, its rows read into a UIMenu shown
+//                         from the ⋯, a pick fired on the sheet, and the sheet itself as the fallback
+//     ContextMenuCard.x   the long-press sheet restyled: its cover header on a card, icon tiles on its rows,
+//                         destructive rows red, glass behind it all
+//     ContextMenuSettings.m  the Context menus page of Mod Settings: the Context menu redesign switch
 //
 // Spotify's rows come from Swift item factories with nothing to read them from but the cells they fill, so
 // the sheet is still Spotify's and still made, unseen.
@@ -34,6 +39,13 @@
 //
 // Threading: main thread only.
 #import <UIKit/UIKit.h>
+
+// The Context menu redesign (ContextMenuSettings.m): the long-press menu's cover header on a card, an SF
+// Symbol tile on every row, destructive rows red, and glass behind the sheet. On until switched off; off,
+// Spotify's sheet as it was (the ⋯ system menu above is either way). Read at launch.
+#define SGRKeyContextMenuRedesign @"spotifyglass.redesign.contextMenu.redesign"
+BOOL SGRContextMenuRedesignOn(void);
+UIViewController *SGRContextMenuSettingsPage(void);   // for Mod Settings (App/ModSettings.x)
 
 // Items of the mod's own for the menu `button` opens, built afresh every time it opens.
 typedef NSArray<UIMenuElement *> *(^SGRMenuItems)(void);
