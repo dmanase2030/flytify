@@ -65,6 +65,8 @@ static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
               @"Big totals, weekly bars, streak and your top songs, artists and albums."],
             @[@"textformat", @"Font size and Glass blur",
               @"Text scale and frostier or clearer glass, in Appearance."],
+            @[@"arrow.down.circle.fill", @"Scroll crash fixed",
+              @"Redesigned UI scrolling no longer loops layout or piles up covers."],
         ]},
     ];
 }
