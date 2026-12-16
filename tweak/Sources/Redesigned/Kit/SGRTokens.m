@@ -5,8 +5,6 @@
 
 const CGFloat SGRSideMargin = 16;
 const CGFloat SGRGrid = 8;
-const CGFloat SGRRadiusArtwork = 12, SGRRadiusCard = 16, SGRRadiusCover = 8, SGRRadiusThumb = 6;
-
 CGFloat SGRCornerRadius(void) {
     return MIN(28, MAX(0, SGInt(SGRKeyCornerRadius, 16)));
 }

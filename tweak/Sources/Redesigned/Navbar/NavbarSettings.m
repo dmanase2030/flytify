@@ -149,7 +149,7 @@ static NSArray<NSDictionary *> *stockEntries(void) {
 }
 
 static UIImage *glyphFor(NSDictionary *entry, BOOL active) {
-    return SGRNavbarGlyph(entry, active) ?: [UIImage systemImageNamed:@"square.dashed"];
+    return SGRScaledTabGlyph(SGRNavbarGlyph(entry, active) ?: [UIImage systemImageNamed:@"square.dashed"]);
 }
 
 static UITabBar *previewBar(void) {
@@ -357,6 +357,7 @@ static const CGFloat kPictureHeight = 76;
 typedef NS_ENUM(NSInteger, SGRNavbarSection) {
     SGRNavbarSectionSwitch,
     SGRNavbarSectionLabels,
+    SGRNavbarSectionIconSize,
     SGRNavbarSectionTabs,
     SGRNavbarSectionLinks,   // Add a tab, Use Spotify's tabs
     SGRNavbarSectionSplit,
@@ -592,6 +593,17 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
             cell.accessoryView = toggle;
             break;
         }
+        case SGRNavbarSectionIconSize: {
+            SGFillCell(cell, @"Icon size", @"Applies at once", nil, @"arrow.up.left.and.arrow.down.right");
+            SGMarkCellNew(cell, @"Icon size", nil);
+            UISegmentedControl *sizes = [[UISegmentedControl alloc] initWithItems:@[@"Small", @"Medium", @"Large"]];
+            sizes.selectedSegmentIndex = MIN(2, MAX(0, SGInt(SGRKeyNavbarIconSize, 1)));
+            sizes.frame = CGRectMake(0, 0, 198, 32);
+            [sizes addTarget:self action:@selector(iconSizePicked:) forControlEvents:UIControlEventValueChanged];
+            cell.accessoryView = sizes;
+            cell.selectionStyle = UITableViewCellSelectionStyleNone;
+            break;
+        }
         case SGRNavbarSectionLinks:
             // Links in the accent color, as the system's own actions in a list are.
             SGFillCell(cell, path.row == 0 ? @"Add a tab" : @"Use Spotify's tabs", nil, SGRAccent(), nil);
@@ -711,6 +723,13 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
 - (void)labelsPicked:(SGRLabelCard *)card {
     if (card.selected) return;
     SGSetEnabled(SGRKeyNavbarHideLabels, !card.names);
+    [[UISelectionFeedbackGenerator new] selectionChanged];
+    SGRRefreshTabBar();
+    [self showChoices];
+}
+
+- (void)iconSizePicked:(UISegmentedControl *)sizes {
+    SGSetInt(SGRKeyNavbarIconSize, sizes.selectedSegmentIndex);
     [[UISelectionFeedbackGenerator new] selectionChanged];
     SGRRefreshTabBar();
     [self showChoices];

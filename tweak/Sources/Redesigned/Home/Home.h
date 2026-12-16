@@ -92,7 +92,6 @@ void SGRHomeUnstyleTile(UIView *button);
 // A tile's corner radius: 14 at the default corner radius, measured off the reference's 48pt pills
 // (41px at 3px/pt), continuous; it follows Appearance's Corner radius with the Kit's radii.
 CGFloat SGRHomeTileRadiusValue(void);
-extern const CGFloat SGRHomeTileRadius;   // for callers not yet moved to the Value function
 
 // The surface color a cover gives a tile or a card (Kit/SGRPalette.h, +tintForImage:), kept by the image while it
 // lives: from the cache at once, else worked out off the main thread. nil when the image has no bitmap to read.

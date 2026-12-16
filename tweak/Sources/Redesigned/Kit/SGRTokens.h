@@ -25,8 +25,6 @@ CGFloat SGRRadiusArtworkValue(void);  // 12 at the default, the player's cover
 CGFloat SGRRadiusCardValue(void);     // the stored radius itself, a content card
 CGFloat SGRRadiusCoverValue(void);    // 8 at the default, a release cover in a list
 CGFloat SGRRadiusThumbValue(void);    // 6 at the default, a row's thumbnail up to 64pt
-// The radii as constants, for callers not yet moved to the Value functions above.
-extern const CGFloat SGRRadiusArtwork, SGRRadiusCard, SGRRadiusCover, SGRRadiusThumb;
 
 // Cover size (Appearance): 0 Small, 1 Medium (as shipped), 2 Large, for a list row's cover.
 // Spotify lays most row covers out itself, so those are scaled about their center where they sit
