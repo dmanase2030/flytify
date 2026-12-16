@@ -14,10 +14,27 @@
 
 extern const CGFloat SGRSideMargin;      // 16, the page's side margin
 extern const CGFloat SGRGrid;            // 8, every gap is a multiple of it
-extern const CGFloat SGRRadiusArtwork;   // 12, the player's cover
-extern const CGFloat SGRRadiusCard;      // 16, a content card
-extern const CGFloat SGRRadiusCover;     // 8, a release cover in a list
-extern const CGFloat SGRRadiusThumb;     // 6, a row's thumbnail up to 64pt
+// Corner radius (Appearance): the card radius, 0 to 28, 16 as the redesign shipped. The other
+// radii keep their share of it, so at 16 every one is the value it always was (artwork 12, cover
+// 8, thumb 6) and at 0 the redesign is square. Read on every call; the rows and cards take it up
+// as they lay out, and the Appearance page offers the restart for the rest.
+#define SGRKeyCornerRadius @"spotifyglass.redesign.cornerRadius"
+CGFloat SGRCornerRadius(void);   // the stored card radius, kept within 0 to 28
+CGFloat SGRRadiusScale(void);    // SGRCornerRadius over 16, for a radius of a screen's own
+CGFloat SGRRadiusArtworkValue(void);  // 12 at the default, the player's cover
+CGFloat SGRRadiusCardValue(void);     // the stored radius itself, a content card
+CGFloat SGRRadiusCoverValue(void);    // 8 at the default, a release cover in a list
+CGFloat SGRRadiusThumbValue(void);    // 6 at the default, a row's thumbnail up to 64pt
+// The radii as constants, for callers not yet moved to the Value functions above.
+extern const CGFloat SGRRadiusArtwork, SGRRadiusCard, SGRRadiusCover, SGRRadiusThumb;
+
+// Cover size (Appearance): 0 Small, 1 Medium (as shipped), 2 Large, for a list row's cover.
+// Spotify lays most row covers out itself, so those are scaled about their center where they sit
+// (SGRApplyRowCoverSize, called from the layout pass that already styles the row); a cover the
+// Kit lays out takes SGRRowCoverScale on its side instead. Read on every call.
+#define SGRKeyCoverSize @"spotifyglass.redesign.coverSize"
+CGFloat SGRRowCoverScale(void);              // 0.8, 1 or 1.2
+void SGRApplyRowCoverSize(UIView *cover);    // nil-safe; Medium is the identity
 extern const CGFloat SGRGlassCircleSize; // 44, a round glass behind a top bar button
 extern const CGFloat SGRActionHeight;    // 48, a button of the action row under a hero
 extern const CGFloat SGRActionSpacing;   // 12, between the buttons of an action row

@@ -20,6 +20,7 @@
 // 37pt covers at 5pt in, with corners of about 6).
 static const CGFloat kInset = 5, kCoverRadius = 6, kCoverRadiusBefore = 4;   // Before: with the Home look off.
 const CGFloat SGRHomeTileRadius = 14;
+CGFloat SGRHomeTileRadiusValue(void) { return 14 * SGRRadiusScale(); }
 // The glass rim: a hairline of white around the tile, lit at the top and bottom edges and faint along the sides,
 // as the reference's pills are (brightness 178 over a fill of 65 in the first pixel row, none at the sides).
 static const CGFloat kRimAlpha = 0.5, kRimSideShare = 0.3;
@@ -102,7 +103,7 @@ static void rim(UIView *surface) {
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
     if (!CGRectEqualToRect(border.frame, surface.bounds)) border.frame = border.mask.frame = surface.bounds;
-    if (border.cornerRadius != SGRHomeTileRadius) border.cornerRadius = SGRHomeTileRadius;
+    if (border.cornerRadius != SGRHomeTileRadiusValue()) border.cornerRadius = SGRHomeTileRadiusValue();
     [CATransaction commit];
 }
 
@@ -116,7 +117,7 @@ static void inset(UIView *square) {
     if (!CGAffineTransformEqualToTransform(square.transform, shrink)) square.transform = shrink;
     CALayer *layer = square.layer;
     // The radius is drawn scaled with the square.
-    CGFloat radius = (SGRHomeLook() ? kCoverRadius : kCoverRadiusBefore) / scale;
+    CGFloat radius = (SGRHomeLook() ? kCoverRadius : kCoverRadiusBefore) * SGRRadiusScale() / scale;
     if (layer.cornerRadius != radius) layer.cornerRadius = radius;
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     if (!layer.masksToBounds) layer.masksToBounds = YES;

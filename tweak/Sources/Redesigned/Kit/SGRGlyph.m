@@ -1,6 +1,7 @@
 #import "Core/SGCore.h"
 #import "SGRGlyph.h"
 #import "SGRTokens.h"
+#import "SGRHaptics.h"
 
 static const CGFloat kMinTouch = 44, kPressAlpha = 0.5, kPressScale = 0.9, kDisabledAlpha = 0.35;
 
@@ -104,6 +105,7 @@ static const CGFloat kMinTouch = 44, kPressAlpha = 0.5, kPressScale = 0.9, kDisa
 - (void)setHighlighted:(BOOL)highlighted {
     [super setHighlighted:highlighted];
     SGRGlyphView *glyph = _glyph;
+    if (highlighted) SGRTapHaptic();
     SGRAnimate(SGRMotionPress, ^{
         glyph.alpha = highlighted ? kPressAlpha : 1;
         glyph.transform = highlighted ? CGAffineTransformMakeScale(kPressScale, kPressScale) : CGAffineTransformIdentity;

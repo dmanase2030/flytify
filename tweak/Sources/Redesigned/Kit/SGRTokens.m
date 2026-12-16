@@ -5,10 +5,36 @@
 
 const CGFloat SGRSideMargin = 16;
 const CGFloat SGRGrid = 8;
-const CGFloat SGRRadiusArtwork = 12;
-const CGFloat SGRRadiusCard = 16;
-const CGFloat SGRRadiusCover = 8;
-const CGFloat SGRRadiusThumb = 6;
+const CGFloat SGRRadiusArtwork = 12, SGRRadiusCard = 16, SGRRadiusCover = 8, SGRRadiusThumb = 6;
+
+CGFloat SGRCornerRadius(void) {
+    return MIN(28, MAX(0, SGInt(SGRKeyCornerRadius, 16)));
+}
+
+CGFloat SGRRadiusScale(void) {
+    return SGRCornerRadius() / 16;
+}
+
+CGFloat SGRRadiusArtworkValue(void) { return 12 * SGRRadiusScale(); }
+CGFloat SGRRadiusCardValue(void) { return SGRCornerRadius(); }
+CGFloat SGRRadiusCoverValue(void) { return 8 * SGRRadiusScale(); }
+CGFloat SGRRadiusThumbValue(void) { return 6 * SGRRadiusScale(); }
+
+CGFloat SGRRowCoverScale(void) {
+    switch (SGInt(SGRKeyCoverSize, 1)) {
+        case 0: return 0.8;
+        case 2: return 1.2;
+        default: return 1;
+    }
+}
+
+void SGRApplyRowCoverSize(UIView *cover) {
+    if (!cover) return;
+    CGFloat scale = SGRRowCoverScale();
+    CGAffineTransform transform = scale == 1 ? CGAffineTransformIdentity
+                                            : CGAffineTransformMakeScale(scale, scale);
+    if (!CGAffineTransformEqualToTransform(cover.transform, transform)) cover.transform = transform;
+}
 const CGFloat SGRGlassCircleSize = 44;
 const CGFloat SGRActionHeight = 48;
 const CGFloat SGRActionSpacing = 12;
