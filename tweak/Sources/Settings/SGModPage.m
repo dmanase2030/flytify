@@ -6,16 +6,34 @@
 
 NSString *const SGRestartNote = @"Changes apply after you restart Spotify.";
 
+// A change put off with Later is not forgotten: its title stays here, and every Mod Settings
+// page carries a banner for it at its foot (SGModPage's -refreshRestartBannerAnimated:) until
+// Spotify restarts or the banner is dismissed. A newer Later replaces the title; the banner is
+// the one reminder, not a list of everything waiting.
+static NSString *SGPendingRestartTitle;
+static NSNotificationName const SGPendingRestartDidChange = @"SGPendingRestartDidChange";
+
+// Posted on the main queue only: the alert's Later, and the banner's own two buttons.
+static void SGSetPendingRestartTitle(NSString *title) {
+    SGPendingRestartTitle = [title copy];
+    [NSNotificationCenter.defaultCenter postNotificationName:SGPendingRestartDidChange object:nil];
+}
+
 // The restart offer every restart-requiring change makes, in the Redesigned UI switch's words:
-// Later keeps the change stored for the next launch, Restart now closes Spotify so it applies.
+// Later keeps the change stored for the next launch and leaves the banner behind as the
+// reminder, Restart now closes Spotify so it applies.
 void SGPresentRestartPrompt(UIViewController *presenter, NSString *title) {
     NSString *message = [NSString stringWithFormat:@"%@ applies when Spotify starts again. "
                                                     @"Spotify closes now; open it again to see it.", title];
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Restart Spotify"
         message:message preferredStyle:UIAlertControllerStyleAlert];
-    [alert addAction:[UIAlertAction actionWithTitle:@"Later" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Later" style:UIAlertActionStyleCancel
+                                            handler:^(UIAlertAction *action) { SGSetPendingRestartTitle(title); }]];
     [alert addAction:[UIAlertAction actionWithTitle:@"Restart now" style:UIAlertActionStyleDefault
-                                            handler:^(UIAlertAction *action) { SGRestartSpotify(); }]];
+                                            handler:^(UIAlertAction *action) {
+                                                SGSetPendingRestartTitle(nil);
+                                                SGRestartSpotify();
+                                            }]];
     // A beat for the switch to finish sliding, the page to reload, or a picker to finish
     // dismissing, so the alert never lands under another presentation. If something is still
     // presented when the beat ends, wait and try again rather than dropping the offer: the
@@ -630,6 +648,15 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     NSIndexPath *_nudgeAfterScroll;   // the switch a waiting row's tap is scrolling to
     BOOL _restartPrompted;            // this visit has had its restart offer; Later is not nagged
     NSString *_pendingRestartTitle;   // a choice picked below, offered when this page is back
+    UIView *_restartBanner;           // the Later reminder at the page's foot, built once
+    UILabel *_restartBannerTitle, *_restartBannerNote;
+    UIButton *_restartBannerRestart;
+    NSLayoutConstraint *_restartBannerBottom;
+    BOOL _bannerShown;                // the banner's logical state, ahead of its hide animation
+    CGFloat _barsInset;               // SGInsetForBars' own bottom inset, before the banner's extra
+    CGFloat _bannerInset;             // the extra bottom inset the banner adds while it shows
+    CGFloat _barsSafeBottom;          // the safe area the bars inset was last measured against
+    BOOL _bannerBarsStale;            // measure the bars again on the next layout
 }
 
 - (instancetype)initWithTitle:(NSString *)title intro:(NSString *)intro sections:(NSArray<SGModSection *> *)sections footer:(NSString *)footer {
@@ -766,6 +793,218 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     if ([self rowNeedsRestart:row]) [self noteRestartChange:row.title];
 }
 
+#pragma mark - the restart banner
+
+// The reminder a Later leaves behind: a flat dark card at the foot of every Mod Settings page,
+// the change's name over "Changes after a restart", a blue Restart button and a dismiss cross.
+// It is a subview of the table itself, pinned to the safe area rather than the content, so it
+// stays put while the rows scroll under it; -layoutRestartBanner lifts it over the floating
+// now playing and tab bars and insets the content by its height, so no row hides behind it.
+- (void)buildRestartBanner {
+    UIView *banner = [UIView new];
+    banner.backgroundColor = SGCardBackground();
+    banner.layer.cornerRadius = 14;
+    banner.layer.cornerCurve = kCACornerCurveContinuous;
+    banner.layer.borderWidth = 1 / UIScreen.mainScreen.scale;
+    banner.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.14].CGColor;
+    banner.clipsToBounds = YES;
+    banner.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    banner.hidden = YES;
+    banner.translatesAutoresizingMaskIntoConstraints = NO;
+
+    UIImageView *tile = [[UIImageView alloc] initWithImage:SGTileImage(@"arrow.clockwise")];
+    tile.isAccessibilityElement = NO;
+    [NSLayoutConstraint activateConstraints:@[
+        [tile.widthAnchor constraintEqualToConstant:32],
+        [tile.heightAnchor constraintEqualToConstant:32],
+    ]];
+
+    _restartBannerTitle = [UILabel new];
+    _restartBannerTitle.textColor = UIColor.whiteColor;
+    _restartBannerTitle.lineBreakMode = NSLineBreakByTruncatingTail;
+    _restartBannerNote = [UILabel new];
+    _restartBannerNote.text = @"Changes after a restart";
+    _restartBannerNote.textColor = SGGrey();
+    _restartBannerNote.lineBreakMode = NSLineBreakByTruncatingTail;
+    _restartBannerNote.isAccessibilityElement = NO;   // read out as part of the title above it
+    for (UILabel *label in @[_restartBannerTitle, _restartBannerNote]) {
+        [label setContentHuggingPriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+        [label setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+    }
+    UIStackView *text = [[UIStackView alloc] initWithArrangedSubviews:@[_restartBannerTitle, _restartBannerNote]];
+    text.axis = UILayoutConstraintAxisVertical;
+    text.spacing = 1;
+
+    UIButtonConfiguration *restartLook = [UIButtonConfiguration filledButtonConfiguration];
+    restartLook.baseBackgroundColor = UIColor.systemBlueColor;
+    restartLook.baseForegroundColor = UIColor.whiteColor;
+    restartLook.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+    restartLook.contentInsets = NSDirectionalEdgeInsetsMake(8, 14, 8, 14);
+    _restartBannerRestart = [UIButton buttonWithConfiguration:restartLook primaryAction:nil];
+    _restartBannerRestart.accessibilityLabel = @"Restart Spotify";
+    _restartBannerRestart.accessibilityHint = @"Closes Spotify so the change applies.";
+    [_restartBannerRestart addTarget:self action:@selector(restartBannerRestart)
+                    forControlEvents:UIControlEventTouchUpInside];
+
+    UIButtonConfiguration *dismissLook = [UIButtonConfiguration plainButtonConfiguration];
+    dismissLook.image = [UIImage systemImageNamed:@"xmark"
+                                 withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13
+                                                                                                  weight:UIImageSymbolWeightSemibold]];
+    dismissLook.baseForegroundColor = SGGrey();
+    dismissLook.contentInsets = NSDirectionalEdgeInsetsMake(12, 12, 12, 12);
+    UIButton *dismiss = [UIButton buttonWithConfiguration:dismissLook primaryAction:nil];
+    dismiss.accessibilityLabel = @"Dismiss restart reminder";
+    dismiss.accessibilityHint = @"The change still applies the next time Spotify starts.";
+    [dismiss addTarget:self action:@selector(restartBannerDismiss) forControlEvents:UIControlEventTouchUpInside];
+    [NSLayoutConstraint activateConstraints:@[
+        [dismiss.widthAnchor constraintGreaterThanOrEqualToConstant:40],
+        [dismiss.heightAnchor constraintGreaterThanOrEqualToConstant:40],
+    ]];
+    for (UIButton *button in @[_restartBannerRestart, dismiss]) {
+        [button setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+        [button setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+    }
+
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[tile, text, _restartBannerRestart, dismiss]];
+    row.axis = UILayoutConstraintAxisHorizontal;
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 10;
+    row.translatesAutoresizingMaskIntoConstraints = NO;
+    [banner addSubview:row];
+    [NSLayoutConstraint activateConstraints:@[
+        [row.leadingAnchor constraintEqualToAnchor:banner.leadingAnchor constant:12],
+        [row.trailingAnchor constraintEqualToAnchor:banner.trailingAnchor constant:-4],
+        [row.topAnchor constraintEqualToAnchor:banner.topAnchor constant:10],
+        [row.bottomAnchor constraintEqualToAnchor:banner.bottomAnchor constant:-10],
+        [banner.heightAnchor constraintGreaterThanOrEqualToConstant:56],
+    ]];
+
+    [self.view addSubview:banner];
+    UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+    _restartBannerBottom = [banner.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-12];
+    [NSLayoutConstraint activateConstraints:@[
+        [banner.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16],
+        [banner.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
+        _restartBannerBottom,
+    ]];
+    _restartBanner = banner;
+}
+
+// The banner follows SGPendingRestartTitle: shown where a Later left one, hidden where there is
+// none, its title replaced in place where a newer Later renamed it. Animated only on the page
+// in front of the user (the Later that armed it, the cross that dismissed it); a page being
+// pushed or popped to takes its final state at once. Reduce Motion fades instead of sliding.
+- (void)refreshRestartBannerAnimated:(BOOL)animated {
+    if (!_restartBanner) return;
+    NSString *title = SGPendingRestartTitle;
+    BOOL show = title.length > 0;
+    if (show) {
+        // Capped, as a control beside a title is: the banner overlays the page, so at the
+        // accessibility sizes it must not grow to cover it.
+        _restartBannerTitle.text = title;
+        _restartBannerTitle.font = SGCappedFont(SGTitleFont(), 20);
+        _restartBannerTitle.numberOfLines = SGAccessibilityTextSize() ? 2 : 1;
+        _restartBannerTitle.accessibilityLabel = [NSString stringWithFormat:@"%@. Changes after a restart.", title];
+        _restartBannerNote.font = SGCappedFont(SGSubtitleFont(), 16);
+        UIButtonConfiguration *look = _restartBannerRestart.configuration;
+        look.attributedTitle = [[NSAttributedString alloc] initWithString:@"Restart"
+                                                                attributes:@{NSFontAttributeName: SGCappedFont(SGTitleFont(), 17)}];
+        _restartBannerRestart.configuration = look;
+    }
+    BOOL wasShown = _bannerShown;
+    _bannerShown = show;
+    [self.view setNeedsLayout];   // the content inset follows in -layoutRestartBanner
+    if (!animated || !self.view.window || show == wasShown) {
+        if (!animated || !self.view.window) {
+            [_restartBanner.layer removeAllAnimations];
+            _restartBanner.hidden = !show;
+            _restartBanner.alpha = 1;
+            _restartBanner.transform = CGAffineTransformIdentity;
+        }
+        if (show) [self.view bringSubviewToFront:_restartBanner];
+        return;
+    }
+    BOOL reduceMotion = UIAccessibilityIsReduceMotionEnabled();
+    CGAffineTransform sunk = reduceMotion ? CGAffineTransformIdentity : CGAffineTransformMakeTranslation(0, 16);
+    if (show) {
+        _restartBanner.hidden = NO;
+        [self.view bringSubviewToFront:_restartBanner];
+        _restartBanner.alpha = 0;
+        _restartBanner.transform = sunk;
+        [UIView animateWithDuration:0.3 delay:0 options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction
+                         animations:^{
+                             self->_restartBanner.alpha = 1;
+                             self->_restartBanner.transform = CGAffineTransformIdentity;
+                         } completion:nil];
+        UIAccessibilityPostNotification(UIAccessibilityAnnouncementNotification,
+                                        [NSString stringWithFormat:@"%@ will apply after a restart. "
+                                                                   @"A Restart button is at the bottom of the page.", title]);
+    } else {
+        [UIView animateWithDuration:0.25 delay:0 options:UIViewAnimationOptionCurveEaseIn | UIViewAnimationOptionAllowUserInteraction
+                         animations:^{
+                             self->_restartBanner.alpha = 0;
+                             self->_restartBanner.transform = sunk;
+                         } completion:^(BOOL finished) {
+                             if (!finished || self->_bannerShown) return;
+                             self->_restartBanner.hidden = YES;
+                             self->_restartBanner.alpha = 1;
+                             self->_restartBanner.transform = CGAffineTransformIdentity;
+                         }];
+    }
+}
+
+- (void)pendingRestartChanged:(NSNotification *)note {
+    [self refreshRestartBannerAnimated:YES];
+}
+
+- (void)restartBannerRestart {
+    SGSetPendingRestartTitle(nil);
+    SGRestartSpotify();
+}
+
+// Dismissing clears the reminder on every page, through the same notification that armed it;
+// the change itself stays stored and still applies at the next launch.
+- (void)restartBannerDismiss {
+    SGSetPendingRestartTitle(nil);
+}
+
+// The banner sits 12pt over the floating bars, not on the safe area they cover: SGInsetForBars
+// measures those bars into the table's bottom inset, so the banner's bottom constraint and the
+// content's extra inset are both read off that measure. While the banner shows, its extra is
+// part of the inset SGInsetForBars would reset, so the bars are re-measured only when the page
+// appears again or the safe area moves (a rotation), never on every layout pass.
+- (void)layoutRestartBanner {
+    UITableView *table = self.tableView;
+    CGFloat extra = 0;
+    if (_bannerShown && _restartBanner) {
+        CGFloat height = _restartBanner.bounds.size.height;
+        if (height < 1) height = [_restartBanner systemLayoutSizeFittingSize:UILayoutFittingCompressedSize].height;
+        extra = ceil(height) + 24;   // the 12pt over the bars, and 12pt clear above the banner
+    }
+    BOOL ours = _bannerInset > 0 && fabs(table.contentInset.bottom - (_barsInset + _bannerInset)) < 0.5;
+    if (!ours || _bannerBarsStale || fabs(table.safeAreaInsets.bottom - _barsSafeBottom) > 0.5) {
+        if (self.view.window) {   // the bars are measured in the window; without one there is nothing to measure
+            SGInsetForBars(table);
+            _barsInset = table.contentInset.bottom;
+            _barsSafeBottom = table.safeAreaInsets.bottom;
+            _bannerBarsStale = NO;
+        } else if (!ours) {
+            _barsInset = MAX(0, table.contentInset.bottom - _bannerInset);
+        }
+        _bannerInset = 0;
+    }
+    if (fabs(extra - _bannerInset) > 0.5) {
+        UIEdgeInsets inset = table.contentInset;
+        inset.bottom = _barsInset + extra;
+        table.contentInset = inset;
+        table.verticalScrollIndicatorInsets = inset;
+        _bannerInset = extra;
+    }
+    CGFloat bottom = -(_barsInset + 12);
+    if (_restartBannerBottom && fabs(_restartBannerBottom.constant - bottom) > 0.5) _restartBannerBottom.constant = bottom;
+    if (_bannerShown && _restartBanner) [self.view bringSubviewToFront:_restartBanner];
+}
+
 // The switch row a row waits on, among this page's rows.
 - (SGModRow *)switchFor:(SGModRow *)row {
     if (!row.waitsOn) return nil;
@@ -849,6 +1088,15 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     [super viewDidLoad];
     self.tableView.tableHeaderView = _homeHeader ?: _intro;
     self.tableView.tableFooterView = _footer;
+    [self buildRestartBanner];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(pendingRestartChanged:)
+                                               name:SGPendingRestartDidChange object:nil];
+    [self refreshRestartBannerAnimated:NO];
+}
+
+- (void)dealloc {
+    [NSNotificationCenter.defaultCenter removeObserver:self name:SGPendingRestartDidChange object:nil];
+    [_ticker invalidate];
 }
 
 - (void)viewWillLayoutSubviews {
@@ -866,7 +1114,13 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    SGInsetForBars(self.tableView);
+    [self layoutRestartBanner];
+}
+
+// The table puts its cells over the banner as they are reused; scrolling is when that happens,
+// and no layout pass is owed for it, so the banner is kept in front here too.
+- (void)scrollViewDidScroll:(UIScrollView *)scrollView {
+    if (_bannerShown && _restartBanner) [self.view bringSubviewToFront:_restartBanner];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -876,6 +1130,10 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     if (_refreshHeader) _refreshHeader();
     _shown = [self rowsToShow];
     [self.tableView reloadData];
+    // A Later on another page arms the banner here too; the bars are measured again, as the
+    // now playing bar may have come or gone while this page was away.
+    _bannerBarsStale = YES;
+    [self refreshRestartBannerAnimated:NO];
     if (!_live) return;
     // The counters climb while the page is open; the labels are written straight into the cells so
     // that a reload never lands under a switch being dragged. A canceled back swipe appears the
