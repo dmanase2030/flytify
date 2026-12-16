@@ -27,6 +27,8 @@ NSArray<SGUpdateChange *> *SGWhatsNewChanges(void) {
 static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
     return @[
         @{@"version": @"1.0.0-beta.14", @"rows": @[
+            @[@"pin.fill", @"Pin to Home",
+              @"Hold a song, playlist, album or artist to pin it up top on Home."],
             @[@"rectangle.on.rectangle.angled", @"Album, Playlist and Artist pages",
               @"Full-bleed headers, cover track rows, sticky mini header."],
             @[@"house.fill", @"Home, Search and Library redesigns",
