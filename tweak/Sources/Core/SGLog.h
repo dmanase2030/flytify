@@ -24,6 +24,12 @@ uint64_t SGLogLastSeq(void);
 // checkpoint to .previousHook (.previousHookAt). Callers keep it coarse: a track change, a sheet
 // about to present, never per-frame or per-report work.
 void SGBreadcrumb(NSString *hook);
+// The scroll checkpoint: same breadcrumb, but written at most once per `seconds` for a given
+// hook (and at once when the hook changes, e.g. another page's scroll view), so a scroll hook
+// can name itself without a defaults synchronize per scroll tick. A crash mid-scroll then
+// leaves e.g. scroll.tabbarMinimize.<PageClass> behind instead of whatever coarse checkpoint
+// ran last (a track change said nothing about the scroll that crashed, device 2026-12-16).
+void SGBreadcrumbThrottled(NSString *hook, NSTimeInterval seconds);
 // This launch's last checkpoint, or nil if none was written yet.
 NSString *SGBreadcrumbLast(void);
 // The previous launch's last checkpoint, or nil on a first launch.

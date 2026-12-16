@@ -69,6 +69,24 @@ void SGBreadcrumb(NSString *hook) {
     os_unfair_lock_unlock(&sg_breadcrumbLock);
 }
 
+static NSString *sg_throttledHook;
+static NSTimeInterval sg_throttledAt;
+
+void SGBreadcrumbThrottled(NSString *hook, NSTimeInterval seconds) {
+    if (![hook isKindOfClass:NSString.class] || !hook.length) return;
+    NSTimeInterval now = NSDate.date.timeIntervalSince1970;
+    os_unfair_lock_lock(&sg_breadcrumbLock);
+    BOOL due = ![sg_throttledHook isEqualToString:hook] || now - sg_throttledAt >= seconds;
+    if (due) {
+        sg_throttledHook = [hook copy];
+        sg_throttledAt = now;
+    }
+    os_unfair_lock_unlock(&sg_breadcrumbLock);
+    // Outside the lock: SGBreadcrumb takes it again. Its own dedupe still applies, so a
+    // due call whose hook is already the last written costs no synchronize.
+    if (due) SGBreadcrumb(hook);
+}
+
 NSString *SGBreadcrumbLast(void) {
     return breadcrumbString(@"spotifyglass.diagnostics.lastHook");
 }
