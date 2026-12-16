@@ -36,6 +36,9 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Library.h"
+#import "Shared/LocalFiles/LocalPlayer.h"
+#import "Settings/SGPage.h"
+#import "Settings/SGPageStyle.h"
 
 // The shortcut row's band: a 64pt card with 12pt clear above and below it.
 static const CGFloat kStripHeight = 88;
@@ -432,6 +435,13 @@ static void layoutStrip(UICollectionView *list, UIView *header) {
             title:@"Albums" subtitle:@"Your saved albums"];
         albums.onTap = ^{ openURI(@"spotify:collection:albums"); };
         [cards addObject:albums];
+        SGRLibraryShortcut *local = [[SGRLibraryShortcut alloc] initWithSymbol:@"folder.fill"
+            title:@"Local files" subtitle:@"Music you own"];
+        local.onTap = ^{
+            UIViewController *top = SGTopController();
+            if (top) SGShowPage(top, SGLocalFilesPage());
+        };
+        [cards addObject:local];
 
         CGFloat x = SGRSideMargin;
         for (SGRLibraryShortcut *card in cards) {

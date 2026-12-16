@@ -26,6 +26,7 @@
 #import "Shared/AutoMix/AutoMix.h"
 #import "Shared/LiveActivity/LiveActivity.h"
 #import "Shared/ListeningStats/ListeningStats.h"
+#import "Shared/LocalFiles/LocalPlayer.h"
 #import "Shared/HeadGestures/HeadGestures.h"
 #import "Shared/Player/PlayerSettings.h"
 #import "Shared/Sing/Sing.h"
@@ -389,6 +390,10 @@ static UIViewController *modSettingsPage(void) {
                                          ^UIViewController *{ return SGLiveActivitySettingsPage(); });
         [features addObject:liveActivity];
     }
+    SGModRow *localFiles = pageRow(@"Local files", @"Play music files you own", @"folder.fill",
+                ^UIViewController *{ return SGLocalFilesPage(); });
+    localFiles.isNew = YES;
+    [features addObject:localFiles];
     [features addObjectsFromArray:@[
         pageRow(@"AirPods gestures", @"Nod and shake to control playback", @"airpods",
                 ^UIViewController *{ return SGHeadGesturesSettingsPage(); }),
