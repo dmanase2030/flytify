@@ -196,6 +196,13 @@ static void logOnce(NSString *what) {
         return %orig;
     }
     UICollectionViewLayoutAttributes *result = %orig;
+    if (!result) return result;
+    // MAX(1, NaN) is NaN: a non-finite measured size stored as the collapsed height
+    // becomes a NaN contentView frame reapplied on every layout -- a geometry crash
+    // exactly when a dropped section scrolls in. Search already clamps; same here.
+    if (!isfinite(result.size.width) || !isfinite(result.size.height))
+        result.size = CGSizeMake(isfinite(result.size.width) ? MAX(0, result.size.width) : 0,
+                                 isfinite(result.size.height) ? MAX(0, result.size.height) : 0);
     CGFloat natural = MAX(1, result.size.height);
     if (isKept(content)) {
         shown(cell, content, attributes.indexPath, YES);
@@ -217,7 +224,8 @@ static void logOnce(NSString *what) {
 - (void)layoutSubviews {
     %orig;
     NSArray<NSNumber *> *settled = objc_getAssociatedObject(self, &kSettledKey);
-    if (settled) settle((UICollectionViewCell *)self, settled[0].doubleValue, settled[1].doubleValue);
+    if (settled.count >= 2 && isfinite(settled[0].doubleValue) && isfinite(settled[1].doubleValue))
+        settle((UICollectionViewCell *)self, MAX(1, settled[0].doubleValue), settled[1].doubleValue);
 }
 
 - (void)prepareForReuse {

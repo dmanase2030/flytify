@@ -252,6 +252,13 @@ static void expand(UICollectionViewCell *cell) {
     CFTimeInterval began = SGRHomeProbeBegin();
     dropDJHeading(content);
     UICollectionViewLayoutAttributes *result = %orig;
+    if (!result) return result;
+    // MAX(1, NaN) is NaN: a non-finite measured size stored as the collapsed height
+    // becomes a NaN contentView frame reapplied on every layout -- a geometry crash
+    // exactly when a dropped section scrolls in. Search already clamps; same here.
+    if (!isfinite(result.size.width) || !isfinite(result.size.height))
+        result.size = CGSizeMake(isfinite(result.size.width) ? MAX(0, result.size.width) : 0,
+                                 isfinite(result.size.height) ? MAX(0, result.size.height) : 0);
 
     NSString *rootName = nil;
     SGRHomeKind kind = kindOf(content, &rootName);
@@ -280,7 +287,8 @@ static void expand(UICollectionViewCell *cell) {
 - (void)layoutSubviews {
     %orig;
     NSNumber *natural = objc_getAssociatedObject(self, &kCollapsedKey);
-    if (natural) collapse((UICollectionViewCell *)self, natural.doubleValue);
+    if (natural && isfinite(natural.doubleValue))
+        collapse((UICollectionViewCell *)self, MAX(1, natural.doubleValue));
 }
 
 - (void)prepareForReuse {

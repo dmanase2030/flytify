@@ -232,8 +232,9 @@ BOOL SGRObserveLayout(UIView *view, void (^laidOut)(UIView *view)) {
             void (^block)(UIView *) = objc_getAssociatedObject(self, &kLayoutObserverKey);
             if (!block) return;
             sg_reportingLayout = YES;
-            block(self);
-            sg_reportingLayout = NO;
+            // @finally: a throwing block must not leave the flag set and silently
+            // disable every layout observer for the rest of the launch.
+            @try { block(self); } @finally { sg_reportingLayout = NO; }
         });
     });
     if (!kept) {

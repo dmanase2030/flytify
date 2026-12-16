@@ -168,6 +168,13 @@ static void logOnce(NSString *what) {
         return %orig;
     }
     UICollectionViewLayoutAttributes *result = %orig;
+    if (!result) return result;
+    // MAX(1, NaN) is NaN: a non-finite measured size stored as the collapsed height
+    // becomes a NaN contentView frame reapplied on every layout -- a geometry crash
+    // exactly when a dropped section scrolls in. Search already clamps; same here.
+    if (!isfinite(result.size.width) || !isfinite(result.size.height))
+        result.size = CGSizeMake(isfinite(result.size.width) ? MAX(0, result.size.width) : 0,
+                                 isfinite(result.size.height) ? MAX(0, result.size.height) : 0);
     NSIndexPath *path = attributes.indexPath;
     UIView *content = cell.contentView.subviews.firstObject ?: cell.contentView;
     SGRArtistCell kind = kindOf(content, result.size.height);
@@ -180,6 +187,10 @@ static void logOnce(NSString *what) {
         dropHeadingOf(list, path);
         logOnce([dropped[kind] stringByAppendingString:@" dropped from the Music list"]);
     }
+    // A path once dropped must not stay dropped for the life of the list: after a
+    // reload or feed change, whatever section lands on that path would be force-
+    // collapsed. Not hiding now means not dropped now.
+    if (!hide) [droppedOf(list) removeObject:path];
     if (!hide && ![droppedOf(list) containsObject:path]) {
         if (objc_getAssociatedObject(cell, &kSettledKey)) unsettle(cell);
         return result;
@@ -235,7 +246,7 @@ static void decoratePopular(UIView *cell) {
     %orig;
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
     NSNumber *settled = objc_getAssociatedObject(self, &kSettledKey);
-    if (settled) settle(cell, settled.doubleValue);
+    if (settled && isfinite(settled.doubleValue)) settle(cell, MAX(1, settled.doubleValue));
     UICollectionView *list = listOf(cell);
     if (list && ![listOf(list) isKindOfClass:UICollectionView.class] && SGRArtistPageOf(cell)) {
         // What the cell paints over the field -- the "You liked" row, every carousel's collection and the
