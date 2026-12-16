@@ -1025,3 +1025,30 @@ in the simulator against harness/addtab/ (`navbar`, `icons`, `off`, `hide`, `edi
 
 A class Spotify has renamed shows up in the log as `class X not found, its hooks are inactive`;
 declare the classes a feature needs in `Headers/` only when a hook calls into them by type.
+
+
+## Local files player
+
+Mod Settings > Local files (also a Library shortcut in the redesign) plays music files the user
+owns. Import copies picks from the Files document picker (mp3, m4a, aac, wav, flac, ogg and
+friends) into Application Support/Vitrine/Local files -- Documents is left alone because Spotify
+scans it for its own local files. Nothing is downloaded or fetched. Tags, duration and embedded
+covers are read once and cached in library.plist beside the files; a corrupt or unsupported file
+is marked unreadable instead of crashing. The list searches and sorts by title, artist or recent,
+swipe deletes the copy (never the Files original), and the player bar plays the list as a queue
+with shuffle, repeat, scrubbing, background audio and lock screen controls
+(MPNowPlayingInfoCenter + remote commands, gated on local playback being active). Autoplay next
+is a switch on the page (`spotifyglass.localFiles.autoplayNext`, on by default).
+
+## Mod menu rows and Row size
+
+Every Mod Settings submenu page draws grouped #1c1c1e cards on black with uppercase gray section
+headers, monochrome icon tiles, pink switches/ticks/slider and a pink tap highlight. Appearance >
+Row size (`spotifyglass.redesign.rowSize`, 80-140%, 110% default) scales icon tile, title,
+subtitle and padding in the mod menus and cover/text/padding in list rows across the redesign;
+Cover size still composes on top for the cover alone. Appearance > Mod menu rows
+(`spotifyglass.redesign.modMenuRows`, on by default) gives every redesigned list row -- Home,
+Search, Library, Album/Playlist/Artist, Queue, Liked Songs, episodes, profiles, context menus --
+the same grouped card look with a pink press highlight; off restores plain rows. The Live Activity
+preview shows the track actually playing (or last played), with its real cover; nothing playing
+shows a placeholder instead of a made-up song.
