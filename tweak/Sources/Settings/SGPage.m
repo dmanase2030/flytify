@@ -19,10 +19,34 @@ static BOOL sg_pagesConform;
     [super viewDidLoad];
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     self.tableView.backgroundColor = SGPageBackground();
-    self.tableView.separatorColor = [UIColor colorWithWhite:1 alpha:0.1];
+    self.tableView.separatorColor = SGLineColor();
     self.tableView.sectionHeaderTopPadding = 0;
+    // Mockup nav: sticky blur bar, pink back, 16pt bold centered title. Item-scoped
+    // appearances so Spotify's own pages keep their bar; tint restored on disappear.
+    UINavigationBarAppearance *bar = [UINavigationBarAppearance new];
+    [bar configureWithDefaultBackground];
+    bar.backgroundColor = [UIColor colorWithWhite:0 alpha:0.72];
+    bar.backgroundEffect = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
+    bar.shadowColor = UIColor.clearColor;
+    bar.titleTextAttributes = @{NSFontAttributeName: [UIFont systemFontOfSize:16 weight:UIFontWeightBold],
+                                NSForegroundColorAttributeName: UIColor.whiteColor};
+    self.navigationItem.standardAppearance = bar;
+    self.navigationItem.scrollEdgeAppearance = bar;
+    self.navigationItem.compactAppearance = bar;
+    self.navigationItem.backButtonDisplayMode = UINavigationItemBackButtonDisplayModeGeneric;
 }
 
+static UIColor *sg_savedBarTint;
+- (void)viewWillAppear:(BOOL)animated {
+    [super viewWillAppear:animated];
+    if (!sg_savedBarTint) sg_savedBarTint = self.navigationController.navigationBar.tintColor ?: UIColor.whiteColor;
+    self.navigationController.navigationBar.tintColor = SGPink();
+}
+- (void)viewWillDisappear:(BOOL)animated {
+    [super viewWillDisappear:animated];
+    if (self.isMovingFromParentViewController || self.isBeingDismissed)
+        self.navigationController.navigationBar.tintColor = sg_savedBarTint;
+}
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
     [super traitCollectionDidChange:previous];
     if (![previous.preferredContentSizeCategory isEqualToString:self.traitCollection.preferredContentSizeCategory])

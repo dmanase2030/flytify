@@ -12,6 +12,8 @@ UIColor *SGAccentMark(void); // a visible accent mark on a dark card
 UIColor *SGRed(void);
 UIColor *SGPageBackground(void);
 UIColor *SGPink(void);   // #ff5c8a, the mod menus' accent: switches, ticks, tap highlight
+UIColor *SGCard2Background(void); // #2c2c2e, tiles, chips, picker options
+UIColor *SGLineColor(void);       // #2c2c2e, hairlines between rows of a card
 // Row size (Appearance): 80 to 140, stored as a percent, 110 as shipped now. Scales the mod
 // menus' icon tile, title, subtitle and row padding, and list rows across the redesign.
 #define SGKeyRowSize @"spotifyglass.redesign.rowSize"
@@ -68,7 +70,12 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
 // Adds the pink "New" pill after a filled cell's title (SGModRow.isNew). The pill is a text
 // attachment, so it wraps and scales with the title and never crowds the accessory.
 void SGMarkCellNew(UITableViewCell *cell, NSString *title, UIColor *color);
+void SGStyleSegmented(UISegmentedControl *control); // mockup seg: #0d0d0f track, #48484a selected
 UIView *SGSectionHeader(UITableView *table, NSString *title);
+// Mockup page header: 32pt heavy title, 14pt gray subtitle, 16pt side margins.
+UIView *SGPageTitleHeader(NSString *title, NSString *subtitle);
+CGFloat SGPageTitleHeaderHeight(NSString *subtitle, CGFloat width);
+void SGFitPageTitleHeader(UITableView *table, UIView *header, NSString *subtitle);
 UIView *SGSectionFooter(UITableView *table, NSString *text);
 CGFloat SGSectionFooterHeight(UITableView *table, NSString *text);
 UITableViewCell *SGDequeueCell(UITableView *table, NSString *identifier);

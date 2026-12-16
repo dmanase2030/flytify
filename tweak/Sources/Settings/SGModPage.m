@@ -34,6 +34,7 @@ void SGPresentRestartPrompt(UIViewController *presenter, NSString *title) {
                                                 SGSetPendingRestartTitle(nil);
                                                 SGRestartSpotify();
                                             }]];
+    alert.view.tintColor = SGPink();
     // A beat for the switch to finish sliding, the page to reload, or a picker to finish
     // dismissing, so the alert never lands under another presentation. If something is still
     // presented when the beat ends, wait and try again rather than dropping the offer: the
@@ -667,7 +668,7 @@ static UIFont *tabular(UIFont *font) {
     BOOL _changed;   // this drag moved the value, so letting go is a change worth offering on
 }
 
-static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSliderBottom = 10;
+static const CGFloat kSliderTop = 10, kSliderGap = 9, kSliderHeight = 30, kSliderBottom = 10;
 
 // The text is as tall as Dynamic Type makes it at the cell's width, less the icon tile and
 // the 16pt sides, the width -layoutSubviews gives it.
@@ -687,11 +688,12 @@ static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSlide
     _subtitle.textColor = SGGrey();
     _subtitle.isAccessibilityElement = NO;
     _value = [UILabel new];
-    _value.textColor = SGGrey();
+    _value.textColor = SGPink();
     _value.textAlignment = NSTextAlignmentRight;
     _value.isAccessibilityElement = NO;
     _slider = [SGModSlider new];
-    _slider.maximumTrackTintColor = [UIColor colorWithWhite:1 alpha:0.16];
+    _slider.maximumTrackTintColor = [UIColor colorWithRed:0x39/255.0 green:0x39/255.0 blue:0x3D/255.0 alpha:1];
+    _slider.thumbTintColor = UIColor.whiteColor;
     [_slider addTarget:self action:@selector(moved) forControlEvents:UIControlEventValueChanged];
     [_slider addTarget:self action:@selector(released) forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
     for (UIView *view in @[_tile, _title, _subtitle, _value, _slider]) [self.contentView addSubview:view];
@@ -732,11 +734,11 @@ static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSlide
 
 - (void)layoutSubviews {
     [super layoutSubviews];
-    CGFloat width = self.contentView.bounds.size.width, side = 16;
+    CGFloat width = self.contentView.bounds.size.width, side = 14;
     // The tile leads, the text and the slider run beside and under it, lined up with the
     // titles of the rows above and below.
-    _tile.frame = CGRectMake(side, kSliderTop, 32, 32);
-    CGFloat x = side + 32 + 12;
+    _tile.frame = CGRectMake(side, kSliderTop, 30 * SGRowSizeScale(), 30 * SGRowSizeScale());
+    CGFloat x = side + 30 * SGRowSizeScale() + 12;
     CGFloat y = SGLayOutSliderText(_title, _value, _subtitle, x, kSliderTop, width - x - side);
     _slider.frame = CGRectMake(x, y + kSliderGap, width - x - side, kSliderHeight);
     self.separatorInset = UIEdgeInsetsMake(0, SGTileRowInset, 0, 0);
@@ -807,6 +809,7 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     NSArray<SGModSection *> *_sections;
     NSArray<NSArray<SGModRow *> *> *_shown;   // each section's rows that show now (SGModRow.visible)
     UIView *_intro;
+    NSString *_introText;
     UIView *_footer;
     NSString *_search;
     NSTimer *_ticker;
@@ -833,7 +836,8 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     _needsRestart = [intro containsString:@"restart Spotify"];
     _sections = sections;
     _shown = [self rowsToShow];
-    _intro = intro ? SGNote(intro) : nil;
+    _introText = intro;
+    _intro = SGPageTitleHeader(title, intro);
     _footer = footer ? SGNote(footer) : nil;
     // Any row with a value, a test of when it shows, a number or a menu keeps a ticker running: a page row's
     // value can move while the page shows (a download's percentage beside the chevron), a row can come or go
@@ -968,11 +972,11 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
 // now playing and tab bars and insets the content by its height, so no row hides behind it.
 - (void)buildRestartBanner {
     UIView *banner = [UIView new];
-    banner.backgroundColor = SGCardBackground();
+    banner.backgroundColor = [UIColor colorWithRed:0x2A/255.0 green:0x15/255.0 blue:0x1D/255.0 alpha:1];
     banner.layer.cornerRadius = 14;
     banner.layer.cornerCurve = kCACornerCurveContinuous;
     banner.layer.borderWidth = 1 / UIScreen.mainScreen.scale;
-    banner.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.14].CGColor;
+    banner.layer.borderColor = [UIColor colorWithRed:0x4A/255.0 green:0x22/255.0 blue:0x30/255.0 alpha:1].CGColor;
     banner.clipsToBounds = YES;
     banner.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     banner.hidden = YES;
@@ -1002,8 +1006,8 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     text.spacing = 1;
 
     UIButtonConfiguration *restartLook = [UIButtonConfiguration filledButtonConfiguration];
-    restartLook.baseBackgroundColor = UIColor.systemBlueColor;
-    restartLook.baseForegroundColor = UIColor.whiteColor;
+    restartLook.baseBackgroundColor = UIColor.clearColor;
+    restartLook.baseForegroundColor = SGPink();
     restartLook.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
     restartLook.contentInsets = NSDirectionalEdgeInsetsMake(8, 14, 8, 14);
     _restartBannerRestart = [UIButton buttonWithConfiguration:restartLook primaryAction:nil];
@@ -1252,6 +1256,15 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
 
 - (void)viewDidLoad {
     [super viewDidLoad];
+    if (!_homeHeader) {
+        UILabel *navTitle = [UILabel new];
+        navTitle.text = self.title;
+        navTitle.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
+        navTitle.textColor = UIColor.whiteColor;
+        [navTitle sizeToFit];
+        navTitle.alpha = 0;
+        self.navigationItem.titleView = navTitle;
+    }
     self.tableView.tableHeaderView = _homeHeader ?: _intro;
     self.tableView.tableFooterView = _footer;
     [self buildRestartBanner];
@@ -1274,7 +1287,7 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
             _homeHeader.frame = CGRectMake(0, 0, width, height);
             self.tableView.tableHeaderView = _homeHeader;
         }
-    } else if (_intro) SGFitNote(self.tableView, _intro, 24, 0);
+    } else if (_intro) SGFitPageTitleHeader(self.tableView, _intro, _introText);
     if (_footer) SGFitNote(self.tableView, _footer, 16, 24);
 }
 
@@ -1287,6 +1300,12 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
 // and no layout pass is owed for it, so the banner is kept in front here too.
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
     if (_bannerShown && _restartBanner) [self.view bringSubviewToFront:_restartBanner];
+    // Mockup nav: centered title fades in once the big title scrolls away.
+    if (!_homeHeader) {
+        CGFloat alpha = MIN(1, MAX(0, (scrollView.contentOffset.y + scrollView.adjustedContentInset.top - 30) / 30));
+        if (fabs(self.navigationItem.titleView.alpha - alpha) > 0.01)
+            [UIView animateWithDuration:0.2 animations:^{ self.navigationItem.titleView.alpha = alpha; }];
+    }
 }
 
 - (void)viewWillAppear:(BOOL)animated {
