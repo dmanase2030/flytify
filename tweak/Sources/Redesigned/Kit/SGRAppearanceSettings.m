@@ -18,6 +18,31 @@ static NSArray<NSDictionary *> *themes(void) {
     ];
 }
 
+NSArray<NSString *> *SGRThemePresetNames(void) {
+    NSMutableArray<NSString *> *names = [NSMutableArray array];
+    for (NSDictionary *theme in themes()) [names addObject:theme[@"name"]];
+    return names;
+}
+
+NSInteger SGRThemePresetAccent(NSUInteger index) {
+    return index < themes().count ? [themes()[index][@"accent"] integerValue] : SGRDefaultAccent;
+}
+
+void SGRSetAccentRGB(NSInteger rgb) {
+    SGSetInt(SGRKeyAccent, rgb);
+    if (rgb >= 0) SGSetInt(SGRKeyAccentCustom, rgb);
+}
+
+// The same writes themeTapped: makes, without its restart offer: the setup flow ends in its own.
+void SGRApplyThemePreset(NSUInteger index) {
+    if (index >= themes().count) return;
+    NSDictionary *theme = themes()[index];
+    SGRSetAccentRGB([theme[@"accent"] integerValue]);
+    SGSetInt(SGRKeyThemeBackground, [theme[@"background"] integerValue]);
+    SGSetInt(SGKeyAppFont, [theme[@"font"] integerValue]);
+    [NSUserDefaults.standardUserDefaults setObject:theme[@"name"] forKey:SGRKeyThemeName];
+}
+
 static UIColor *darkened(NSInteger rgb, CGFloat share) {
     UIColor *color = SGColorRGB(rgb < 0 ? SGSpotifyGreen : rgb);
     CGFloat r = 0, g = 0, b = 0, a = 1;
