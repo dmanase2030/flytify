@@ -162,8 +162,8 @@ static NSURL *customIconURL(void) {
 - (UILabel *)heading:(NSString *)text {
     UILabel *label = [UILabel new];
     label.text = text;
-    label.font = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
-    label.textColor = [UIColor colorWithWhite:1 alpha:0.45];
+    label.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
+    label.textColor = SGGrey();
     return label;
 }
 
@@ -179,9 +179,10 @@ static NSURL *customIconURL(void) {
 
 - (UIView *)previewCard {
     _preview = [UIView new];
-    _preview.layer.cornerRadius = 20;
+    _preview.layer.cornerRadius = 18;
+    _preview.backgroundColor = SGCardBackground();
     _preview.layer.borderWidth = 1;
-    _preview.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.12].CGColor;
+    _preview.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.04].CGColor;
     _cover = [UIView new];
     _cover.layer.cornerRadius = 12;
     _cover.clipsToBounds = YES;
@@ -209,7 +210,7 @@ static NSURL *customIconURL(void) {
     _previewArtist = [UILabel new];
     _previewArtist.text = @"Play a song and it shows here";
     _previewArtist.font = [UIFont systemFontOfSize:13];
-    _previewArtist.textColor = [UIColor colorWithWhite:1 alpha:0.6];
+    _previewArtist.textColor = SGGrey();
     _play = [UIView new];
     _play.layer.cornerRadius = 17;
     // A real SF Symbol, never a text glyph: a glyph triangle renders as an emoji on iOS.
@@ -220,7 +221,7 @@ static NSURL *customIconURL(void) {
 
     UIView *bar = [UIView new];
     bar.layer.cornerRadius = 2;
-    bar.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16];
+    bar.backgroundColor = [UIColor colorWithRed:0x39/255.0 green:0x39/255.0 blue:0x3D/255.0 alpha:1];
     _progress = [UIView new];
     _progress.layer.cornerRadius = 2;
     [bar addSubview:_progress];
@@ -241,8 +242,8 @@ static NSURL *customIconURL(void) {
     }
     _progress.translatesAutoresizingMaskIntoConstraints = NO;
     [NSLayoutConstraint activateConstraints:@[
-        [_cover.topAnchor constraintEqualToAnchor:_preview.topAnchor constant:16],
-        [_cover.leadingAnchor constraintEqualToAnchor:_preview.leadingAnchor constant:16],
+        [_cover.topAnchor constraintEqualToAnchor:_preview.topAnchor constant:14],
+        [_cover.leadingAnchor constraintEqualToAnchor:_preview.leadingAnchor constant:14],
         [_cover.widthAnchor constraintEqualToConstant:56],
         [_cover.heightAnchor constraintEqualToConstant:56],
         [_previewTitle.topAnchor constraintEqualToAnchor:_cover.topAnchor constant:6],
@@ -255,8 +256,8 @@ static NSURL *customIconURL(void) {
         [_play.widthAnchor constraintEqualToConstant:34],
         [_play.heightAnchor constraintEqualToConstant:34],
         [bar.topAnchor constraintEqualToAnchor:_cover.bottomAnchor constant:14],
-        [bar.leadingAnchor constraintEqualToAnchor:_preview.leadingAnchor constant:16],
-        [bar.trailingAnchor constraintEqualToAnchor:_preview.trailingAnchor constant:-16],
+        [bar.leadingAnchor constraintEqualToAnchor:_preview.leadingAnchor constant:14],
+        [bar.trailingAnchor constraintEqualToAnchor:_preview.trailingAnchor constant:-14],
         [bar.heightAnchor constraintEqualToConstant:4],
         [_progress.topAnchor constraintEqualToAnchor:bar.topAnchor],
         [_progress.bottomAnchor constraintEqualToAnchor:bar.bottomAnchor],

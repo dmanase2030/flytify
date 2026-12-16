@@ -85,13 +85,13 @@ static UIView *homeCard(void) {
 // An SF Symbol centered on a rounded tile: white on glass, or black on white for the hero.
 static UIView *homeIconTile(NSString *symbol, CGFloat side, BOOL filled) {
     UIView *tile = [[UIView alloc] initWithFrame:CGRectMake(0, 0, side, side)];
-    tile.backgroundColor = filled ? UIColor.whiteColor : [UIColor colorWithWhite:1 alpha:0.10];
+    tile.backgroundColor = filled ? SGPink() : SGCard2Background();
     tile.layer.cornerRadius = side * 0.3;
     tile.layer.cornerCurve = kCACornerCurveContinuous;
     UIImageSymbolConfiguration *config =
         [UIImageSymbolConfiguration configurationWithPointSize:side * 0.46 weight:UIImageSymbolWeightSemibold];
     UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol withConfiguration:config]];
-    icon.tintColor = filled ? UIColor.blackColor : UIColor.whiteColor;
+    icon.tintColor = UIColor.whiteColor;
     icon.contentMode = UIViewContentModeCenter;
     icon.frame = tile.bounds;
     [tile addSubview:icon];
@@ -113,28 +113,26 @@ static UIView *homeIconTile(NSString *symbol, CGFloat side, BOOL filled) {
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
     UIColor *secondary = [UIColor colorWithWhite:1 alpha:0.55];
-    _eyebrow = homeLabel(@"FLYTIFY", [UIFont systemFontOfSize:11 weight:UIFontWeightHeavy], SGGreen());
-    _title = homeLabel(@"Mod Settings", [UIFont systemFontOfSize:30 weight:UIFontWeightBold], UIColor.whiteColor);
-    _subtitle = homeLabel(@"Everything the mod changes, in one place.",
-                          [UIFont systemFontOfSize:13], secondary);
-    _version = homeLabel([NSString stringWithFormat:@"v%s", SG_VERSION],
-                         [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold],
-                         [UIColor colorWithWhite:1 alpha:0.75]);
+    _eyebrow = homeLabel(@"FLYTIFY", [UIFont systemFontOfSize:12 weight:UIFontWeightHeavy], SGGrey());
+    _title = homeLabel(@"Mod Settings", [UIFont systemFontOfSize:32 weight:UIFontWeightHeavy], UIColor.whiteColor);
+    _subtitle = homeLabel(@"Everything Flytify can change.",
+                          [UIFont systemFontOfSize:14], SGGrey());
+    _version = homeLabel(@"MOD", [UIFont systemFontOfSize:11 weight:UIFontWeightHeavy], SGPink());
     _version.textAlignment = NSTextAlignmentCenter;
-    _version.backgroundColor = [UIColor colorWithWhite:1 alpha:0.08];
-    _version.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.10].CGColor;
+    _version.backgroundColor = UIColor.clearColor;
+    _version.layer.borderColor = SGPink().CGColor;
     _version.layer.borderWidth = 1;
     _version.clipsToBounds = YES;
 
     _search = [UITextField new];
-    _search.backgroundColor = [UIColor colorWithWhite:1 alpha:0.07];
+    _search.backgroundColor = SGCardBackground();
     _search.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.08].CGColor;
     _search.layer.borderWidth = 1;
-    _search.layer.cornerRadius = 13;
+    _search.layer.cornerRadius = 12;
     _search.layer.cornerCurve = kCACornerCurveContinuous;
     _search.textColor = UIColor.whiteColor;
-    _search.font = [UIFont systemFontOfSize:15];
-    _search.tintColor = SGGreen();
+    _search.font = [UIFont systemFontOfSize:16];
+    _search.tintColor = SGPink();
     _search.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Search settings"
         attributes:@{NSForegroundColorAttributeName: [UIColor colorWithWhite:1 alpha:0.42]}];
     _search.returnKeyType = UIReturnKeySearch;
@@ -155,11 +153,11 @@ static UIView *homeIconTile(NSString *symbol, CGFloat side, BOOL filled) {
     _heroCard = homeCard();
     _heroTile = homeIconTile(@"sparkles", 42, YES);
     _heroTitle = homeLabel(@"Redesigned UI", [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold], UIColor.whiteColor);
-    _heroSubtitle = homeLabel(@"Liquid Glass screens and player.",
+    _heroSubtitle = homeLabel(@"Home, Search, Library, player and more.",
                               [UIFont systemFontOfSize:12], secondary);
     _heroSubtitle.numberOfLines = 2;
     _heroSwitch = [UISwitch new];
-    _heroSwitch.onTintColor = SGGreen();
+    _heroSwitch.onTintColor = SGPink();
     _heroSwitch.accessibilityLabel = @"Redesigned UI";
     [_heroSwitch addTarget:self action:@selector(heroToggled) forControlEvents:UIControlEventValueChanged];
     _infoButton = [UIButton buttonWithType:UIButtonTypeSystem];
@@ -188,8 +186,7 @@ static UIView *homeIconTile(NSString *symbol, CGFloat side, BOOL filled) {
     _quickLabel = homeLabel(@"QUICK ACCESS", [UIFont systemFontOfSize:11 weight:UIFontWeightBold],
                             [UIColor colorWithWhite:1 alpha:0.42]);
     NSArray<NSString *> *titles = @[@"Appearance", @"Tab bar", @"Player", @"Lyrics"];
-    NSArray<NSString *> *subtitles = @[@"Accent, AMOLED", @"Choose your tabs",
-                                       @"Controls, gestures", @"Sources and Sing"];
+    NSArray<NSString *> *subtitles = @[@"", @"", @"", @""];
     NSArray<NSString *> *symbols = @[@"paintpalette.fill", @"rectangle.bottomthird.inset.filled",
                                      @"play.fill", @"quote.bubble.fill"];
     NSMutableArray<UIView *> *cards = [NSMutableArray array];
@@ -198,8 +195,9 @@ static UIView *homeIconTile(NSString *symbol, CGFloat side, BOOL filled) {
     NSMutableArray<UIView *> *gridTiles = [NSMutableArray array];
     [titles enumerateObjectsUsingBlock:^(NSString *title, NSUInteger i, BOOL *stop) {
         UIView *card = homeCard();
-        UIView *tile = homeIconTile(symbols[i], 34, NO);
-        UILabel *name = homeLabel(title, [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold], UIColor.whiteColor);
+        UIView *tile = homeIconTile(symbols[i], 42, NO);
+        UILabel *name = homeLabel(title, [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold], [UIColor colorWithRed:0xD1/255.0 green:0xD1/255.0 blue:0xD6/255.0 alpha:1]);
+        name.textAlignment = NSTextAlignmentCenter;
         UILabel *note = homeLabel(subtitles[i], [UIFont systemFontOfSize:12], secondary);
         note.numberOfLines = 2;
         UIButton *tap = [UIButton buttonWithType:UIButtonTypeCustom];
@@ -224,7 +222,7 @@ static UIView *homeIconTile(NSString *symbol, CGFloat side, BOOL filled) {
 }
 
 - (CGSize)sizeThatFits:(CGSize)size {
-    return CGSizeMake(size.width, 528);
+    return CGSizeMake(size.width, 452);
 }
 
 - (void)layoutSubviews {
@@ -237,9 +235,9 @@ static UIView *homeIconTile(NSString *symbol, CGFloat side, BOOL filled) {
     _eyebrow.frame = CGRectMake(x, 10, width - versionWidth - 8, 14);
     _title.frame = CGRectMake(x, 26, width, 36);
     _subtitle.frame = CGRectMake(x, 64, width, 18);
-    _search.frame = CGRectMake(x, 94, width, 44);
+    _search.frame = CGRectMake(x, 94, width, 40);
 
-    _heroCard.frame = CGRectMake(x, 150, width, 112);
+    _heroCard.frame = CGRectMake(x, 144, width, 112);
     _heroTile.frame = CGRectMake(16, 16, 42, 42);
     CGFloat switchWidth = 51;
     _heroSwitch.frame = CGRectMake(width - 16 - switchWidth, 20, switchWidth, 31);
@@ -256,15 +254,15 @@ static UIView *homeIconTile(NSString *symbol, CGFloat side, BOOL filled) {
         chipX += chipWidth + 6;
     }
 
-    _quickLabel.frame = CGRectMake(x, 280, width, 16);
-    CGFloat cardWidth = (width - 10) / 2, cardHeight = 104;
+    _quickLabel.frame = CGRectMake(x, 272, width, 16);
+    CGFloat cardWidth = (width - 24) / 4, cardHeight = 84;
     [_gridCards enumerateObjectsUsingBlock:^(UIView *card, NSUInteger i, BOOL *stop) {
-        CGFloat cardX = x + (i % 2) * (cardWidth + 10);
-        CGFloat cardY = 304 + (i / 2) * (cardHeight + 10);
-        card.frame = CGRectMake(cardX, cardY, cardWidth, cardHeight);
-        self->_gridTiles[i].frame = CGRectMake(14, 14, 34, 34);
-        self->_gridTitles[i].frame = CGRectMake(14, 58, cardWidth - 28, 20);
-        self->_gridSubtitles[i].frame = CGRectMake(14, 79, cardWidth - 28, 16);
+        CGFloat cardX = x + i * (cardWidth + 8);
+        card.frame = CGRectMake(cardX, 296, cardWidth, cardHeight);
+        card.layer.cornerRadius = 16;
+        self->_gridTiles[i].frame = CGRectMake((cardWidth - 42) / 2, 13, 42, 42);
+        self->_gridTitles[i].frame = CGRectMake(2, 62, cardWidth - 4, 16);
+        self->_gridSubtitles[i].frame = CGRectZero;
         card.subviews.lastObject.frame = card.bounds;
     }];
 }
@@ -273,8 +271,8 @@ static UIView *homeIconTile(NSString *symbol, CGFloat side, BOOL filled) {
     _heroSwitch.on = on;
     UILabel *chip = _chips.firstObject;
     chip.text = on ? @"On" : @"Off";
-    chip.textColor = on ? SGGreen() : [UIColor colorWithWhite:1 alpha:0.72];
-    chip.backgroundColor = on ? [SGGreen() colorWithAlphaComponent:0.16]
+    chip.textColor = on ? SGPink() : [UIColor colorWithWhite:1 alpha:0.72];
+    chip.backgroundColor = on ? [SGPink() colorWithAlphaComponent:0.16]
                               : [UIColor colorWithWhite:1 alpha:0.08];
     [self setNeedsLayout];
 }
