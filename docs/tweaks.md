@@ -646,7 +646,7 @@ Redesigned:
                   magnifying glass in the accent before the title and in the glass search field (Navbar/SearchField.x,
                   its glass washed with the accent, a press spring), and the full screen search the field opens --
                   recent searches on cards, result rows the album rows' way (cover at the thumbnail radius, a circular
-                  one left round, subtitle secondary, a hairline from the text, the playing track's equalizer over
+                  one left round, subtitle secondary, a hairline from the text, the playing track's equalizer chip on
                   its cover and its title in the accent, the first screenful staggering in, a press spring), the
                   typing field a capsule with the accent cursor. That page has no recorded tree in the repo, so its
                   rows are known by shape and by a hierarchy naming Search (never the Browse list, Your Library's
@@ -664,8 +664,11 @@ Redesigned:
                   on glass in the header before Spotify's controls, its choice stored under
                   spotifyglass.redesign.library.grid (grid until switched to list, read as the layout is asked so it
                   applies at once, and offered as the Library page's layout row too) -- the items section of Spotify's
-                  own list given two columns of big-cover cards, three where the page is wide enough, a row's cell
-                  drawn as a card with its cover big and its title and kind under it, or full-width rows with a card's
+                  own list given two columns of big-cover cards, three where the page is wide enough, a row's or a
+                  card's cell drawn as a card with its cover big and its title and kind under it -- the cover at the
+                  size it is drawn, the largest copy Spotify serves for the picture fetched where the artwork names
+                  it and a Lanczos upscale where it does not, never the 64pt row thumbnail stretched (Kit/SGRArtwork) --
+                  or full-width rows with a card's
                   cell drawn as a row, the cells, taps, swipes, long presses, sort, filters and search staying
                   Spotify's either way (the sections holding items are read off the cells on screen, so a sort row or
                   an empty state keeps Spotify's section; a folder and the library's search take the same layout); a
@@ -677,10 +680,12 @@ Redesigned:
                   once, still under Reduce Motion
     Playlist/     the playlist page (Liked Songs and one's own too, all three being the same page) the way the Music
                   app lays one out: the cover full bleed across the top dissolving into the page's field with no seam
-                  (a five-stop ease fade; the title block brightened and shadowed on the cover), a sticky mini
-                  header (small cover, title, Play pill) fading in once the big header scrolls away, and numbered
-                  track rows -- the playing track's equalizer bars and accent title in place of its number, the
-                  first screenful staggering in (Kit/SGRPageChrome). The Full-bleed header switch on the Albums
+                  (a five-stop ease fade and a bottom scrim under the title, the cover drawn square and whole at
+                  the top at the largest size Spotify serves; the title block brightened and shadowed on it), a
+                  sticky mini header (small cover, title, Play pill) hidden at rest and fading in once the big
+                  header has scrolled away, and cover track rows -- the track's cover at the leading edge, title
+                  and artist after it, no number, the playing track's equalizer a small dark chip on its cover
+                  and its title in the accent, the first screenful staggering in (Kit/SGRPageChrome). The Full-bleed header switch on the Albums
                   and Artists pages (spotifyglass.redesign.fullBleedHeader, on until switched off) takes the
                   picture off album, playlist and artist headers, leaving the block on the field's tint,
                   the title, the creator and the length centered under it, one row of glass controls (shuffle, a
@@ -693,7 +698,8 @@ Redesigned:
                   playlist's, so it shares nothing with Playlist/ but the Kit: the cover full bleed dissolving into the
                   field (Apple Music's animated cover over it where the album has one, fading in once its first frame
                   is decoded and moving only in front of the app with Reduce Motion and Low Power Mode off and Auto-Play
-                  Video Previews on), the title, the artist and the kind and date centered under it, and the same row of glass
+                  Video Previews on), the title, the artist and the kind and date centered under it, every track row carrying the album's
+                  cover at its leading edge the playlist rows' way, and the same row of glass
                   controls -- play and shuffle float over the album page outside its header, so they are concealed
                   there and the row carries the Kit's stand-ins, which draw their glyph and fire them. A track's artist line
                   goes where it only repeats the album's artist (with the guests the title names after "feat." and the
@@ -709,7 +715,7 @@ Redesigned:
                   large over the fade or Apple Music's logo where it has one, monthly listeners under it, and one
                   row -- about (Spotify's explore control drawn as an i), a big round white Play, and follow
                   (person-plus, filled checkmark while following) -- with the sticky mini header on scroll and
-                  Popular's playing track wearing the equalizer over its cover. Spotify's own "You liked" row
+                  Popular's playing track wearing the equalizer chip on its cover. Spotify's own "You liked" row
                   stays in the list near Popular, a tap from the liked songs. Its Music / Video / Merch
                   strip gone so the Music list is the page, and off that list its videos (on until switched off) and,
                   off until switched on, the Artist pick, the Release Countdown and About
@@ -870,7 +876,7 @@ Typewriter), each weight taken as the family's nearest face; and Your fonts, the
 together) added from Files, refused when their faces name more than one family, copied to Application Support/Vitrine/Font
 and registered again at each launch, each weight taken as the family's nearest face, Spotify's font coming back when
 the files are gone. Swiping the row deletes the family. An import from before families (one file under
-spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Then the App icon. Last, Top edge, a visual picker of three mini phone tops — Blur, the soft scroll edge both looks have always drawn and the default; Solid, iOS 27's hard flat band under the navigation bar; Off, no edge effect, content running to the top — stored per look (spotifyglass.topEdge / spotifyglass.redesign.topEdge), read at launch by each look's EdgeEffect copy, the redesigned player's list keeping no top edge either way. In the redesign the page also has Corner radius (spotifyglass.redesign.cornerRadius), a 0 to 28 pt slider, 16 as shipped, for the card radius of Redesigned/Kit/SGRTokens.h, the artwork, cover and thumbnail radii keeping their share of it, so Home, Search, Library, album, playlist and artist pages, the Queue, the context menu and the now playing bar all follow, 0 square; Cover size (spotifyglass.redesign.coverSize), Small, Medium as shipped or Large, scaling a list row's cover in Search, Library, the Queue and an artist's Popular rows and the sticky header's cover (a playlist row shows its number where the cover sat, so it has none to size); and Haptics (spotifyglass.redesign.haptics, on until switched off) with Haptic strength (spotifyglass.redesign.haptics.strength), Light, Medium or Strong, a tap on the redesign's Kit buttons, its rows and cards and the glass tab bar (Redesigned/Kit/SGRHaptics.h), applying at once, the system's own haptics setting still governing whether anything is felt, and playback's taps staying with Vibrations > Controls. Corner radius and Cover size are read as screens lay out and offer the restart for the views already standing. In the redesign the page leads with a live preview card showing the song actually playing (or paused) — its cover, title, artist, progress and play state, following track changes while the page is open, and "Nothing playing" over a note placeholder when there is none — restyled live by the theme, accent and font picks under it. Everything else on the page applies after a restart. The newest rows carry a small pink New pill after their title (SGModRow.isNew, drawn by SGMarkCellNew): Search redesign and its Search page, Library redesign, its layout row and its Library page, Lyrics Text style, Lock screen Artwork look, Player New background each song, Mod Replay setup, Appearance Top edge, Corner radius, Cover size, Haptics and Haptic strength, and Tab bar Icon size; clearing those flags removes every badge. Redesigned UI, the main page's
+spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Then the App icon. Last, Top edge, a visual picker of three mini phone tops — Blur, the soft scroll edge both looks have always drawn and the default; Solid, iOS 27's hard flat band under the navigation bar; Off, no edge effect, content running to the top — stored per look (spotifyglass.topEdge / spotifyglass.redesign.topEdge), read at launch by each look's EdgeEffect copy, the redesigned player's list keeping no top edge either way. In the redesign the page also has Corner radius (spotifyglass.redesign.cornerRadius), a 0 to 28 pt slider, 16 as shipped, for the card radius of Redesigned/Kit/SGRTokens.h, the artwork, cover and thumbnail radii keeping their share of it, so Home, Search, Library, album, playlist and artist pages, the Queue, the context menu and the now playing bar all follow, 0 square; Cover size (spotifyglass.redesign.coverSize), Small, Medium as shipped or Large, scaling a list row's cover in Search, Library, the Queue and an artist's Popular rows and the sticky header's cover (album and playlist rows' covers following it too); and Haptics (spotifyglass.redesign.haptics, on until switched off) with Haptic strength (spotifyglass.redesign.haptics.strength), Light, Medium or Strong, a tap on the redesign's Kit buttons, its rows and cards and the glass tab bar (Redesigned/Kit/SGRHaptics.h), applying at once, the system's own haptics setting still governing whether anything is felt, and playback's taps staying with Vibrations > Controls. Corner radius and Cover size are read as screens lay out and offer the restart for the views already standing. In the redesign the page leads with a live preview card showing the song actually playing (or paused) — its cover, title, artist, progress and play state, following track changes while the page is open, and "Nothing playing" over a note placeholder when there is none — restyled live by the theme, accent and font picks under it. Everything else on the page applies after a restart. The newest rows carry a small pink New pill after their title (SGModRow.isNew, drawn by SGMarkCellNew): Search redesign and its Search page, Library redesign, its layout row and its Library page, Lyrics Text style, Lock screen Artwork look, Player New background each song, Mod Replay setup, Appearance Top edge, Corner radius, Cover size, Haptics and Haptic strength, and Tab bar Icon size; clearing those flags removes every badge. Redesigned UI, the main page's
 first row, is the one switch between the two looks (see Layers): it glows (Settings/SGGlowSwitch), its ⓘ says what
 it changes, and flipping it offers to restart Spotify. Every change that needs a restart offers one the same way
 (Settings/SGModPage.m): a page whose intro or footer says its changes apply after a restart prompts after the first
