@@ -116,7 +116,7 @@ static void appendTab(NSDictionary *tab) {
     NSString *where = [entry[SGNavbarHidden] boolValue] ? @"Hidden" : apart ? @"Apart, on the right" : @"With the others";
     SGFillCell(cell, entry[SGNavbarTitle], where, nil, nil);
     UISwitch *toggle = [UISwitch new];
-    toggle.onTintColor = SGGreen();
+    toggle.onTintColor = SGPink();
     toggle.on = apart;
     toggle.tag = path.row;
     [toggle addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
@@ -225,7 +225,7 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
         case SGNavbarSectionSwitch: {
             SGFillCell(cell, @"Custom navbar", nil, nil, nil);
             UISwitch *toggle = [UISwitch new];
-            toggle.onTintColor = SGGreen();
+            toggle.onTintColor = SGPink();
             toggle.on = SGEnabled(SGKeyNavbar);
             [toggle addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView = toggle;

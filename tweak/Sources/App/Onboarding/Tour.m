@@ -593,7 +593,7 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
 
     BOOL adsWas = _ads ? _ads.on : adFree();
     _ads = [UISwitch new];
-    _ads.onTintColor = SGGreen();
+    _ads.onTintColor = SGPink();
     _ads.on = adsWas;
     _adsCard = [[SGLookCard alloc] initWithSymbol:@"speaker.slash" title:@"No ads"
                                          subtitle:@"No ads, no Premium upsells, and Premium spoofed." accessory:_ads];

@@ -275,7 +275,7 @@ static NSArray<SGUpdateRelease *> *releasesToShow(void) {
     SGFillCell(cell, row.title, row.subtitle, nil, row.symbol);
     if (row.key) {
         UISwitch *toggle = [UISwitch new];
-        toggle.onTintColor = SGGreen();
+        toggle.onTintColor = SGPink();
         toggle.on = SGEnabled(row.key);
         toggle.accessibilityLabel = row.title;
         [toggle addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
