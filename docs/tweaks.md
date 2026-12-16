@@ -1057,3 +1057,32 @@ Search, Library, Album/Playlist/Artist, Queue, Liked Songs, episodes, profiles, 
 the same grouped card look with a pink press highlight; off restores plain rows. The Live Activity
 preview shows the track actually playing (or last played), with its real cover; nothing playing
 shows a placeholder instead of a made-up song.
+
+## Background changer, animated covers, glass and font size
+
+Appearance > Background (`Redesigned/Kit/SGRBackground.h`) picks what sits behind the app:
+None (default, the shipped look), Your photo (Photos picker, downscaled to 1290px and kept in
+Application Support/Vitrine/Background/photo.jpg), Cover art (the playing song's cover, blurred,
+changing every song), Color (flat, any color), or Gradient (Pink/black, Ice, Sunset, Mono,
+Ocean, Grape). Blur (`spotifyglass.redesign.background.blur`, 0-100, 35 default) and Dim
+(`...background.dim`, 0-80, 45 default) keep text readable; scope
+(`...background.scope`) is Everywhere, Player only, Menus only, or Home/Library/Search. It
+applies at once: a background view goes behind each page in scope, scroll backgrounds clear,
+and cards (mod menus, mod-menu rows, elevated surfaces) go slightly translucent so it shows
+through. Remove photo clears the picture and the kind. The Appearance preview and the
+Background page preview show it live with the playing song. Per-screen overrides beyond the
+scope picker are not built.
+
+Animated covers everywhere (`spotifyglass.redesign.animatedCoversEverywhere`, on by default,
+Appearance) moves the playing track's Canvas or Apple Music animated cover in the mini player
+and in the playing row's cover across Library, Search, Home and track lists, at row-cover
+pixels. It follows the Albums page Animated covers switch, Reduce Motion and Low Power Mode,
+and pauses off screen.
+
+Glass blur (`spotifyglass.redesign.glassBlur`, Light/Medium/Strong, Medium default) thickens
+or clears the tab bar, mini player and sticky-header glass. Font size
+(`spotifyglass.redesign.fontSize`, 80-130%, 100% default) scales text in menus and redesigned
+rows, composing with Row size under a 0.75-1.55 clamp so the pair stays readable. The chosen
+accent now drives the mod menus' switches, ticks, slider fills, tap highlight and nav tint
+(`SGPink()` reads the look's accent, pink only while none is picked), the mini player's
+progress line, equalizer bars, tab selection and play accents.
