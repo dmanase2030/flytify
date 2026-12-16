@@ -146,6 +146,7 @@ static const CGFloat kStickyHeight = 52, kStickyInset = 16, kStickyGap = 8, kSti
 
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
     if (object != _scroll || ![keyPath isEqualToString:@"contentOffset"]) return;
+    SGBreadcrumbThrottled(@"scroll.stickyHeader", 2);
     [self sgr_updateVisibility];
 }
 
@@ -157,7 +158,21 @@ static const CGFloat kStickyHeight = 52, kStickyInset = 16, kStickyGap = 8, kSti
 
 @end
 
+@interface SGRPageScrollBox : NSObject
+@property (nonatomic, weak) UIScrollView *value;
+@end
+@implementation SGRPageScrollBox
+@end
+
+static char kPageScrollKey;
 UIScrollView *SGRPageScrollView(UIView *page) {
+    // Cached weakly on the page (a retained box holding a weak ref, never an ASSIGN
+    // association, which would dangle when Spotify swaps the list): callers ask from
+    // header layoutSubviews, i.e. per collapse step while scrolling, and the walk
+    // below is the whole page tree.
+    SGRPageScrollBox *box = objc_getAssociatedObject(page, &kPageScrollKey);
+    UIScrollView *cached = box.value;
+    if (cached && [cached isDescendantOfView:page]) return cached;
     __block UIScrollView *largest = nil;
     SGForEachView(page, ^(UIView *v) {
         if (![v isKindOfClass:UIScrollView.class]) return;
@@ -165,6 +180,14 @@ UIScrollView *SGRPageScrollView(UIView *page) {
         if (scroll.bounds.size.width < page.bounds.size.width * 0.8) return;
         if (!largest || scroll.bounds.size.height > largest.bounds.size.height) largest = scroll;
     });
+    if (largest) {
+        if (!box) {
+            box = [SGRPageScrollBox new];
+            objc_setAssociatedObject(page, &kPageScrollKey, box,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        box.value = largest;
+    }
     return largest;
 }
 
@@ -182,7 +205,7 @@ void SGRStickyHeaderUpdateFading(UIView *page, const void *key, NSString *title,
     for (UIView *sub in [page.subviews copy])
         if ([sub isKindOfClass:SGRStickyHeader.class] && sub != header) [sub removeFromSuperview];
     if (header.superview != page) [page addSubview:header];
-    else [page bringSubviewToFront:header];
+    else if (page.subviews.lastObject != header) [page bringSubviewToFront:header];
     if (header.fadeView && header.fadeView != fadeView) header.fadeView.alpha = 1;
     header.fadeView = fadeView;
     header.wanted = title.length > 0 && play != nil;
@@ -336,16 +359,34 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
 // cells of every list on screen are asked to lay out, and each pass re-decides.
 @interface SGRRowRefreshWatcher : NSObject <SGPlayerStateObserver>
 @end
-@implementation SGRRowRefreshWatcher
+@implementation SGRRowRefreshWatcher {
+    NSString *_uri;
+    BOOL _paused;
+    BOOL _scheduled;
+}
 - (void)playerStateDidChange:(SPTPlayerState *)state {
-    for (UIWindow *window in UIApplication.sharedApplication.windows) {
-        SGForEachView(window, ^(UIView *v) {
-            if ([v isKindOfClass:UICollectionView.class])
-                for (UIView *cell in [(UICollectionView *)v visibleCells]) [cell setNeedsLayout];
-            else if ([v isKindOfClass:UITableView.class])
-                for (UIView *cell in [(UITableView *)v visibleCells]) [cell setNeedsLayout];
-        });
-    }
+    // Only a new track or a pause flip moves the bars. Player changes also fire for
+    // loading/shuffle/context, and the old code walked every window's whole tree for
+    // each -- during a scroll, with a track change landing mid-fling, that walk and the
+    // relayout of every visible cell is main-thread time the scroll cannot spare.
+    NSString *uri = SGURIString(state.track.URI);
+    if ([uri isEqualToString:_uri] && state.isPaused == _paused) return;
+    _uri = [uri copy];
+    _paused = state.isPaused;
+    if (_scheduled) return;   // coalesce a burst (skip, skip) into one walk
+    _scheduled = YES;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        self->_scheduled = NO;
+        for (UIWindow *window in UIApplication.sharedApplication.windows) {
+            if (window.hidden || window.windowLevel != UIWindowLevelNormal) continue;
+            SGForEachView(window, ^(UIView *v) {
+                if ([v isKindOfClass:UICollectionView.class])
+                    for (UIView *cell in [(UICollectionView *)v visibleCells]) [cell setNeedsLayout];
+                else if ([v isKindOfClass:UITableView.class])
+                    for (UIView *cell in [(UITableView *)v visibleCells]) [cell setNeedsLayout];
+            });
+        }
+    });
 }
 @end
 

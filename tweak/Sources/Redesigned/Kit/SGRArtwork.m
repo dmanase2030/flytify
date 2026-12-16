@@ -65,11 +65,20 @@ static NSMutableSet<NSString *> *sg_failed;
 // in an entry point bounced to main or in a completion dispatched back to it.
 static NSMutableSet<NSString *> *sg_inFlight;
 
+static NSUInteger imageCost(UIImage *image) {
+    CGFloat pixels = image.size.width * image.scale * image.size.height * image.scale;
+    return isfinite(pixels) && pixels > 0 ? (NSUInteger)(pixels * 4) : 0;
+}
+
 static NSCache<NSString *, UIImage *> *cache(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         sg_cache = [NSCache new];
-        sg_cache.countLimit = 120;
+        sg_cache.countLimit = 80;
+        // Bytes, not just count: 120 decoded 640px covers is ~200 MB standing, which
+        // scrolling a long list fills -- a jetsam kill that reads as a scroll crash.
+        // 48 MB keeps a screenful of rows and the heroes; NSCache evicts under pressure.
+        sg_cache.totalCostLimit = 48 * 1024 * 1024;
         sg_failed = [NSMutableSet set];
         sg_inFlight = [NSMutableSet set];
     });
@@ -213,6 +222,9 @@ static NSURLSession *artworkSession(void) {
                                                                directoryURL:[caches URLByAppendingPathComponent:@"spotifyglass-artwork"]];
         configuration.requestCachePolicy = NSURLRequestReturnCacheDataElseLoad;
         configuration.timeoutIntervalForRequest = 20;
+        // A scroll starts a fetch per new cover; six at once decoding 640px images is
+        // memory and CPU the scroll feels. Four still fills rows ahead of the finger.
+        configuration.HTTPMaximumConnectionsPerHost = 4;
         session = [NSURLSession sessionWithConfiguration:configuration];
     });
     return session;
@@ -235,7 +247,9 @@ static void show(UIImageView *target, UIImage *image, UIImage *sourceImage, BOOL
     if (!image || !stillWanted(target, sourceImage)) return;
     objc_setAssociatedObject(target, &kUpgradedKey, sourceImage, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (target.image == image) return;
-    if (direct) {
+    if (direct || !target.window) {
+        // Offscreen (scrolled past while fetching): set plainly. A crossfade animation
+        // per row landing during a scroll is render work for a row nobody sees.
         target.image = image;
         return;
     }
@@ -285,7 +299,16 @@ static void upscale(UIImage *sourceImage, CGFloat pixels, UIImageView *target) {
     }
     [sg_inFlight addObject:key];
     __weak UIImageView *weakTarget = target;
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+    // Bounded concurrency: fast scrolling starts an upscale per new row, and the global
+    // queue runs them all at once -- Lanczos renders competing with the scroll itself.
+    static dispatch_queue_t upscaleQueue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        upscaleQueue = dispatch_queue_create("spotifyglass.artwork-upscale", DISPATCH_QUEUE_SERIAL);
+        dispatch_set_target_queue(upscaleQueue,
+            dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0));
+    });
+    dispatch_async(upscaleQueue, ^{
         UIImage *made = nil;
         CGImageRef bitmap = sourceImage.CGImage;
         CIImage *input = bitmap ? [CIImage imageWithCGImage:bitmap] : nil;
@@ -320,13 +343,19 @@ static void upscale(UIImage *sourceImage, CGFloat pixels, UIImageView *target) {
         }
         dispatch_async(dispatch_get_main_queue(), ^{
             [sg_inFlight removeObject:key];
-            if (made) [cache() setObject:made forKey:key];
+            if (made) [cache() setObject:made forKey:key cost:imageCost(made)];
             UIImageView *strongTarget = weakTarget;
             if (!strongTarget) return;
             if (made) show(strongTarget, made, sourceImage, NO);
             else latchFailed(strongTarget, sourceImage);
         });
     });
+}
+
+static void noteFailed(NSString *wanted) {
+    // Bounded: a long scroll past unfetchable covers must not grow this forever.
+    if (sg_failed.count > 512) [sg_failed removeAllObjects];
+    [sg_failed addObject:wanted];
 }
 
 static void fetch(NSString *identifier, UIImage *sourceImage, CGFloat pixels, UIImageView *target, BOOL largest) {
@@ -345,7 +374,7 @@ static void fetch(NSString *identifier, UIImage *sourceImage, CGFloat pixels, UI
     if ([sg_inFlight containsObject:flightKey]) return;   // one fetch per picture, however many rows
     NSURL *url = [NSURL URLWithString:[@"https://i.scdn.co/image/" stringByAppendingString:wanted]];
     if (!url) {
-        [sg_failed addObject:wanted];
+        noteFailed(wanted);
         if (largest && ![wanted isEqualToString:identifier]) fetch(identifier, sourceImage, pixels, target, NO);
         else upscale(sourceImage, pixels, target);
         return;
@@ -361,14 +390,14 @@ static void fetch(NSString *identifier, UIImage *sourceImage, CGFloat pixels, UI
             [sg_inFlight removeObject:flightKey];
             UIImageView *strongTarget = weakTarget;
             if (!image) {
-                [sg_failed addObject:wanted];
+                noteFailed(wanted);
                 SGLog(@"redesign kit: artwork %@ not fetched (%ld), falling back", wanted, (long)status);
                 if (!strongTarget || !stillWanted(strongTarget, sourceImage)) return;
                 if (largest && ![wanted isEqualToString:identifier]) fetch(identifier, sourceImage, pixels, strongTarget, NO);
                 else upscale(sourceImage, pixels, strongTarget);
                 return;
             }
-            [cache() setObject:image forKey:wanted];
+            [cache() setObject:image forKey:wanted cost:imageCost(image)];
             static BOOL logged;
             if (!logged) {
                 logged = YES;

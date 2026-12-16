@@ -32,9 +32,15 @@ static NSString *pinType(NSString *uri) {
     return [kinds containsObject:kind] ? kind : nil;
 }
 
+// Cached: SGRHomePinsLayout asks on every Home layout pass (i.e. while scrolling), and
+// rebuilding the validated array from defaults each time is allocation churn on the
+// scroll path. savePins is the only writer, so it drops the cache.
+static NSArray<NSDictionary<NSString *, NSString *> *> *sg_pinsCache;
+
 NSArray<NSDictionary<NSString *, NSString *> *> *SGRHomePins(void) {
+    if (sg_pinsCache) return sg_pinsCache;
     id stored = [NSUserDefaults.standardUserDefaults objectForKey:SGRKeyHomePins];
-    if (![stored isKindOfClass:NSArray.class]) return @[];
+    if (![stored isKindOfClass:NSArray.class]) return sg_pinsCache = @[];
     NSMutableArray *pins = [NSMutableArray array];
     NSMutableSet<NSString *> *seen = [NSMutableSet set];
     for (id entry in (NSArray *)stored) {
@@ -51,10 +57,11 @@ NSArray<NSDictionary<NSString *, NSString *> *> *SGRHomePins(void) {
         [pins addObject:[pin copy]];
         if (pins.count >= kMaxPins) break;
     }
-    return pins;
+    return sg_pinsCache = [pins copy];
 }
 
 static void savePins(NSArray<NSDictionary<NSString *, NSString *> *> *pins) {
+    sg_pinsCache = nil;
     [NSUserDefaults.standardUserDefaults setObject:pins forKey:SGRKeyHomePins];
     [NSNotificationCenter.defaultCenter postNotificationName:SGRHomePinsChangedNotification object:nil];
 }
@@ -304,7 +311,7 @@ NSDictionary *SGRHomePinItemInSheet(UIViewController *sheet) {
 
 #pragma mark - the strip on Home
 
-static char kStripKey, kBaseInsetKey, kCardPinKey;
+static char kStripKey, kBaseInsetKey, kCardPinKey, kLastInsetKey;
 static __weak UIView *sg_page;
 static __weak UIView *sg_header;
 static __weak UIScrollView *sg_feed;
@@ -513,10 +520,18 @@ void SGRHomePinsLayout(UIView *page, UIView *header, UIScrollView *feed) {
     if (!pins.count || pageWidth < 100) {
         strip.hidden = YES;
         if (feed && objc_getAssociatedObject(feed, &kBaseInsetKey)) {
+            // Give back only our extra, and only if the inset still stands where we
+            // left it: Spotify may have moved it since (header, safe area), and
+            // restoring the stale captured base would clobber that.
             UIEdgeInsets inset = feed.contentInset;
-            inset.top = [objc_getAssociatedObject(feed, &kBaseInsetKey) doubleValue];
-            feed.contentInset = inset;
+            CGFloat lastSet = [objc_getAssociatedObject(feed, &kLastInsetKey) doubleValue];
+            CGFloat base = [objc_getAssociatedObject(feed, &kBaseInsetKey) doubleValue];
+            if (fabs(inset.top - lastSet) <= 0.5) {
+                inset.top = base;
+                feed.contentInset = inset;
+            }
             objc_setAssociatedObject(feed, &kBaseInsetKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(feed, &kLastInsetKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         return;
     }
@@ -530,13 +545,29 @@ void SGRHomePinsLayout(UIView *page, UIView *header, UIScrollView *feed) {
             objc_setAssociatedObject(feed, &kBaseInsetKey, @(feed.contentInset.top), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         CGFloat base = [objc_getAssociatedObject(feed, &kBaseInsetKey) doubleValue];
         UIEdgeInsets inset = feed.contentInset;
+        // Spotify moving the inset under us (collapsing header, safe area) is a new
+        // base, not a fight to win: fold its delta in instead of forcing the frozen
+        // captured base back every layout pass, which oscillated contentOffset.
+        NSNumber *lastSet = objc_getAssociatedObject(feed, &kLastInsetKey);
+        if (lastSet && fabs(inset.top - lastSet.doubleValue) > 0.5) {
+            base += inset.top - lastSet.doubleValue;
+            objc_setAssociatedObject(feed, &kBaseInsetKey, @(base),
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
         CGFloat wanted = base + stripHeight + kStripGap;
         if (fabs(inset.top - wanted) > 0.5) { inset.top = wanted; feed.contentInset = inset; }
+        objc_setAssociatedObject(feed, &kLastInsetKey, @(wanted),
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         offset = feed.contentOffset.y + feed.adjustedContentInset.top;
         if (!isfinite(offset)) offset = 0;
     }
     if (strip.superview != page) [page addSubview:strip];
-    if (header && strip.superview == page) [page insertSubview:strip belowSubview:header];
+    // Only reorder when it is not already under the header: insertSubview on an
+    // existing subview removes and reinserts it, inside viewDidLayoutSubviews,
+    // on every pass.
+    if (header && strip.superview == page && header.superview == page
+        && [page.subviews indexOfObject:strip] > [page.subviews indexOfObject:header])
+        [page insertSubview:strip belowSubview:header];
     strip.hidden = NO;
     CGRect frame = CGRectMake(0, headerBottom + 4 - MAX(0, offset), pageWidth, stripHeight);
     if (!CGRectEqualToRect(strip.frame, frame)) strip.frame = frame;
