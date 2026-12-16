@@ -14,7 +14,7 @@
 #import "SGRAnimatedCover.h"
 #import "Settings/SGPageStyle.h"
 
-static char kCardKey, kBaseFontKey, kBusyKey;
+static char kCardKey, kBaseFontKey, kBusyKey, kWasRowKey;
 
 static BOOL rowShaped(UIView *cell) {
     if (!SGRModMenuRowsOn() && SGRRowSizeScale() == 1) return NO;
@@ -66,6 +66,15 @@ static void styleRow(UIView *cell, UIView *content) {
     if (!rowShaped(cell)) {
         UIView *card = objc_getAssociatedObject(cell, &kCardKey);
         card.hidden = YES;
+        // Only a cell that once read as a row needs the cleanup below. Home's
+        // section cells are page-wide and hundreds of points tall -- never
+        // rows -- yet every layout of one walked its whole subtree (every
+        // shelf card) collecting image views, stopped their animated covers
+        // and cleared their artwork state, defeating the upgrade latch so the
+        // next layout fetched again. That walk on every scroll layout is
+        // main-thread cost exactly where Home scrolls, and the refetch loop
+        // is memory churn behind it.
+        if (!objc_getAssociatedObject(cell, &kWasRowKey)) return;
         // A reused cell that no longer reads as a row must not keep the playing
         // track's animated cover running on whatever it shows now, nor an artwork
         // upgrade in flight for its old picture. Collected first, stopped after the
@@ -80,6 +89,7 @@ static void styleRow(UIView *cell, UIView *content) {
         }
         return;
     }
+    objc_setAssociatedObject(cell, &kWasRowKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (SGRModMenuRowsOn()) {
         UIView *card = objc_getAssociatedObject(cell, &kCardKey);
         if (!card) {

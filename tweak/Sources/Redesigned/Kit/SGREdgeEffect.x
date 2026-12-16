@@ -24,6 +24,18 @@ static void soften(UIScrollView *scrollView, BOOL force) {
         // The player list keeps no top edge either way (Player/PlayerScroll.x hides it: nothing
         // scrolls under its header, the blur only blurs it).
         if ([scrollView.accessibilityIdentifier isEqualToString:@"scrolling_npv_collection_view_accessibility_identifier"]) return;
+        // Page scroll views only. Every shelf/carousel is a scroll view too, and
+        // giving each a top edge effect painted a blur band over its cards and,
+        // for the shelf nearest the top, over the status bar/Dynamic Island
+        // area as it scrolled under it (ghosted time/LTE in Dieu's video).
+        // A page feed is tall and starts at/above the safe area; a shelf is
+        // short and sits well below it.
+        if (scrollView.bounds.size.height < 300) return;
+        UIWindow *window = scrollView.window;
+        if (window) {
+            CGFloat topInWindow = [scrollView convertRect:scrollView.bounds toView:window].origin.y;
+            if (isfinite(topInWindow) && topInWindow > window.safeAreaInsets.top + 160) return;
+        }
         // The mode last applied here, so a layout pass the setters themselves cause does not
         // apply it again, and UIKit resolving the style anew is still caught.
         static char setKey;

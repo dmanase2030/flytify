@@ -3,6 +3,7 @@
 #import "SGRArtwork.h"
 #import "SGRTokens.h"
 #import <CoreImage/CoreImage.h>
+#import <ImageIO/ImageIO.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
 
@@ -274,11 +275,35 @@ static CGFloat sanePixels(CGFloat pixels) {
     return MIN(2048, MAX(1, pixels));
 }
 
+// Decode at the size it will be drawn, not at 640px: a scroll fetching a cover
+// per row held a full 640x640 bitmap (~1.6 MB decoded) per row in flight and
+// in cache, which is the memory spike behind scroll jetsam. ImageIO makes the
+// thumbnail straight from the data, so the full bitmap never exists. Bucketed
+// to 128px steps so rows of a size share one cache entry; never past 640.
+static UIImage *decodeAtSize(NSData *data, CGFloat pixels) {
+    CGFloat bucket = MIN(640, MAX(128, ceil(pixels / 128) * 128));
+    CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+    if (!source) return nil;
+    NSDictionary *options = @{
+        (id)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+        (id)kCGImageSourceThumbnailMaxPixelSize: @(bucket),
+        (id)kCGImageSourceCreateThumbnailWithTransform: @YES,
+        (id)kCGImageSourceShouldCacheImmediately: @YES,
+    };
+    CGImageRef thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)options);
+    CFRelease(source);
+    if (!thumb) return nil;
+    UIImage *image = [UIImage imageWithCGImage:thumb scale:UIScreen.mainScreen.scale
+                                   orientation:UIImageOrientationUp];
+    CGImageRelease(thumb);
+    return image;
+}
+
 // The bitmap upscaled to the pixels it will be drawn at, Lanczos with a light unsharp
 // mask: no new detail, but edges instead of blocks. Off the main thread, cached by the
 // source bitmap, and only where the source is smaller than the drawing size.
 static void upscale(UIImage *sourceImage, CGFloat pixels, UIImageView *target) {
-    pixels = sanePixels(pixels);
+    pixels = MIN(1024, sanePixels(pixels));
     CGFloat sourcePixels = sourceImage.size.width * sourceImage.scale;
     if (!sourceImage || !pixels || !isfinite(sourcePixels) || sourcePixels < 1
         || !sourceImage.CGImage) {
@@ -360,7 +385,9 @@ static void noteFailed(NSString *wanted) {
 
 static void fetch(NSString *identifier, UIImage *sourceImage, CGFloat pixels, UIImageView *target, BOOL largest) {
     NSString *wanted = largest ? largestID(identifier) : identifier;
-    UIImage *cached = [cache() objectForKey:wanted];
+    NSString *cacheKey = [NSString stringWithFormat:@"%@@%.0f", wanted,
+                          MIN(640, MAX(128, ceil(pixels / 128) * 128))];
+    UIImage *cached = [cache() objectForKey:cacheKey];
     if (cached) {
         show(target, cached, sourceImage, YES);
         return;
@@ -370,7 +397,7 @@ static void fetch(NSString *identifier, UIImage *sourceImage, CGFloat pixels, UI
         else upscale(sourceImage, pixels, target);
         return;
     }
-    NSString *flightKey = [@"fetch:" stringByAppendingString:wanted];
+    NSString *flightKey = [@"fetch:" stringByAppendingString:cacheKey];
     if ([sg_inFlight containsObject:flightKey]) return;   // one fetch per picture, however many rows
     NSURL *url = [NSURL URLWithString:[@"https://i.scdn.co/image/" stringByAppendingString:wanted]];
     if (!url) {
@@ -384,8 +411,8 @@ static void fetch(NSString *identifier, UIImage *sourceImage, CGFloat pixels, UI
     [[artworkSession() dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class]
             ? ((NSHTTPURLResponse *)response).statusCode : 0;
-        UIImage *image = data.length && status == 200 ? [UIImage imageWithData:data] : nil;
-        image = image.imageByPreparingForDisplay ?: image;
+        UIImage *image = data.length && status == 200 ? decodeAtSize(data, pixels) : nil;
+        if (!image && data.length && status == 200) image = [UIImage imageWithData:data];
         dispatch_async(dispatch_get_main_queue(), ^{
             [sg_inFlight removeObject:flightKey];
             UIImageView *strongTarget = weakTarget;
@@ -397,7 +424,7 @@ static void fetch(NSString *identifier, UIImage *sourceImage, CGFloat pixels, UI
                 else upscale(sourceImage, pixels, strongTarget);
                 return;
             }
-            [cache() setObject:image forKey:wanted cost:imageCost(image)];
+            [cache() setObject:image forKey:cacheKey cost:imageCost(image)];
             static BOOL logged;
             if (!logged) {
                 logged = YES;
