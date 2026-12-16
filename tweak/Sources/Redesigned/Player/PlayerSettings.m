@@ -106,7 +106,7 @@ static NSArray<NSString *> *backgroundNotes(void) {
     _progress.backgroundColor = [UIColor colorWithWhite:1 alpha:0.2];
     _progress.clipsToBounds = YES;
     _progressFill = [UIView new];
-    _progressFill.backgroundColor = SGRPrimary();
+    _progressFill.backgroundColor = SGRAccent();
     [_progress addSubview:_progressFill];
     [self addSubview:_progress];
 
