@@ -22,6 +22,7 @@ static const CGFloat kStickyHeight = 52, kStickyInset = 16, kStickyGap = 8, kSti
 @interface SGRStickyHeader : UIView
 @property (nonatomic, weak) UIScrollView *scroll;
 @property (nonatomic) CGFloat reveal;
+@property (nonatomic) BOOL wanted;   // a title and a play control to show, once scrolled to it
 - (void)showTitle:(NSString *)title cover:(UIImage *)cover play:(UIView *)play;
 - (void)placeInPage:(UIView *)page;
 @end
@@ -102,12 +103,17 @@ static const CGFloat kStickyHeight = 52, kStickyInset = 16, kStickyGap = 8, kSti
     [self sgr_updateVisibility];
 }
 
-// Fades and rises in over the last 48pt before the big header is gone; under Reduce Motion it only
-// fades. The pill takes touches only while it is showing, so it never eats a tap meant for a row.
+// Hidden at rest, and fades and rises in over the 48pt after the big header has scrolled
+// away -- not before it: fading in ahead of the reveal point, with a reveal measured
+// small on a short header, left the pill sitting over the hero from the first load
+// (device, 2026-12-15). Under Reduce Motion it only fades. The pill takes touches only
+// while it is showing, so it never eats a tap meant for a row.
 - (void)sgr_updateVisibility {
     CGFloat offset = self.scroll ? self.scroll.contentOffset.y + self.scroll.adjustedContentInset.top : 0;
-    CGFloat shown = self.reveal > 0 ? MIN(1, MAX(0, (offset - self.reveal + 48) / 48)) : 0;
+    CGFloat reveal = MAX(self.reveal, 160);
+    CGFloat shown = self.wanted && self.scroll ? MIN(1, MAX(0, (offset - reveal) / 48)) : 0;
     if (fabs(self.alpha - shown) > 0.01) self.alpha = shown;
+    self.hidden = shown <= 0.01;
     self.userInteractionEnabled = shown > 0.6;
     CGFloat rise = SGRReduceMotion() ? 0 : (1 - shown) * 10;
     CGAffineTransform transform = CGAffineTransformMakeTranslation(0, -rise);
@@ -153,7 +159,7 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
         objc_setAssociatedObject(page, key, header, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (header.superview != page) [page addSubview:header];
-    header.hidden = title.length == 0 || play == nil;
+    header.wanted = title.length > 0 && play != nil;
     header.reveal = reveal;
     header.scroll = scroll;
     [header showTitle:title cover:cover play:play];
@@ -171,9 +177,11 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
 
 @implementation SGRRowDecor {
     UILabel *_number;
+    CALayer *_chip;     // the dark scrim the bars sit on when they are over a cover
     NSArray<CALayer *> *_bars;
     NSInteger _shown;   // the number drawn, 0 for the bars, -1 for nothing yet
     BOOL _barsMoving;
+    BOOL _overCover;    // no number: the frame is a cover, and the bars are a chip on it
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -187,11 +195,17 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
     _number.textColor = SGRTertiary();
     _number.textAlignment = NSTextAlignmentCenter;
     [self addSubview:_number];
+    _chip = [CALayer layer];
+    _chip.backgroundColor = [UIColor colorWithWhite:0 alpha:0.45].CGColor;
+    _chip.cornerRadius = 5;
+    _chip.cornerCurve = kCACornerCurveContinuous;
+    _chip.hidden = YES;
+    [self.layer addSublayer:_chip];
     NSMutableArray<CALayer *> *bars = [NSMutableArray array];
     for (NSInteger i = 0; i < 3; i++) {
         CALayer *bar = [CALayer layer];
         bar.backgroundColor = SGRAccent().CGColor;
-        bar.cornerRadius = 1.5;
+        bar.cornerRadius = 1.25;
         bar.hidden = YES;
         [self.layer addSublayer:bar];
         [bars addObject:bar];
@@ -200,13 +214,24 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
     return self;
 }
 
+// Minimal, the way Dieu asked after the first version: three thin bars 10pt tall at
+// most. In a number gutter they stand where the number stood; over a cover they are a
+// small dark chip at its bottom leading corner, never giant bars across the artwork.
 - (void)layoutSubviews {
     [super layoutSubviews];
     _number.frame = self.bounds;
-    CGFloat width = 3, gap = 2.5, total = 3 * width + 2 * gap;
-    CGFloat x = (self.bounds.size.width - total) / 2, base = self.bounds.size.height / 2 + 7;
+    CGFloat width = 2.5, gap = 2, total = 3 * width + 2 * gap, height = 10;
+    CGRect area;
+    if (_overCover) {
+        area = CGRectMake(4, self.bounds.size.height - 20, 20, 16);
+        _chip.frame = area;
+    } else {
+        area = CGRectMake((self.bounds.size.width - total) / 2,
+                          (self.bounds.size.height - height) / 2, total, height);
+    }
+    CGFloat x = CGRectGetMidX(area) - total / 2, base = CGRectGetMidY(area) + height / 2;
     for (CALayer *bar in _bars) {
-        bar.frame = CGRectMake(x, base - 14, width, 14);
+        bar.frame = CGRectMake(x, base - height, width, height);
         bar.anchorPoint = CGPointMake(0.5, 1);
         bar.position = CGPointMake(x + width / 2, base);
         x += width + gap;
@@ -215,6 +240,9 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
 
 - (void)showNumber:(NSInteger)number playing:(BOOL)playing paused:(BOOL)paused {
     NSInteger want = playing ? 0 : number;
+    if (_overCover != (number <= 0)) [self setNeedsLayout];
+    _overCover = number <= 0;
+    _chip.hidden = !(playing && _overCover);
     if (_shown != want) {
         _shown = want;
         _number.hidden = playing || number <= 0;
@@ -232,9 +260,10 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
         bar.transform = CATransform3DMakeScale(1, scales[i].doubleValue, 1);
         if (!moving) return;
         CABasicAnimation *breath = [CABasicAnimation animationWithKeyPath:@"transform.scale.y"];
-        breath.fromValue = @0.25;
+        breath.fromValue = @0.3;
+        breath.beginTime = CACurrentMediaTime() + 0.09 * i;
         breath.toValue = @1.0;
-        breath.duration = 0.42 + 0.13 * i;
+        breath.duration = 0.55 + 0.15 * i;
         breath.autoreverses = YES;
         breath.repeatCount = HUGE_VALF;
         breath.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];

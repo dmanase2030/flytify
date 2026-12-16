@@ -25,9 +25,11 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
 // The largest scroll view under `page`: the page's list, for the sticky header to watch.
 UIScrollView *SGRPageScrollView(UIView *page);
 
-// A track row's leading decor, drawn in `row` at `frame` (where a thumbnail would sit, or the gutter
-// the caller made by shifting the text): the track's `number` in muted text, or, while it is the
-// playing track, three accent equalizer bars animating unless `paused` or Reduce Motion. The title
+// A track row's leading decor, drawn in `row` at `frame` (a cover the caller drew, or the gutter
+// the caller made by shifting the text): the track's `number` in muted text where a number is
+// given, or, while it is the playing track, three thin accent equalizer bars 10pt tall -- a small
+// dark chip at a cover's bottom corner where the frame is a cover (number 0), in the gutter where
+// it is one -- animating unless `paused` or Reduce Motion. The title
 // label takes the accent while playing and its own color back after. Rows stagger in on a page's
 // first load: `stagger` is the row's place in that first screenful, -1 for no stagger. Kept on
 // `cell` under `key`; call SGRRowDecorRestore before the cell's next layout pass and on reuse.

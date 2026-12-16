@@ -170,10 +170,14 @@ static UIView *rootOf(UIView *artwork, UIView *cell) {
     return root && root.superview == cell ? root : nil;
 }
 
-static void setCover(SGRLibraryCellParts *parts, UIImage *image, BOOL circular) {
+// The cover at the size the card draws it: a row's 64pt thumbnail stretched over a grid
+// card was the blur Dieu saw, so the Kit fetches the largest copy Spotify serves for the
+// picture (or upscales where nothing names it) instead of copying the thumbnail up.
+static void setCover(SGRLibraryCellParts *parts, UIImageView *source, BOOL circular, CGFloat points) {
+    UIImage *image = source.image;
     if (image) {
-        if (parts.cover.image != image) parts.cover.image = image;
         parts.cover.contentMode = UIViewContentModeScaleAspectFill;
+        if (!SGRArtworkUpgradedFor(parts.cover, source)) SGRUpgradeArtwork(source, parts.cover, points);
     } else {
         UIImage *symbol = [UIImage systemImageNamed:circular ? @"person.fill" : @"music.note"
                                   withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:28
@@ -230,13 +234,18 @@ static void overlay(UIView *cell, SGRLibraryCellParts *parts, SGRLibraryCellMode
     [cell bringSubviewToFront:parts.overlay];
     parts.overlay.frame = cell.bounds;
 
+    CGSize size = cell.bounds.size;
     BOOL circular = isCircular(artwork);
     UIImageView *source = imageIn(artwork);
-    setCover(parts, source.image, circular);
+    CGFloat coverPoints = mode == SGRLibraryCellModeCard
+        ? (circular ? floor(size.width * 0.72) : size.width)
+        : round(64 * SGRRowCoverScale());
+    setCover(parts, source, circular, coverPoints);
     if (source) {
         __weak SGRLibraryCellParts *weakParts = parts;
         SGRObserveImage(source, ^(UIImageView *view) {
-            if (weakParts && weakParts.mode != SGRLibraryCellModeNone) setCover(weakParts, view.image, circular);
+            if (weakParts && weakParts.mode != SGRLibraryCellModeNone)
+                setCover(weakParts, view, circular, MAX(coverPoints, weakParts.cover.bounds.size.width));
         });
     }
     NSString *title = labels.firstObject.text;
@@ -245,7 +254,6 @@ static void overlay(UIView *cell, SGRLibraryCellParts *parts, SGRLibraryCellMode
     if (![parts.subtitle.text isEqualToString:subtitle]) parts.subtitle.text = subtitle;
     parts.subtitle.hidden = !subtitle.length;
 
-    CGSize size = cell.bounds.size;
     CGFloat titleHeight = ceil(parts.title.font.lineHeight);
     CGFloat subtitleHeight = subtitle.length ? ceil(parts.subtitle.font.lineHeight) : 0;
     if (mode == SGRLibraryCellModeCard) {
@@ -284,7 +292,10 @@ static void style(UIView *cell) {
     CGSize size = cell.bounds.size;
     SGRLibraryCellMode mode = SGRLibraryCellModeNone;
     if (SGRLibraryRedesignOn() && size.width > 1 && size.height > 1) {
-        if (thumb && size.width < 300 && size.height > 120) mode = SGRLibraryCellModeCard;
+        // A card's cell in the grid is drawn by the overlay too: left to Spotify in a
+        // column wider than its own, its artwork stretched under the header and the
+        // first row (Liked Songs, Your Episodes) showed titles with no cover over them.
+        if ((thumb || cardArtwork) && size.width < 300 && size.height > 120) mode = SGRLibraryCellModeCard;
         else if (cardArtwork && size.width >= 300 && size.height <= 120) mode = SGRLibraryCellModeRow;
     }
     if (mode == SGRLibraryCellModeNone) {

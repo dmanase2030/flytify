@@ -165,10 +165,10 @@ UIImageView *SGRCreatorPicture(UIView *root) {
 - (void)setOnCover:(BOOL)onCover {
     if (_onCover == onCover) return;
     _onCover = onCover;
-    _creator.textColor = onCover ? [UIColor colorWithWhite:1 alpha:0.88] : SGRSecondary();
-    _length.textColor = onCover ? [UIColor colorWithWhite:1 alpha:0.72] : SGRTertiary();
+    _creator.textColor = onCover ? [UIColor colorWithWhite:1 alpha:0.94] : SGRSecondary();
+    _length.textColor = onCover ? [UIColor colorWithWhite:1 alpha:0.82] : SGRTertiary();
     for (UILabel *label in @[_title, _creator, _length]) {
-        label.shadowColor = onCover ? [UIColor colorWithWhite:0 alpha:0.38] : nil;
+        label.shadowColor = onCover ? [UIColor colorWithWhite:0 alpha:0.55] : nil;
         label.shadowOffset = onCover ? CGSizeMake(0, 1) : CGSizeZero;
     }
 }
