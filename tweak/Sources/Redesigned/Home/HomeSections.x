@@ -35,7 +35,7 @@ typedef NS_ENUM(NSInteger, SGRHomeKind) {
     SGRHomeKindDrop,
 };
 
-static char kCollapsedKey, kDroppedKey;
+static char kCollapsedKey, kDroppedKey, kDroppedPendingKey;
 
 #pragma mark - the dropped sections' gap
 
@@ -87,9 +87,20 @@ static void markDropped(UICollectionViewCell *cell, NSInteger index, BOOL droppe
     }
     if (dropped) [set addIndex:(NSUInteger)index];
     else [set removeIndex:(NSUInteger)index];
-    // Not from inside the list's own sizing pass.
+    // Not from inside the list's own sizing pass, and coalesced: sections flipping
+    // as they scroll in each queued a full invalidateLayout, landing mid-scroll in
+    // a burst. One pending invalidation per layout covers the burst.
+    if (objc_getAssociatedObject(layout, &kDroppedPendingKey)) return;
+    objc_setAssociatedObject(layout, &kDroppedPendingKey, @YES,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak UICollectionViewLayout *weakLayout = layout;
-    dispatch_async(dispatch_get_main_queue(), ^{ [weakLayout invalidateLayout]; });
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UICollectionViewLayout *strongLayout = weakLayout;
+        if (!strongLayout) return;
+        objc_setAssociatedObject(strongLayout, &kDroppedPendingKey, nil,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [strongLayout invalidateLayout];
+    });
 }
 
 static BOOL classNames(Class cls, NSString *marker, NSMutableDictionary<NSString *, NSMutableDictionary *> *cache) {

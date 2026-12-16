@@ -19,7 +19,7 @@ static NSInteger topEdgeMode(void) {
     return mode;
 }
 
-static void soften(UIScrollView *scrollView) {
+static void soften(UIScrollView *scrollView, BOOL force) {
     if (@available(iOS 26.0, *)) {
         // The player list keeps no top edge either way (Player/PlayerScroll.x hides it: nothing
         // scrolls under its header, the blur only blurs it).
@@ -28,14 +28,20 @@ static void soften(UIScrollView *scrollView) {
         // apply it again, and UIKit resolving the style anew is still caught.
         static char setKey;
         NSInteger mode = topEdgeMode();
-        UIScrollEdgeEffect *top = scrollView.topEdgeEffect;
         NSNumber *applied = objc_getAssociatedObject(scrollView, &setKey);
-        UIScrollEdgeEffectStyle *style = mode == 1 ? UIScrollEdgeEffectStyle.hardStyle
-                                                   : UIScrollEdgeEffectStyle.softStyle;
-        if (applied && applied.integerValue == mode && top.hidden == (mode == 2)
-            && (mode == 2 || top.style == style)) return;
+        // Applied once per scroll view, then never again from layout: this runs in every
+        // scroll view's layoutSubviews, i.e. constantly while scrolling, and comparing
+        // top.style by pointer (a fresh style object each read is enough) made the guard
+        // miss forever, re-setting hidden/style on every pass -- each set can schedule the
+        // next layout, which sets again. A layout loop on the scroll path is a watchdog
+        // kill that reads as a scroll crash. UIKit re-resolving the style after appearance
+        // is the lesser risk; didMoveToWindow re-applies when a page comes back.
+        if (!force && applied && applied.integerValue == mode) return;
+        UIScrollEdgeEffect *top = scrollView.topEdgeEffect;
         top.hidden = mode == 2;
-        if (mode != 2) top.style = style;
+        if (mode != 2)
+            top.style = mode == 1 ? UIScrollEdgeEffectStyle.hardStyle
+                                  : UIScrollEdgeEffectStyle.softStyle;
         objc_setAssociatedObject(scrollView, &setKey, @(mode), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         static dispatch_once_t once;
         dispatch_once(&once, ^{ SGLog(@"top edge %ld: first scroll view %@", (long)mode, NSStringFromClass(scrollView.class)); });
@@ -45,12 +51,12 @@ static void soften(UIScrollView *scrollView) {
 %hook UIScrollView
 - (void)didMoveToWindow {
     %orig;
-    if (self.window) soften(self);
+    if (self.window) soften(self, YES);
 }
 
 - (void)layoutSubviews {
     %orig;
-    if (self.window) soften(self);
+    if (self.window) soften(self, NO);
 }
 %end
 

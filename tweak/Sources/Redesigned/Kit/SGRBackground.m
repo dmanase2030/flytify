@@ -398,7 +398,11 @@ static void restorePageBackgrounds(UIView *view, NSInteger depth) {
 // this skips. A size or setting change is a new signature and clears again.
 static NSString *appliedSignature(UIViewController *controller, SGRBackgroundArea area) {
     CGSize size = controller.view.bounds.size;
-    return [NSString stringWithFormat:@"%.1fx%.1f-%ld-%ld-%ld", size.width, size.height,
+    // Size bucketed coarsely: at 0.1pt precision any bounds wobble during scroll
+    // (header collapse, tab-bar minimize resizing the page) re-ran the depth-10
+    // clear traversal from viewDidLayoutSubviews. Rotation still changes bucket.
+    return [NSString stringWithFormat:@"%.0fx%.0f-%ld-%ld-%ld",
+            round(size.width / 64) * 64, round(size.height / 64) * 64,
             (long)SGRBackgroundKindNow(),
             (long)MIN(3, MAX(0, SGInt(SGRKeyBackgroundScope, 0))), (long)area];
 }

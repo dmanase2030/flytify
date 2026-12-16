@@ -349,6 +349,7 @@ static void riseGlass(UIView *glass, CGAffineTransform transform, CGFloat alpha)
 }
 
 static void followScroll(UIScrollView *scroll) {
+    SGBreadcrumbThrottled(@"scroll.homeHeader", 2);
     UILabel *title = sg_header ? objc_getAssociatedObject(sg_header, &kTitleKey) : nil;
     if (!title || !scroll) return;
     CGFloat offset = scroll.contentOffset.y + scroll.adjustedContentInset.top;
@@ -449,7 +450,14 @@ static void layoutHeaderOnceSized(UIViewController *page, UIView *header) {
     });
 }
 
+static BOOL sg_layingOutHeader;
 static void layoutHeader(UIViewController *page) {
+    // Reentrancy guard: this runs from viewDidLayoutSubviews and itself lays out the
+    // stack and moves views; a nested pass (layoutIfNeeded below, pins inset) must not
+    // start the whole header pass again inside itself.
+    if (sg_layingOutHeader) return;
+    sg_layingOutHeader = YES;
+    @try {
     UIView *view = page.viewIfLoaded;
     if (!view || !findHeader(view)) return;
     sg_pageView = view;
@@ -474,9 +482,10 @@ static void layoutHeader(UIViewController *page) {
     }
     if (stack.semanticContentAttribute != UISemanticContentAttributeForceRightToLeft) {
         stack.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
-        [stack setNeedsLayout];
+        // Only then: layoutIfNeeded inside viewDidLayoutSubviews on every pass forces a
+        // nested layout of the header stack while the page is already laying out.
+        [stack layoutIfNeeded];
     }
-    [stack layoutIfNeeded];
     // With the Home look off, the avatar stands alone in the stack and the title ends before it; it rises and fades
     // with the title either way.
     CGFloat pillLeading = face ? CGRectGetMinX(facePlace(stack, face)) : header.bounds.size.width - SGRSideMargin + SGRGrid;
@@ -508,6 +517,9 @@ static void layoutHeader(UIViewController *page) {
               face ? NSStringFromCGRect(face.frame) : @"not found", NSStringFromCGRect(stack.frame), NSStringFromCGRect(frame),
               sg_scrim ? @"found" : @"not found");
     });
+    } @finally {
+        sg_layingOutHeader = NO;
+    }
 }
 
 // The feed can come after the header's last pass (its page loads while the header is laid out, a few seconds on

@@ -2,6 +2,7 @@
 // (SGRBackground.h). One hook on every controller's appearance and layout, classifying the page
 // by what it is; with no background picked it returns at once unless a page still carries
 // cleared containers to restore, so None puts the shipped look back.
+#import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Settings/SGPage.h"
 #import "SGRBackground.h"
@@ -56,14 +57,37 @@ static BOOL excludedController(UIViewController *controller) {
     return [bundlePath hasPrefix:@"/System/"] || [bundlePath hasPrefix:@"/usr/"];
 }
 
+// Classification cached per controller: viewDidLayoutSubviews fires constantly while
+// scrolling, and areaOf walks the parent chain naming every class while
+// excludedController resolves a bundle path -- per layout pass, per controller.
+// A controller's class does not change; its parent can (reparenting), so the area is
+// re-derived on appearance and only the layout path trusts the cache.
+static char kAreaKey, kExcludedKey;
+static BOOL excludedCached(UIViewController *controller) {
+    NSNumber *cached = objc_getAssociatedObject(controller, &kExcludedKey);
+    if (cached) return cached.boolValue;
+    BOOL excluded = excludedController(controller);
+    objc_setAssociatedObject(controller, &kExcludedKey, @(excluded),
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return excluded;
+}
+static SGRBackgroundArea areaCached(UIViewController *controller, BOOL refresh) {
+    NSNumber *cached = objc_getAssociatedObject(controller, &kAreaKey);
+    if (cached && !refresh) return (SGRBackgroundArea)cached.integerValue;
+    SGRBackgroundArea area = areaOf(controller);
+    objc_setAssociatedObject(controller, &kAreaKey, @(area),
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return area;
+}
+
 %hook UIViewController
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
-    if (!excludedController(self)) SGRApplyBackground(self, areaOf(self));
+    if (!excludedCached(self)) SGRApplyBackground(self, areaCached(self, YES));
 }
 - (void)viewDidLayoutSubviews {
     %orig;
-    if (!excludedController(self)) SGRApplyBackgroundLayout(self, areaOf(self));
+    if (!excludedCached(self)) SGRApplyBackgroundLayout(self, areaCached(self, NO));
 }
 %end
 
