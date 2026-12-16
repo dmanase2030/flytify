@@ -1,8 +1,18 @@
 #import "SGViewTree.h"
 
-void SGForEachView(UIView *view, void (^fn)(UIView *)) {
+// Snapshot each level's subviews before walking it: callers restyle as they go and may
+// add or remove views (an animated-cover overlay, a card), and mutating a hierarchy
+// mid-enumeration is a crash. The depth cap keeps a pathological or cyclic tree --
+// a view somehow its own ancestor -- from recursing until the stack gives out; real
+// Spotify hierarchies are nowhere near 64 deep.
+static void SGForEachViewAtDepth(UIView *view, void (^fn)(UIView *), NSInteger depth) {
+    if (!view || !fn || depth > 64) return;
     fn(view);
-    for (UIView *sub in view.subviews) SGForEachView(sub, fn);
+    for (UIView *sub in view.subviews.copy) SGForEachViewAtDepth(sub, fn, depth + 1);
+}
+
+void SGForEachView(UIView *view, void (^fn)(UIView *)) {
+    SGForEachViewAtDepth(view, fn, 0);
 }
 
 CGRect SGFrameIn(UIView *view, UIView *target) {

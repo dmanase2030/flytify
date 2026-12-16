@@ -27,7 +27,20 @@ BOOL SGRBackgroundAppliesTo(SGRBackgroundArea area) {
 }
 
 void SGRBackgroundChanged(void) {
+    // Observers restyle views; the notice is main-thread only however it was raised
+    // (a photo save finishing off-main, a settings write from a callback).
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ SGRBackgroundChanged(); });
+        return;
+    }
     [NSNotificationCenter.defaultCenter postNotificationName:SGRBackgroundDidChangeNotification object:nil];
+}
+
+// The blur setting, clamped to its documented 0-100 wherever it is read: a stored
+// value outside it (an older build, a hand-edited defaults file) must not become a
+// gaussian radius of thousands.
+static NSInteger blurSetting(void) {
+    return MIN(100, MAX(0, SGInt(SGRKeyBackgroundBlur, 35)));
 }
 
 // Flat, tasteful two-stop packs, dark enough for white text at the top and the bottom.
@@ -85,15 +98,28 @@ void SGRBackgroundRemovePhoto(void) {
 // The blur slider as a gaussian radius, rendered once per image and bucket off the main thread
 // by the caller; a still photo never pays for a live blur while a page scrolls.
 static UIImage *blurred(UIImage *image, CGFloat radius) {
-    if (!image || radius < 1) return image;
+    if (!image || !isfinite(radius) || radius < 1) return image;
+    radius = MIN(radius, 100);
+    if (!image.CGImage) return image;
     CIImage *input = [CIImage imageWithCGImage:image.CGImage];
     if (!input) return image;
     CIFilter *clamp = [CIFilter filterWithName:@"CIAffineClamp"];
+    if (!clamp) return image;
     [clamp setValue:input forKey:kCIInputImageKey];
+    if (!clamp.outputImage) return image;
     CIFilter *blur = [CIFilter filterWithName:@"CIGaussianBlur"];
+    if (!blur) return image;
     [blur setValue:clamp.outputImage forKey:kCIInputImageKey];
     [blur setValue:@(radius) forKey:kCIInputRadiusKey];
-    CIContext *context = [CIContext contextWithOptions:nil];
+    if (!blur.outputImage || CGRectIsEmpty(input.extent)
+        || !isfinite(input.extent.size.width) || !isfinite(input.extent.size.height))
+        return image;
+    // One context for every render: creating a CIContext per blur (per page, per
+    // song) is the expensive part, and the context itself is safe to share.
+    static CIContext *context;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ context = [CIContext contextWithOptions:nil]; });
+    if (!context) return image;
     CGImageRef out = [context createCGImage:blur.outputImage fromRect:input.extent];
     if (!out) return image;
     UIImage *result = [UIImage imageWithCGImage:out scale:image.scale orientation:image.imageOrientation];
@@ -102,6 +128,10 @@ static UIImage *blurred(UIImage *image, CGFloat radius) {
 }
 
 @interface SGRBackgroundView () <SGPlayerStateObserver>
+// Bumped on every new image asked for; a blur render checks it before starting and
+// before landing, so a song skipped past mid-render never pays for (or shows) the
+// previous cover. Atomic: read on the render queue, written on main.
+@property (atomic) NSInteger generation;
 @end
 
 @implementation SGRBackgroundView {
@@ -139,6 +169,14 @@ static UIImage *blurred(UIImage *image, CGFloat radius) {
     [NSNotificationCenter.defaultCenter removeObserver:self];
 }
 
+// Refresh is gated on being in a hierarchy (below), so arriving in one is what
+// starts it: the refresh in init runs before any superview exists and is a no-op,
+// and a view taken out and put back re-reads the setting and the song as it lands.
+- (void)didMoveToSuperview {
+    [super didMoveToSuperview];
+    if (self.superview) [self refresh];
+}
+
 - (void)layoutSubviews {
     [super layoutSubviews];
     _image.frame = self.bounds;
@@ -152,22 +190,44 @@ static UIImage *blurred(UIImage *image, CGFloat radius) {
 - (void)playerStateDidReport:(SPTPlayerState *)state {}
 
 - (void)showImage:(UIImage *)image key:(NSString *)key {
-    if ([_shownKey isEqualToString:key]) return;
+    [self showImage:image key:key force:NO];
+}
+
+// `force` is for the cover fetch landing: its key was recorded before the fetch
+// started (so a refresh mid-fetch does not start a second one), and the answer must
+// still be shown when it arrives.
+- (void)showImage:(UIImage *)image key:(NSString *)key force:(BOOL)force {
+    if (!force && [_shownKey isEqualToString:key]) return;
     _shownKey = key;
-    CGFloat radius = SGInt(SGRKeyBackgroundBlur, 35) / 100.0 * 40;
+    NSInteger generation = ++self.generation;
+    CGFloat radius = blurSetting() / 100.0 * 40;
     if (!image || radius < 1) {
         _image.image = image;
         return;
     }
+    __weak SGRBackgroundView *weakSelf = self;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        SGRBackgroundView *view = weakSelf;
+        if (!view || view.generation != generation) return;   // superseded before rendering
         UIImage *soft = blurred(image, radius);
         dispatch_async(dispatch_get_main_queue(), ^{
-            if ([self->_shownKey isEqualToString:key]) self->_image.image = soft;
+            SGRBackgroundView *landed = weakSelf;
+            if (landed && landed.generation == generation
+                && [landed->_shownKey isEqualToString:key])
+                landed->_image.image = soft;
         });
     });
 }
 
 - (void)refresh {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self refresh]; });
+        return;
+    }
+    // Off-hierarchy there is nothing to paint and no reason to fetch a cover or
+    // render a blur for it; didMoveToSuperview refreshes on the way back in. (The
+    // settings preview sits in its page view, so it keeps updating live.)
+    if (!self.superview) return;
     SGRBackgroundKind kind = SGRBackgroundKindNow();
     CGFloat dim = MIN(80, MAX(0, SGInt(SGRKeyBackgroundDim, 45))) / 100.0;
     _dim.backgroundColor = [UIColor colorWithWhite:0 alpha:kind == SGRBackgroundColor
@@ -181,7 +241,7 @@ static UIImage *blurred(UIImage *image, CGFloat radius) {
             break;
         case SGRBackgroundPhoto: {
             NSString *key = [NSString stringWithFormat:@"photo-%ld-%ld",
-                             (long)SGInt(SGRKeyBackgroundBlur, 35),
+                             (long)blurSetting(),
                              (long)[NSFileManager.defaultManager attributesOfItemAtPath:SGRBackgroundPhotoURL().path
                                                                                    error:nil].fileModificationDate.timeIntervalSince1970];
             if (![_shownKey isEqualToString:key])
@@ -197,13 +257,18 @@ static UIImage *blurred(UIImage *image, CGFloat radius) {
                 break;
             }
             NSString *key = [NSString stringWithFormat:@"cover-%@-%ld", uri,
-                             (long)SGInt(SGRKeyBackgroundBlur, 35)];
+                             (long)blurSetting()];
             if ([_shownKey isEqualToString:key]) break;
             _coverURI = uri;
+            // Recorded before the fetch starts, not when it lands: player-state
+            // refreshes arriving mid-fetch see this key and do not fetch again.
+            _shownKey = key;
+            self.generation++;   // a blur still rendering for the old cover is stale now
             __weak SGRBackgroundView *weakSelf = self;
             SGShownTrackArtwork(shown, ^(UIImage *image) {
                 SGRBackgroundView *view = weakSelf;
-                if (view && [view->_coverURI isEqualToString:uri]) [view showImage:image key:key];
+                if (view && [view->_coverURI isEqualToString:uri])
+                    [view showImage:image key:key force:YES];
             });
             break;
         }
@@ -225,7 +290,7 @@ static UIImage *blurred(UIImage *image, CGFloat radius) {
 
 @end
 
-static char kBackgroundViewKey, kClearedColorKey, kClearedFlagKey;
+static char kBackgroundViewKey, kClearedColorKey, kClearedFlagKey, kAppliedKey;
 
 // The dark backdrop Dieu pointed at on Home is not the scroll view: it is the full-page
 // container views Spotify stacks over the page (HomePageView, YourLibraryContentView, the
@@ -271,7 +336,7 @@ static void clearPageBackgrounds(UIView *view, UIView *root, SGRBackgroundView *
             && behind.bounds.size.height >= root.bounds.size.height * 0.45)
             clearOne(behind);
     }
-    for (UIView *child in view.subviews) clearPageBackgrounds(child, root, background, depth + 1);
+    for (UIView *child in view.subviews.copy) clearPageBackgrounds(child, root, background, depth + 1);
 }
 
 static void restorePageBackgrounds(UIView *view, NSInteger depth) {
@@ -297,19 +362,55 @@ static void restorePageBackgrounds(UIView *view, NSInteger depth) {
         if (content) restorePageBackgrounds(content, depth + 1);
         return;
     }
-    for (UIView *child in view.subviews) restorePageBackgrounds(child, depth + 1);
+    for (UIView *child in view.subviews.copy) restorePageBackgrounds(child, depth + 1);
 }
 
-void SGRApplyBackground(UIViewController *controller, SGRBackgroundArea area) {
+// What the last clear traversal was for: the page's size and the setting it cleared
+// under. Layout runs constantly (scrolling, rotation, keyboard); re-walking the
+// whole hierarchy to re-clear already-clear containers on every pass is the cost
+// this skips. A size or setting change is a new signature and clears again.
+static NSString *appliedSignature(UIViewController *controller, SGRBackgroundArea area) {
+    CGSize size = controller.view.bounds.size;
+    return [NSString stringWithFormat:@"%.1fx%.1f-%ld-%ld-%ld", size.width, size.height,
+            (long)SGRBackgroundKindNow(),
+            (long)MIN(3, MAX(0, SGInt(SGRKeyBackgroundScope, 0))), (long)area];
+}
+
+static void clearIfChanged(UIViewController *controller, SGRBackgroundArea area,
+                           SGRBackgroundView *background) {
+    NSString *signature = appliedSignature(controller, area);
+    if ([objc_getAssociatedObject(controller, &kAppliedKey) isEqual:signature]) return;
+    clearPageBackgrounds(controller.view, controller.view, background, 0);
+    objc_setAssociatedObject(controller, &kAppliedKey, signature,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(controller, &kClearedFlagKey, @YES,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+// `layoutOnly` is the viewDidLayoutSubviews path: it frames the background already
+// installed and re-clears when the signature changed, and nothing else. Inserting,
+// removing or reordering views there schedules another layout, which does it again;
+// installation and removal belong to appearance (the full path), where they settle.
+static void applyBackground(UIViewController *controller, SGRBackgroundArea area, BOOL layoutOnly) {
     if (!controller.isViewLoaded) return;
+    CGSize boundsSize = controller.view.bounds.size;
+    if (!isfinite(boundsSize.width) || !isfinite(boundsSize.height)) return;
     SGRBackgroundView *background = objc_getAssociatedObject(controller, &kBackgroundViewKey);
     if (!SGRBackgroundAppliesTo(area)) {
+        if (layoutOnly) return;   // removal is hierarchy work; appearance does it
         if (!background && !objc_getAssociatedObject(controller, &kClearedFlagKey)) return;
         [background removeFromSuperview];
         if ([controller.view isKindOfClass:UITableView.class]
             && ((UITableView *)controller.view).backgroundView == background)
             ((UITableView *)controller.view).backgroundView = nil;
         restorePageBackgrounds(controller.view, 0);
+        // Forgotten, not just removed: a stale association would resurrect this
+        // exact view (with its old cover and shown-key) the next time the scope
+        // applies, and keeps it -- and its blurred bitmap -- alive meanwhile.
+        objc_setAssociatedObject(controller, &kBackgroundViewKey, nil,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(controller, &kAppliedKey, nil,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(controller, &kClearedFlagKey, nil,
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
@@ -321,34 +422,45 @@ void SGRApplyBackground(UIViewController *controller, SGRBackgroundArea area) {
          parent = parent.parentViewController) {
         SGRBackgroundView *above = objc_getAssociatedObject(parent, &kBackgroundViewKey);
         if (above && above.superview) {
-            clearPageBackgrounds(controller.view, controller.view, above, 0);
-            objc_setAssociatedObject(controller, &kClearedFlagKey, @YES,
-                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            clearIfChanged(controller, area, above);
             return;
         }
     }
     if (!background) {
+        if (layoutOnly) return;   // installation waits for appearance
         background = [SGRBackgroundView new];
         objc_setAssociatedObject(controller, &kBackgroundViewKey, background,
                                  OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    background.frame = controller.view.bounds;
+    if (!CGRectEqualToRect(background.frame, controller.view.bounds))
+        background.frame = controller.view.bounds;
     background.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    if ([controller.view isKindOfClass:UITableView.class]) {
-        // A table's subviews scroll with its rows; its backgroundView stays put behind them.
-        UITableView *table = (UITableView *)controller.view;
-        if (table.backgroundView != background) table.backgroundView = background;
-    } else if (background.superview != controller.view) {
-        [controller.view insertSubview:background atIndex:0];
-    } else if (controller.view.subviews.firstObject != background) {
-        [controller.view sendSubviewToBack:background];
+    if (!layoutOnly) {
+        if ([controller.view isKindOfClass:UITableView.class]) {
+            // A table's subviews scroll with its rows; its backgroundView stays put behind them.
+            UITableView *table = (UITableView *)controller.view;
+            if (table.backgroundView != background) table.backgroundView = background;
+        } else if (background.superview != controller.view) {
+            [controller.view insertSubview:background atIndex:0];
+        } else if (controller.view.subviews.firstObject != background) {
+            [controller.view sendSubviewToBack:background];
+        }
     }
     // Opaque black under the background view, so transitions never ghost the page beneath;
     // the background view itself is opaque and covers it where a background applies.
-    controller.view.backgroundColor = UIColor.blackColor;
-    clearPageBackgrounds(controller.view, controller.view, background, 0);
-    objc_setAssociatedObject(controller, &kClearedFlagKey, @YES,
-                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (controller.view.backgroundColor != UIColor.blackColor)
+        controller.view.backgroundColor = UIColor.blackColor;
+    clearIfChanged(controller, area, background);
+}
+
+void SGRApplyBackground(UIViewController *controller, SGRBackgroundArea area) {
+    SGBreadcrumb(@"background.apply");
+    applyBackground(controller, area, NO);
+}
+
+// Declared for SGRBackground.x where it is used; not part of the header's surface.
+void SGRApplyBackgroundLayout(UIViewController *controller, SGRBackgroundArea area) {
+    applyBackground(controller, area, YES);
 }
 
 #pragma mark - the page

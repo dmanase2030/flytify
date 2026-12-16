@@ -44,3 +44,8 @@ void SGRApplyCoverStyle(UIView *cover, CGFloat baseRadius);
 // track rows. Called from the layout pass that styles the row, so a small image Spotify
 // sets again on reuse is upgraded again; a cover already upgraded is left alone.
 void SGRUpgradeArtworkInPlace(UIImageView *view);
+
+// Forget any upgrade state recorded on `view` -- what it was waiting on and what it was
+// upgraded from -- so a fetch still in flight for its old picture cannot land on whatever
+// the view shows next. For a reused cell that no longer reads as a row. nil-safe.
+void SGRArtworkClearState(UIImageView *view);

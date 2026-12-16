@@ -34,14 +34,36 @@ static SGRBackgroundArea areaOf(UIViewController *controller) {
     return SGRBackgroundAreaOther;
 }
 
+// The layout-time half of SGRApplyBackground (SGRBackground.m): frames the background
+// already installed and re-clears containers only when the page's size or the setting
+// changed. It never inserts, removes or reorders views -- hierarchy mutation inside
+// viewDidLayoutSubviews schedules the next layout, which mutates again.
+void SGRApplyBackgroundLayout(UIViewController *controller, SGRBackgroundArea area);
+
+// Containers and system controllers are never pages: a navigation/tab/alert/picker
+// controller's view is the chrome its children sit in, and clearing or backing it
+// fights UIKit's own layout (and, for alerts and pickers, paints over a system
+// surface). Their children still apply for themselves. System-bundle classes cover
+// the rest of UIKit's controllers (activity, search, document pickers...) without
+// naming each one; Spotify's and the mod's classes live in the app bundle.
+static BOOL excludedController(UIViewController *controller) {
+    if ([controller isKindOfClass:UINavigationController.class]
+        || [controller isKindOfClass:UITabBarController.class]
+        || [controller isKindOfClass:UIAlertController.class]
+        || [controller isKindOfClass:UIImagePickerController.class])
+        return YES;
+    NSString *bundlePath = [NSBundle bundleForClass:controller.class].bundlePath;
+    return [bundlePath hasPrefix:@"/System/"] || [bundlePath hasPrefix:@"/usr/"];
+}
+
 %hook UIViewController
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
-    SGRApplyBackground(self, areaOf(self));
+    if (!excludedController(self)) SGRApplyBackground(self, areaOf(self));
 }
 - (void)viewDidLayoutSubviews {
     %orig;
-    SGRApplyBackground(self, areaOf(self));
+    if (!excludedController(self)) SGRApplyBackgroundLayout(self, areaOf(self));
 }
 %end
 

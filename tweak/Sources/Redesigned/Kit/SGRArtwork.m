@@ -6,14 +6,27 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 
-static char kSourceKey, kUpgradedKey;
+static char kSourceKey, kUpgradedKey, kImageIDKey;
+
+// Every entry point that touches views, associated state or the sets below runs on the
+// main thread; one called off it is bounced there rather than racing the layout pass
+// that also calls in. (The BOOL query is the exception: it only reads associated
+// objects, and an async answer would be no answer.)
+static BOOL onMain(void) { return NSThread.isMainThread; }
 
 NSInteger SGRArtworkQuality(void) { return MIN(2, MAX(0, SGInt(SGRKeyCoverQuality, 1))); }
 NSInteger SGRArtworkStyle(void) { return MIN(4, MAX(0, SGInt(SGRKeyCoverStyle, 0))); }
 
 void SGRApplyCoverStyle(UIView *cover, CGFloat baseRadius) {
     if (!cover) return;
+    if (!onMain()) {
+        dispatch_async(dispatch_get_main_queue(), ^{ SGRApplyCoverStyle(cover, baseRadius); });
+        return;
+    }
+    if (!isfinite(baseRadius)) baseRadius = 0;
+    baseRadius = MAX(0, baseRadius);
     CGFloat side = MIN(cover.bounds.size.width, cover.bounds.size.height);
+    if (!isfinite(side)) side = 0;
     BOOL wasCircle = side > 1 && cover.layer.cornerRadius >= side / 2 - 0.5;
     CGFloat radius = baseRadius;
     BOOL border = SGInt(SGRKeyCoverBorder, 0) != 0;
@@ -25,6 +38,10 @@ void SGRApplyCoverStyle(UIView *cover, CGFloat baseRadius) {
         case 4: radius = wasCircle && side > 1 ? side / 2 : baseRadius / 2; border = NO; shadow = NO; break;
         default: if (wasCircle && side > 1) radius = side / 2; break;
     }
+    // Never past a circle, never negative or NaN: a radius the layer cannot represent
+    // is a rendering fault on some iOS versions, not a look.
+    if (!isfinite(radius)) radius = 0;
+    radius = MIN(MAX(0, radius), side > 1 ? side / 2 : 512);
     CALayer *layer = cover.layer;
     if (layer.cornerRadius != radius) layer.cornerRadius = radius;
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
@@ -43,6 +60,10 @@ void SGRApplyCoverStyle(UIView *cover, CGFloat baseRadius) {
 // Fetched and upscaled copies, by picture id or by the source bitmap they came from.
 static NSCache<NSString *, UIImage *> *sg_cache;
 static NSMutableSet<NSString *> *sg_failed;
+// Keys with work already running, so a hundred rows showing one cover start one fetch
+// (or one upscale), not a hundred. Main thread only, like sg_failed: every access is
+// in an entry point bounced to main or in a completion dispatched back to it.
+static NSMutableSet<NSString *> *sg_inFlight;
 
 static NSCache<NSString *, UIImage *> *cache(void) {
     static dispatch_once_t once;
@@ -50,6 +71,7 @@ static NSCache<NSString *, UIImage *> *cache(void) {
         sg_cache = [NSCache new];
         sg_cache.countLimit = 120;
         sg_failed = [NSMutableSet set];
+        sg_inFlight = [NSMutableSet set];
     });
     return sg_cache;
 }
@@ -103,19 +125,31 @@ static NSString *imageIDInIvars(id object) {
     return nil;
 }
 
+// A plain no-argument getter's object return, or nil. The return type is checked
+// before the send: a same-named method returning a struct, a number or a BOOL (a
+// Swift computed property, a `url` that is really a flag) read through an id cast is
+// a crash or a wild pointer, not a lookup. Only an object return (@...) is sent.
+static id objectFromGetter(id object, SEL selector) {
+    if (!object || ![object respondsToSelector:selector]) return nil;
+    Method method = class_getInstanceMethod(object_getClass(object), selector);
+    if (!method || method_getNumberOfArguments(method) != 2) return nil;
+    char *type = method_copyReturnType(method);
+    BOOL objectReturn = type && type[0] == '@';
+    free(type);
+    if (!objectReturn) return nil;
+    @try {
+        return ((id (*)(id, SEL))objc_msgSend)(object, selector);
+    } @catch (__unused NSException *exception) {
+        return nil;
+    }
+}
+
 // The picture an object names through a plain getter, or in its ivars.
 static NSString *imageIDNamedBy(id object) {
     if (!object) return nil;
     for (NSString *name in @[@"imageURL", @"artworkURL", @"imageUrl", @"url", @"imageID", @"imageId",
                              @"imageUrlString", @"artworkUrl", @"coverURL", @"thumbnailURL", @"uri"]) {
-        SEL selector = NSSelectorFromString(name);
-        if (![object respondsToSelector:selector]) continue;
-        id value = nil;
-        @try {
-            value = ((id (*)(id, SEL))objc_msgSend)(object, selector);
-        } @catch (__unused NSException *exception) {
-        }
-        NSString *found = imageIDInValue(value);
+        NSString *found = imageIDInValue(objectFromGetter(object, NSSelectorFromString(name)));
         if (found) return found;
     }
     return imageIDInIvars(object);
@@ -125,24 +159,30 @@ static NSString *imageIDNamedBy(id object) {
 // the Encore image view, its holder, and a few ancestors up to the cell's root. A model
 // object one of them carries is asked the same way, one level deep.
 static NSString *imageIDForSource(UIImageView *source) {
+    // Cached on the bitmap itself, negative answers included: the walk below asks up
+    // to eight ancestors and their models through runtime lookups, and rows ask it on
+    // every layout. The same bitmap is the same picture, so its name (or its lack of
+    // one) does not change while it lives.
+    UIImage *bitmap = source.image;
+    if (!bitmap) return nil;
+    id remembered = objc_getAssociatedObject(bitmap, &kImageIDKey);
+    if (remembered) return [remembered isKindOfClass:NSString.class] ? remembered : nil;
+    NSString *result = nil;
     UIView *view = source;
     for (NSInteger level = 0; view && level < 8; level++, view = view.superview) {
         NSString *found = imageIDNamedBy(view);
-        if (found) return found;
+        if (found) { result = found; break; }
         for (NSString *name in @[@"model", @"viewModel", @"component", @"artwork", @"image"]) {
-            SEL selector = NSSelectorFromString(name);
-            if (![view respondsToSelector:selector]) continue;
-            id value = nil;
-            @try {
-                value = ((id (*)(id, SEL))objc_msgSend)(view, selector);
-            } @catch (__unused NSException *exception) {
-            }
+            id value = objectFromGetter(view, NSSelectorFromString(name));
             if (!value || value == view || [value isKindOfClass:UIImage.class]) continue;
             found = imageIDInValue(value) ?: imageIDNamedBy(value);
-            if (found) return found;
+            if (found) { result = found; break; }
         }
+        if (result) break;
     }
-    return nil;
+    objc_setAssociatedObject(bitmap, &kImageIDKey, result ?: NSNull.null,
+                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    return result;
 }
 
 // The largest size prefix Spotify serves for the picture's family; the picture's own
@@ -178,60 +218,113 @@ static NSURLSession *artworkSession(void) {
     return session;
 }
 
-// Whether `target` is still waiting on `source`'s picture.
+// Whether `target` is still waiting on `source`'s picture: recorded as waiting on
+// it, and still actually showing it. The second half matters on reuse -- Spotify may
+// have put another cover in the view without going through us, and landing the old
+// upgrade over it is the wrong-cover flash.
 static BOOL stillWanted(UIImageView *target, UIImage *sourceImage) {
-    return objc_getAssociatedObject(target, &kSourceKey) == sourceImage;
+    return target && sourceImage
+        && objc_getAssociatedObject(target, &kSourceKey) == sourceImage
+        && target.image == sourceImage;
 }
 
-static void show(UIImageView *target, UIImage *image, UIImage *sourceImage) {
+// `direct` is the synchronous cached path, usually inside a layout pass: the image is
+// set plainly there, because starting a transition animation from layoutSubviews is
+// how a layout loop (and a flickering row) starts. Async answers still crossfade.
+static void show(UIImageView *target, UIImage *image, UIImage *sourceImage, BOOL direct) {
     if (!image || !stillWanted(target, sourceImage)) return;
     objc_setAssociatedObject(target, &kUpgradedKey, sourceImage, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (target.image == image) return;
+    if (direct) {
+        target.image = image;
+        return;
+    }
     [UIView transitionWithView:target duration:0.25
                        options:UIViewAnimationOptionTransitionCrossDissolve
                     animations:^{ target.image = image; } completion:nil];
+}
+
+// Terminal failure: mark the target upgraded-from-this-bitmap so layout stops asking
+// for the same fetch/upscale on every pass. Only where it is still waiting on it --
+// a reused target's new picture must not inherit the latch.
+static void latchFailed(UIImageView *target, UIImage *sourceImage) {
+    if (stillWanted(target, sourceImage))
+        objc_setAssociatedObject(target, &kUpgradedKey, sourceImage,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+// Drawing size in pixels, sane: finite, at least 1, never past 2048 (the largest
+// copy Spotify serves is 640; past that is memory spent on blur).
+static CGFloat sanePixels(CGFloat pixels) {
+    if (!isfinite(pixels)) return 0;
+    return MIN(2048, MAX(1, pixels));
 }
 
 // The bitmap upscaled to the pixels it will be drawn at, Lanczos with a light unsharp
 // mask: no new detail, but edges instead of blocks. Off the main thread, cached by the
 // source bitmap, and only where the source is smaller than the drawing size.
 static void upscale(UIImage *sourceImage, CGFloat pixels, UIImageView *target) {
+    pixels = sanePixels(pixels);
+    CGFloat sourcePixels = sourceImage.size.width * sourceImage.scale;
+    if (!sourceImage || !pixels || !isfinite(sourcePixels) || sourcePixels < 1
+        || !sourceImage.CGImage) {
+        latchFailed(target, sourceImage);
+        return;
+    }
     NSString *key = [NSString stringWithFormat:@"up:%p:%.0f", sourceImage, pixels];
     UIImage *cached = [cache() objectForKey:key];
     if (cached) {
-        show(target, cached, sourceImage);
+        show(target, cached, sourceImage, YES);
         return;
     }
+    if ([sg_inFlight containsObject:key]) return;   // already running; a later pass takes the cache
+    CGFloat scale = pixels / MAX(1, sourcePixels);
+    if (!isfinite(scale) || scale <= 1.05) {
+        latchFailed(target, sourceImage);   // nothing to gain; do not ask again every layout
+        return;
+    }
+    [sg_inFlight addObject:key];
     __weak UIImageView *weakTarget = target;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-        CIImage *input = [CIImage imageWithCGImage:sourceImage.CGImage];
-        CGFloat scale = pixels / MAX(1, sourceImage.size.width * sourceImage.scale);
         UIImage *made = nil;
-        if (input && scale > 1.05) {
+        CGImageRef bitmap = sourceImage.CGImage;
+        CIImage *input = bitmap ? [CIImage imageWithCGImage:bitmap] : nil;
+        if (input) {
             CIFilter *lanczos = [CIFilter filterWithName:@"CILanczosScaleTransform"];
             [lanczos setValue:input forKey:kCIInputImageKey];
             [lanczos setValue:@(scale) forKey:kCIInputScaleKey];
             [lanczos setValue:@1 forKey:kCIInputAspectRatioKey];
             CIImage *scaled = lanczos.outputImage;
-            CIFilter *sharpen = [CIFilter filterWithName:@"CIUnsharpMask"];
-            [sharpen setValue:scaled forKey:kCIInputImageKey];
-            [sharpen setValue:@2.2 forKey:kCIInputRadiusKey];
-            [sharpen setValue:@0.55 forKey:kCIInputIntensityKey];
-            CIImage *output = sharpen.outputImage ?: scaled;
-            static CIContext *context;
-            static dispatch_once_t once;
-            dispatch_once(&once, ^{ context = [CIContext contextWithOptions:nil]; });
-            CGImageRef rendered = [context createCGImage:output fromRect:output.extent];
-            if (rendered) {
-                made = [UIImage imageWithCGImage:rendered
-                                           scale:UIScreen.mainScreen.scale
-                                     orientation:sourceImage.imageOrientation];
-                CGImageRelease(rendered);
+            CIImage *output = scaled;
+            if (scaled) {
+                CIFilter *sharpen = [CIFilter filterWithName:@"CIUnsharpMask"];
+                [sharpen setValue:scaled forKey:kCIInputImageKey];
+                [sharpen setValue:@2.2 forKey:kCIInputRadiusKey];
+                [sharpen setValue:@0.55 forKey:kCIInputIntensityKey];
+                output = sharpen.outputImage ?: scaled;
+            }
+            CGRect extent = output ? output.extent : CGRectZero;
+            if (output && !CGRectIsEmpty(extent) && isfinite(extent.size.width)
+                && isfinite(extent.size.height)) {
+                static CIContext *context;
+                static dispatch_once_t once;
+                dispatch_once(&once, ^{ context = [CIContext contextWithOptions:nil]; });
+                CGImageRef rendered = context ? [context createCGImage:output fromRect:extent] : NULL;
+                if (rendered) {
+                    made = [UIImage imageWithCGImage:rendered
+                                               scale:UIScreen.mainScreen.scale
+                                         orientation:sourceImage.imageOrientation];
+                    CGImageRelease(rendered);
+                }
             }
         }
         dispatch_async(dispatch_get_main_queue(), ^{
+            [sg_inFlight removeObject:key];
             if (made) [cache() setObject:made forKey:key];
-            if (weakTarget) show(weakTarget, made, sourceImage);
+            UIImageView *strongTarget = weakTarget;
+            if (!strongTarget) return;
+            if (made) show(strongTarget, made, sourceImage, NO);
+            else latchFailed(strongTarget, sourceImage);
         });
     });
 }
@@ -240,7 +333,7 @@ static void fetch(NSString *identifier, UIImage *sourceImage, CGFloat pixels, UI
     NSString *wanted = largest ? largestID(identifier) : identifier;
     UIImage *cached = [cache() objectForKey:wanted];
     if (cached) {
-        show(target, cached, sourceImage);
+        show(target, cached, sourceImage, YES);
         return;
     }
     if ([sg_failed containsObject:wanted]) {
@@ -248,7 +341,16 @@ static void fetch(NSString *identifier, UIImage *sourceImage, CGFloat pixels, UI
         else upscale(sourceImage, pixels, target);
         return;
     }
+    NSString *flightKey = [@"fetch:" stringByAppendingString:wanted];
+    if ([sg_inFlight containsObject:flightKey]) return;   // one fetch per picture, however many rows
     NSURL *url = [NSURL URLWithString:[@"https://i.scdn.co/image/" stringByAppendingString:wanted]];
+    if (!url) {
+        [sg_failed addObject:wanted];
+        if (largest && ![wanted isEqualToString:identifier]) fetch(identifier, sourceImage, pixels, target, NO);
+        else upscale(sourceImage, pixels, target);
+        return;
+    }
+    [sg_inFlight addObject:flightKey];
     __weak UIImageView *weakTarget = target;
     [[artworkSession() dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
         NSInteger status = [response isKindOfClass:NSHTTPURLResponse.class]
@@ -256,6 +358,7 @@ static void fetch(NSString *identifier, UIImage *sourceImage, CGFloat pixels, UI
         UIImage *image = data.length && status == 200 ? [UIImage imageWithData:data] : nil;
         image = image.imageByPreparingForDisplay ?: image;
         dispatch_async(dispatch_get_main_queue(), ^{
+            [sg_inFlight removeObject:flightKey];
             UIImageView *strongTarget = weakTarget;
             if (!image) {
                 [sg_failed addObject:wanted];
@@ -272,7 +375,7 @@ static void fetch(NSString *identifier, UIImage *sourceImage, CGFloat pixels, UI
                 SGLog(@"redesign kit: artwork upgraded to %.0fx%.0f from %@",
                       image.size.width * image.scale, image.size.height * image.scale, wanted);
             }
-            if (strongTarget) show(strongTarget, image, sourceImage);
+            if (strongTarget) show(strongTarget, image, sourceImage, NO);
         });
     }] resume];
 }
@@ -285,22 +388,35 @@ BOOL SGRArtworkUpgradedFor(UIImageView *target, UIImageView *source) {
 }
 
 void SGRUpgradeArtwork(UIImageView *source, UIImageView *target, CGFloat points) {
-    if (!source || !target || !source.image || points < 1) return;
+    if (!source || !target) return;
+    if (!onMain()) {
+        dispatch_async(dispatch_get_main_queue(), ^{ SGRUpgradeArtwork(source, target, points); });
+        return;
+    }
+    if (!source.image || !isfinite(points) || points < 1) return;
+    points = MIN(points, 2048);
     UIImage *sourceImage = source.image;
     if (SGRArtworkUpgradedFor(target, source)) return;
     objc_setAssociatedObject(target, &kSourceKey, sourceImage, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(target, &kUpgradedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     if (target.image != sourceImage) target.image = sourceImage;
-    CGFloat scale = target.window.screen.scale ?: UIScreen.mainScreen.scale;
-    target.layer.contentsScale = scale;
-    target.layer.magnificationFilter = kCAFilterLinear;
-    target.layer.minificationFilter = kCAFilterTrilinear;
-    CGFloat pixels = points * scale;
+    CGFloat scale = target.window.screen.scale;
+    if (!isfinite(scale) || scale < 1) scale = UIScreen.mainScreen.scale;
+    if (!isfinite(scale) || scale < 1) scale = 2;
+    scale = MIN(4, scale);
+    if (target.layer.contentsScale != scale) target.layer.contentsScale = scale;
+    if (target.layer.magnificationFilter != kCAFilterLinear)
+        target.layer.magnificationFilter = kCAFilterLinear;
+    if (target.layer.minificationFilter != kCAFilterTrilinear)
+        target.layer.minificationFilter = kCAFilterTrilinear;
+    CGFloat pixels = sanePixels(points * scale);
+    if (!pixels) return;
     // Already at or past the drawing size: nothing to upgrade, unless Max quality
     // asks for the largest copy regardless. Standard only rescues a bitmap that is
     // clearly too small for where it is drawn, saving the data.
     CGFloat enough = SGRArtworkQuality() == 0 ? 0.55 : SGRArtworkQuality() == 2 ? 99 : 0.9;
-    if (sourceImage.size.width * sourceImage.scale >= pixels * enough) {
+    CGFloat sourcePixels = sourceImage.size.width * sourceImage.scale;
+    if (isfinite(sourcePixels) && sourcePixels >= pixels * enough) {
         objc_setAssociatedObject(target, &kUpgradedKey, sourceImage, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
     }
@@ -318,10 +434,26 @@ void SGRUpgradeArtwork(UIImageView *source, UIImageView *target, CGFloat points)
 }
 
 void SGRUpgradeArtworkInPlace(UIImageView *view) {
-    if (!view || !view.image) return;
+    if (!view) return;
+    if (!onMain()) {
+        dispatch_async(dispatch_get_main_queue(), ^{ SGRUpgradeArtworkInPlace(view); });
+        return;
+    }
+    if (!view.image) return;
     CGFloat side = MAX(view.bounds.size.width, view.bounds.size.height);
-    if (side < 24) return;
+    if (!isfinite(side) || side < 24) return;
+    side = MIN(side, 2048);
     // Already showing the upgraded copy of this very bitmap.
     if (objc_getAssociatedObject(view, &kUpgradedKey) == view.image) return;
     SGRUpgradeArtwork(view, view, side * MAX(1, SGRRowCoverScale()));
+}
+
+void SGRArtworkClearState(UIImageView *view) {
+    if (!view) return;
+    if (!onMain()) {
+        dispatch_async(dispatch_get_main_queue(), ^{ SGRArtworkClearState(view); });
+        return;
+    }
+    objc_setAssociatedObject(view, &kSourceKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(view, &kUpgradedKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
