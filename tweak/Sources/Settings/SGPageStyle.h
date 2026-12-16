@@ -87,6 +87,12 @@ void SGFitPageTitleHeader(UITableView *table, UIView *header, NSString *subtitle
 UIView *SGSectionFooter(UITableView *table, NSString *text);
 CGFloat SGSectionFooterHeight(UITableView *table, NSString *text);
 UITableViewCell *SGDequeueCell(UITableView *table, NSString *identifier);
+// Marks a cell as one of the mod's own menu rows, so the redesign's generic row styler
+// (Redesigned/Kit/SGRModMenuRows.x) leaves it alone: those rows already wear the grouped
+// card, and carding them again inside contentView left the switch/chevron outside the card
+// and scaled the text a second time. SGFillCell and SGDequeueCell mark every cell they touch.
+void SGMarkModCell(UITableViewCell *cell);
+BOOL SGIsModCell(UIView *cell);
 
 void SGOpenURL(NSString *url);
 extern NSString *const SGRepoURL;

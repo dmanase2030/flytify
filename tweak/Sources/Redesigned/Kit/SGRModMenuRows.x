@@ -12,6 +12,7 @@
 #import "SGRKit.h"
 #import "SGRBackground.h"
 #import "SGRAnimatedCover.h"
+#import "Settings/SGPageStyle.h"
 
 static char kCardKey, kBaseFontKey, kBusyKey;
 
@@ -19,9 +20,12 @@ static BOOL rowShaped(UIView *cell) {
     if (!SGRModMenuRowsOn() && SGRRowSizeScale() == 1) return NO;
     CGSize size = cell.bounds.size;
     if (size.width < 280 || size.height < 44 || size.height > 112 || !cell.window) return NO;
+    // The mod's own menu rows are plain UITableViewCells wearing the grouped card already;
+    // carding them again here put a per-row card inside contentView, which ends before the
+    // accessory, so switches and chevrons floated outside it and the text scaled twice.
+    if (SGIsModCell(cell)) return NO;
     NSString *name = NSStringFromClass(cell.class);
-    if ([name containsString:@"SGMod"] || [name containsString:@"SGPage"] ||
-        [name containsString:@"SGLocal"] || [name containsString:@"TabBar"] ||
+    if ([name hasPrefix:@"SG"] || [name containsString:@"TabBar"] ||
         [name containsString:@"NowPlaying"] || [name containsString:@"Lyrics"]) return NO;
     __block BOOL label = NO;
     SGForEachView(cell, ^(UIView *v) {
@@ -47,13 +51,15 @@ static void styleRow(UIView *cell, UIView *content) {
             card.layer.cornerCurve = kCACornerCurveContinuous;
             objc_setAssociatedObject(cell, &kCardKey, card, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
-        if (card.superview != content) [content insertSubview:card atIndex:0];
+        // In the cell, not its contentView: contentView ends before the accessory view,
+        // so a card in there stops short of the switch, chevron or value beside the text.
+        if (card.superview != cell) [cell insertSubview:card atIndex:0];
         card.hidden = NO;
         // Slightly translucent over a chosen background, so it shows through the rows.
         card.backgroundColor = [UIColor colorWithRed:0x1c / 255.0 green:0x1c / 255.0 blue:0x1e / 255.0
                                                alpha:SGRBackgroundOn() ? 0.82 : 1];
         card.layer.cornerRadius = SGRCornerRadius();
-        CGRect frame = CGRectInset(content.bounds, 12, 3);
+        CGRect frame = CGRectInset(cell.bounds, 12, 3);
         if (!CGRectEqualToRect(card.frame, frame)) card.frame = frame;
         cell.backgroundColor = UIColor.clearColor;
         content.backgroundColor = UIColor.clearColor;

@@ -1,5 +1,6 @@
 #import "SGPageStyle.h"
 #import "Core/SGCore.h"
+#import <objc/runtime.h>
 
 static UIFont *sg_spotifyFont;
 static UIColor *lookAccent(void);
@@ -541,14 +542,29 @@ const CGFloat SGSectionGap = 20;
 // a bare row in it; an empty symbolName is a row that already carries its own picture (a tab
 // icon's preview, the name field of Add a Tab) and keeps the slot for it. A row with no title
 // at all is a field wearing a cell, and gets no tile either.
+static char kModCellKey;
+void SGMarkModCell(UITableViewCell *cell) {
+    objc_setAssociatedObject(cell, &kModCellKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+BOOL SGIsModCell(UIView *cell) {
+    return [objc_getAssociatedObject(cell, &kModCellKey) boolValue];
+}
+
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName) {
+    SGMarkModCell(cell);
     UIListContentConfiguration *content = [UIListContentConfiguration subtitleCellConfiguration];
     content.text = title;
     content.secondaryText = subtitle;
     content.textProperties.font = SGTitleFont();
     content.textProperties.color = color ?: UIColor.whiteColor;
+    // Title and subtitle wrap and the row grows with them (automatic dimension), at every
+    // Row size / Font size pairing; one-line truncation is what clipped subtitles mid-word.
+    content.textProperties.numberOfLines = 0;
+    content.textProperties.lineBreakMode = NSLineBreakByWordWrapping;
     content.secondaryTextProperties.font = SGSubtitleFont();
     content.secondaryTextProperties.color = SGGrey();
+    content.secondaryTextProperties.numberOfLines = 0;
+    content.secondaryTextProperties.lineBreakMode = NSLineBreakByWordWrapping;
     content.textToSecondaryTextVerticalPadding = 1;
     CGFloat pad = 10 * SGRowSizeScale();
     content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(pad, 14, pad, 14);
@@ -563,6 +579,9 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
     }
     cell.contentConfiguration = content;
     cell.backgroundColor = SGCardBackground();
+    cell.contentView.alpha = 1;
+    cell.accessibilityHint = nil;
+    cell.accessibilityTraits = UIAccessibilityTraitNone;
     // Tap highlight: the mod menus' pink, briefly, the way the mockup's rows light up.
     UIView *selected = [UIView new];
     selected.backgroundColor = [SGPink() colorWithAlphaComponent:0.12];
@@ -712,7 +731,14 @@ UIView *SGSectionFooter(UITableView *table, NSString *text) {
     label.adjustsFontForContentSizeCategory = YES;
     label.textColor = SGGrey();
     label.numberOfLines = 0;
-    label.frame = CGRectMake(16, kFooterTop, table.bounds.size.width - 32, footerTextHeight(table, text));
+    // The footer view itself is inset by the table's layout margins in an inset grouped
+    // table, so the label starts at its edge; starting 16pt in again made it wider than
+    // the height was measured for and the text ran into the rows below.
+    CGFloat footerInset = table.style == UITableViewStyleInsetGrouped
+        ? table.layoutMargins.left + table.layoutMargins.right : 32;
+    CGFloat labelX = table.style == UITableViewStyleInsetGrouped ? 0 : 16;
+    label.frame = CGRectMake(labelX, kFooterTop,
+                             MAX(table.bounds.size.width - footerInset, 100), footerTextHeight(table, text));
     label.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     UIView *footer = [[UIView alloc] initWithFrame:CGRectMake(0, 0, table.bounds.size.width, SGSectionFooterHeight(table, text))];
     [footer addSubview:label];
@@ -724,8 +750,10 @@ CGFloat SGSectionFooterHeight(UITableView *table, NSString *text) {
 }
 
 UITableViewCell *SGDequeueCell(UITableView *table, NSString *identifier) {
-    return [table dequeueReusableCellWithIdentifier:identifier]
+    UITableViewCell *cell = [table dequeueReusableCellWithIdentifier:identifier]
         ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:identifier];
+    SGMarkModCell(cell);
+    return cell;
 }
 
 // Spotify's list titles carry its typeface at 13pt.

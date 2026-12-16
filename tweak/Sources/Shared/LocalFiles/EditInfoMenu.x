@@ -15,6 +15,7 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "LocalFiles.h"
+#import "Settings/SGPageStyle.h"
 
 // The sheet's own measures, as Speed and pitch has them.
 static const CGFloat kRowHeight = 56, kSideMargin = 16, kIconSide = 24;
@@ -118,6 +119,7 @@ static NSString *trimmed(NSString *text) {
 - (void)viewDidLoad {
     [super viewDidLoad];
     _coverCell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    SGMarkModCell(_coverCell);
     _coverCell.selectionStyle = UITableViewCellSelectionStyleNone;
     UIButtonConfiguration *change = [UIButtonConfiguration plainButtonConfiguration];
     change.title = @"Change";
@@ -126,6 +128,7 @@ static NSString *trimmed(NSString *text) {
     _coverButton.accessibilityLabel = @"Change cover";
     _coverCell.accessoryView = _coverButton;
     _restoreCell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    SGMarkModCell(_restoreCell);
     [self fitLabels];
     [self showCover];
     [self changed];
@@ -340,6 +343,7 @@ static NSString *trimmed(NSString *text) {
     UIStackView *stack = _stacks[(NSUInteger)indexPath.row];
     if (stack.superview) return (UITableViewCell *)stack.superview.superview;
     UITableViewCell *cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:nil];
+    SGMarkModCell(cell);
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
     [cell.contentView addSubview:stack];
     UILayoutGuide *margins = cell.contentView.layoutMarginsGuide;
