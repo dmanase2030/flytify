@@ -608,6 +608,74 @@ void SGMarkCellNew(UITableViewCell *cell, NSString *title, UIColor *color) {
     cell.accessibilityLabel = [title stringByAppendingString:@", new"];
 }
 
+// The mockup's segmented control: a near-black track with a gray selected segment and white text,
+// so it reads as part of the card it sits in rather than a system control dropped on it.
+void SGStyleSegmented(UISegmentedControl *control) {
+    control.backgroundColor = [UIColor colorWithRed:0x0D / 255.0 green:0x0D / 255.0 blue:0x0F / 255.0 alpha:1];
+    control.selectedSegmentTintColor = [UIColor colorWithRed:0x48 / 255.0 green:0x48 / 255.0 blue:0x4A / 255.0 alpha:1];
+    [control setTitleTextAttributes:@{NSForegroundColorAttributeName: SGGrey(), NSFontAttributeName: SGSubtitleFont()}
+                           forState:UIControlStateNormal];
+    [control setTitleTextAttributes:@{NSForegroundColorAttributeName: UIColor.whiteColor, NSFontAttributeName: SGSubtitleFont()}
+                           forState:UIControlStateSelected];
+}
+
+// The mockup page header every submenu opens with: the page's name at 32pt heavy over its intro
+// at 14pt gray, 16pt side margins. The labels are the wrapper's two subviews, title first;
+// SGFitPageTitleHeader sizes them to the table's width, as SGFitNote does for a note.
+static UIFont *pageTitleFont(void) {
+    UIFont *font = [UIFont fontWithName:@"SpotifyMixUI-Bold" size:32]
+        ?: [UIFont systemFontOfSize:32 weight:UIFontWeightHeavy];
+    return [[UIFontMetrics metricsForTextStyle:UIFontTextStyleLargeTitle] scaledFontForFont:font];
+}
+static UIFont *pageSubtitleFont(void) { return scaled(UIFontTextStyleSubheadline, 14); }
+
+UIView *SGPageTitleHeader(NSString *title, NSString *subtitle) {
+    UILabel *titleLabel = [UILabel new];
+    titleLabel.text = title;
+    titleLabel.font = pageTitleFont();
+    titleLabel.adjustsFontForContentSizeCategory = YES;
+    titleLabel.textColor = UIColor.whiteColor;
+    titleLabel.numberOfLines = 0;
+    UILabel *subtitleLabel = [UILabel new];
+    subtitleLabel.text = subtitle;
+    subtitleLabel.font = pageSubtitleFont();
+    subtitleLabel.adjustsFontForContentSizeCategory = YES;
+    subtitleLabel.textColor = SGGrey();
+    subtitleLabel.numberOfLines = 0;
+    UIView *header = [UIView new];
+    [header addSubview:titleLabel];
+    [header addSubview:subtitleLabel];
+    return header;
+}
+
+CGFloat SGPageTitleHeaderHeight(NSString *subtitle, CGFloat width) {
+    CGFloat inner = MAX(1, width - 32);
+    CGFloat height = 6 + textHeight(@"Ag", pageTitleFont(), inner);
+    if (subtitle.length) height += 3 + textHeight(subtitle, pageSubtitleFont(), inner);
+    return height + 14;
+}
+
+void SGFitPageTitleHeader(UITableView *table, UIView *header, NSString *subtitle) {
+    UILabel *titleLabel = header.subviews.firstObject;
+    UILabel *subtitleLabel = header.subviews.count > 1 ? header.subviews[1] : nil;
+    titleLabel.font = pageTitleFont();
+    subtitleLabel.font = pageSubtitleFont();
+    CGFloat width = table.bounds.size.width;
+    CGFloat inner = MAX(1, width - 32);
+    CGFloat titleHeight = ceil([titleLabel sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height);
+    titleLabel.frame = CGRectMake(16, 6, inner, titleHeight);
+    CGFloat y = 6 + titleHeight;
+    if (subtitle.length) {
+        CGFloat subtitleHeight = ceil([subtitleLabel sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height);
+        subtitleLabel.frame = CGRectMake(16, y + 3, inner, subtitleHeight);
+        y += 3 + subtitleHeight;
+    } else subtitleLabel.frame = CGRectZero;
+    CGSize size = CGSizeMake(width, y + 14);
+    if (CGSizeEqualToSize(header.bounds.size, size)) return;
+    header.frame = (CGRect){header.frame.origin, size};
+    if (header == table.tableHeaderView) table.tableHeaderView = header;
+}
+
 UIView *SGSectionHeader(UITableView *table, NSString *title) {
     UILabel *label = [UILabel new];
     label.attributedText = [[NSAttributedString alloc] initWithString:title.uppercaseString
