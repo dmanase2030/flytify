@@ -14,7 +14,7 @@ static char kSourceKey, kUpgradedKey, kImageIDKey;
 // objects, and an async answer would be no answer.)
 static BOOL onMain(void) { return NSThread.isMainThread; }
 
-NSInteger SGRArtworkQuality(void) { return MIN(2, MAX(0, SGInt(SGRKeyCoverQuality, 1))); }
+NSInteger SGRArtworkQualityValue(void) { return MIN(2, MAX(0, SGInt(SGRKeyCoverQuality, 1))); }
 NSInteger SGRArtworkStyle(void) { return MIN(4, MAX(0, SGInt(SGRKeyCoverStyle, 0))); }
 
 void SGRApplyCoverStyle(UIView *cover, CGFloat baseRadius) {
@@ -414,7 +414,7 @@ void SGRUpgradeArtwork(UIImageView *source, UIImageView *target, CGFloat points)
     // Already at or past the drawing size: nothing to upgrade, unless Max quality
     // asks for the largest copy regardless. Standard only rescues a bitmap that is
     // clearly too small for where it is drawn, saving the data.
-    CGFloat enough = SGRArtworkQuality() == 0 ? 0.55 : SGRArtworkQuality() == 2 ? 99 : 0.9;
+    CGFloat enough = SGRArtworkQualityValue() == 0 ? 0.55 : SGRArtworkQualityValue() == 2 ? 99 : 0.9;
     CGFloat sourcePixels = sourceImage.size.width * sourceImage.scale;
     if (isfinite(sourcePixels) && sourcePixels >= pixels * enough) {
         objc_setAssociatedObject(target, &kUpgradedKey, sourceImage, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

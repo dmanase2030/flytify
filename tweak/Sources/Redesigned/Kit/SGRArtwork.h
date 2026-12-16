@@ -34,7 +34,7 @@ BOOL SGRArtworkUpgradedFor(UIImageView *target, UIImageView *source);
 #define SGRKeyCoverStyle @"spotifyglass.redesign.coverStyle"
 #define SGRKeyCoverBorder @"spotifyglass.redesign.coverBorder"
 #define SGRKeyCoverShadow @"spotifyglass.redesign.coverShadow"
-NSInteger SGRArtworkQuality(void);
+NSInteger SGRArtworkQualityValue(void);
 NSInteger SGRArtworkStyle(void);
 // The style applied to a cover view at the radius its screen shipped with. A cover
 // Spotify already made a circle (an artist) keeps its circle under Rounded and Minimal.

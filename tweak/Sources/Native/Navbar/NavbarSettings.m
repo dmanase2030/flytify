@@ -147,10 +147,10 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
 // The tabs, in the order the bar shows them: drag to reorder, tap to show or hide, swipe a tab of
 // your own away. Spotify's own tabs can only be hidden, never removed. Mod Settings and the welcome
 // tour show the same editor.
-@interface SGNavbarPage : SGPage
+@interface SGNativeNavbarPage : SGPage
 @end
 
-@implementation SGNavbarPage {
+@implementation SGNativeNavbarPage {
     NSMutableArray<NSMutableDictionary *> *_entries;
     UIView *_intro;
 }
@@ -331,9 +331,9 @@ typedef NS_ENUM(NSInteger, SGNavbarSection) {
 @end
 
 UIViewController *SGNavbarSettingsPage(void) {
-    return [SGNavbarPage new];
+    return [SGNativeNavbarPage new];
 }
 
 UIViewController *SGNavbarEditorPage(void) {
-    return [SGNavbarPage new];
+    return [SGNativeNavbarPage new];
 }
