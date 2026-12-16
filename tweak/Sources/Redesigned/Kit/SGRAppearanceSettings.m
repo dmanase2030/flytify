@@ -2,6 +2,8 @@
 #import "Settings/SGModPage.h"
 #import "Settings/SGPageStyle.h"
 #import "Shared/Fonts/Fonts.h"
+#import "Shared/Player/PlayerState.h"
+#import "Shared/Player/SGLastTrack.h"
 #import "SGRAccent.h"
 
 // The Appearance page: a live preview, one-tap themes, a make-your-own builder (name, accent,
@@ -58,7 +60,7 @@ static NSURL *customIconURL(void) {
             URLByAppendingPathComponent:@"Custom.png"];
 }
 
-@interface SGRAppearanceHeaderView : UIView <UIImagePickerControllerDelegate, UINavigationControllerDelegate>
+@interface SGRAppearanceHeaderView : UIView <UIImagePickerControllerDelegate, UINavigationControllerDelegate, SGPlayerStateObserver>
 @end
 
 @implementation SGRAppearanceHeaderView {
@@ -69,10 +71,17 @@ static NSURL *customIconURL(void) {
     BOOL _restartPrompted;  // fallback once-per-visit flag when no SGModPage is above the header
     UIView *_preview;
     UIView *_cover;
+    UIImageView *_coverImage;
+    UIImageView *_coverPlaceholder;
     UIView *_play;
+    UIImageView *_playGlyph;
     UIView *_progress;
+    NSLayoutConstraint *_progressWidth;
     UILabel *_previewTitle;
     UILabel *_previewArtist;
+    UILabel *_previewTaken;
+    UILabel *_previewLeft;
+    NSString *_previewTrackURI;
     UIStackView *_themeGrid;
     UIView *_builder;
     UITextField *_nameField;
@@ -119,6 +128,8 @@ static NSURL *customIconURL(void) {
     [self rebuildBuilder];
     [self rebuildIcons];
     [self refreshPreview];
+    SGAddPlayerStateObserver(self);
+    [self reloadPreviewTrack];
     return self;
 }
 
@@ -171,20 +182,39 @@ static NSURL *customIconURL(void) {
     _preview.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.12].CGColor;
     _cover = [UIView new];
     _cover.layer.cornerRadius = 12;
+    _cover.clipsToBounds = YES;
+    _coverImage = [UIImageView new];
+    _coverImage.contentMode = UIViewContentModeScaleAspectFill;
+    _coverImage.translatesAutoresizingMaskIntoConstraints = NO;
+    [_cover addSubview:_coverImage];
+    _coverPlaceholder = SGSymbolView(@"music.note", 20, UIImageSymbolWeightSemibold, 56);
+    _coverPlaceholder.tintColor = [UIColor colorWithWhite:1 alpha:0.75];
+    _coverPlaceholder.translatesAutoresizingMaskIntoConstraints = NO;
+    [_cover addSubview:_coverPlaceholder];
+    [NSLayoutConstraint activateConstraints:@[
+        [_coverImage.topAnchor constraintEqualToAnchor:_cover.topAnchor],
+        [_coverImage.leadingAnchor constraintEqualToAnchor:_cover.leadingAnchor],
+        [_coverImage.trailingAnchor constraintEqualToAnchor:_cover.trailingAnchor],
+        [_coverImage.bottomAnchor constraintEqualToAnchor:_cover.bottomAnchor],
+        [_coverPlaceholder.centerXAnchor constraintEqualToAnchor:_cover.centerXAnchor],
+        [_coverPlaceholder.centerYAnchor constraintEqualToAnchor:_cover.centerYAnchor],
+        [_coverPlaceholder.widthAnchor constraintEqualToConstant:56],
+        [_coverPlaceholder.heightAnchor constraintEqualToConstant:56],
+    ]];
     _previewTitle = [UILabel new];
-    _previewTitle.text = @"No One Noticed";
+    _previewTitle.text = @"Nothing playing";
     _previewTitle.textColor = UIColor.whiteColor;
     _previewArtist = [UILabel new];
-    _previewArtist.text = @"The Marías";
+    _previewArtist.text = @"Play a song and it shows here";
     _previewArtist.font = [UIFont systemFontOfSize:13];
     _previewArtist.textColor = [UIColor colorWithWhite:1 alpha:0.6];
     _play = [UIView new];
     _play.layer.cornerRadius = 17;
     // A real SF Symbol, never a text glyph: a glyph triangle renders as an emoji on iOS.
-    UIImageView *glyph = SGSymbolView(@"play.fill", 13, UIImageSymbolWeightBold, 34);
-    glyph.tintColor = UIColor.whiteColor;
-    glyph.frame = CGRectMake(1, 0, 34, 34);   // a point right, where a play triangle sits optically
-    [_play addSubview:glyph];
+    _playGlyph = SGSymbolView(@"play.fill", 13, UIImageSymbolWeightBold, 34);
+    _playGlyph.tintColor = UIColor.whiteColor;
+    _playGlyph.frame = CGRectMake(1, 0, 34, 34);   // a point right, where a play triangle sits optically
+    [_play addSubview:_playGlyph];
 
     UIView *bar = [UIView new];
     bar.layer.cornerRadius = 2;
@@ -193,9 +223,11 @@ static NSURL *customIconURL(void) {
     _progress.layer.cornerRadius = 2;
     [bar addSubview:_progress];
     UILabel *taken = [UILabel new];
-    taken.text = @"1:24";
+    _previewTaken = taken;
+    taken.text = @"0:00";
     UILabel *left = [UILabel new];
-    left.text = @"-2:10";
+    _previewLeft = left;
+    left.text = @"-0:00";
     for (UILabel *time in @[taken, left]) {
         time.font = [UIFont monospacedDigitSystemFontOfSize:11 weight:UIFontWeightRegular];
         time.textColor = [UIColor colorWithWhite:1 alpha:0.5];
@@ -227,13 +259,14 @@ static NSURL *customIconURL(void) {
         [_progress.topAnchor constraintEqualToAnchor:bar.topAnchor],
         [_progress.bottomAnchor constraintEqualToAnchor:bar.bottomAnchor],
         [_progress.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor],
-        [_progress.widthAnchor constraintEqualToAnchor:bar.widthAnchor multiplier:0.38],
         [taken.topAnchor constraintEqualToAnchor:bar.bottomAnchor constant:5],
         [taken.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor],
         [left.topAnchor constraintEqualToAnchor:bar.bottomAnchor constant:5],
         [left.trailingAnchor constraintEqualToAnchor:bar.trailingAnchor],
         [taken.bottomAnchor constraintEqualToAnchor:_preview.bottomAnchor constant:-14],
     ]];
+    _progressWidth = [_progress.widthAnchor constraintEqualToAnchor:bar.widthAnchor multiplier:0];
+    _progressWidth.active = YES;
     return _preview;
 }
 
@@ -754,6 +787,72 @@ static NSURL *customIconURL(void) {
         default:
             return [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
     }
+}
+
+// The preview shows the song actually playing (or paused), never a sample: title, artist and cover
+// from the player state, progress and the play glyph following it while the page is open. With no
+// track it says Nothing playing over a note placeholder.
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    [self reloadPreviewTrack];
+}
+
+- (void)playerStateDidReport:(SPTPlayerState *)state {
+    [self refreshPreviewProgress:state];
+}
+
+- (NSString *)previewTime:(double)seconds {
+    if (!(seconds > 0)) seconds = 0;
+    NSInteger total = (NSInteger)seconds;
+    return [NSString stringWithFormat:@"%ld:%02ld", (long)(total / 60), (long)(total % 60)];
+}
+
+- (void)refreshPreviewProgress:(SPTPlayerState *)state {
+    SGShownTrack *shown = SGShownTrackNow();
+    BOOL live = shown.current && state.duration > 0;
+    double share = live ? MIN(1, MAX(0, state.position / state.duration)) : 0;
+    // The multiplier is baked into the constraint, so a new one replaces it when the share moves.
+    if (fabs(_progressWidth.multiplier - share) > 0.001) {
+        UIView *bar = _progress.superview;
+        _progressWidth.active = NO;
+        _progressWidth = [_progress.widthAnchor constraintEqualToAnchor:bar.widthAnchor multiplier:share];
+        _progressWidth.active = YES;
+    }
+    _previewTaken.text = [self previewTime:live ? state.position : 0];
+    _previewLeft.text = [@"-" stringByAppendingString:[self previewTime:live ? state.duration - state.position : 0]];
+    BOOL playing = shown.current && state.isPlaying && !state.isPaused;
+    _playGlyph.image = [UIImage systemImageNamed:playing ? @"pause.fill" : @"play.fill"
+                               withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13
+                                                                                                   weight:UIImageSymbolWeightBold]];
+    _playGlyph.frame = CGRectMake(playing ? 0 : 1, 0, 34, 34);
+}
+
+- (void)reloadPreviewTrack {
+    SGShownTrack *shown = SGShownTrackNow();
+    if (!shown.current) {
+        _previewTrackURI = nil;
+        _previewTitle.text = @"Nothing playing";
+        _previewArtist.text = @"Play a song and it shows here";
+        _coverImage.image = nil;
+        _coverPlaceholder.hidden = NO;
+        [self refreshPreviewProgress:SGPlayerState()];
+        return;
+    }
+    _previewTitle.text = shown.title ?: @"Nothing playing";
+    _previewArtist.text = shown.artist ?: @"";
+    if (![_previewTrackURI isEqualToString:shown.uri]) {
+        _previewTrackURI = shown.uri;
+        _coverImage.image = nil;
+        _coverPlaceholder.hidden = NO;
+        NSString *uri = shown.uri;
+        __weak SGRAppearanceHeaderView *weakSelf = self;
+        SGShownTrackArtwork(shown, ^(UIImage *image) {
+            SGRAppearanceHeaderView *header = weakSelf;
+            if (!header || ![header->_previewTrackURI isEqualToString:uri]) return;
+            header->_coverImage.image = image;
+            header->_coverPlaceholder.hidden = image != nil;
+        });
+    }
+    [self refreshPreviewProgress:SGPlayerState()];
 }
 
 - (void)refreshPreview {
