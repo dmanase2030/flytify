@@ -174,6 +174,7 @@ static UIView *rootOf(UIView *artwork, UIView *cell) {
 // card was the blur Dieu saw, so the Kit fetches the largest copy Spotify serves for the
 // picture (or upscales where nothing names it) instead of copying the thumbnail up.
 static void setCover(SGRLibraryCellParts *parts, UIImageView *source, BOOL circular, CGFloat points) {
+    SGRApplyCoverStyle(parts.cover, points > 100 ? SGRRadiusArtworkValue() : SGRRadiusThumbValue());
     UIImage *image = source.image;
     if (image) {
         parts.cover.contentMode = UIViewContentModeScaleAspectFill;
@@ -284,9 +285,17 @@ static void style(UIView *cell) {
     if (thumb) {
         roundCorners(thumb, SGRRadiusThumbValue());
         SGRApplyRowCoverSize(thumb);
+        UIImageView *thumbImage = imageIn(thumb);
+        if (thumbImage) SGRUpgradeArtworkInPlace(thumbImage);
+        SGRApplyCoverStyle(thumb, SGRRadiusThumbValue());
     }
     // A card's cover at the player's radius while the redesign draws the grid, the cover radius before it.
-    else roundCorners(cardArtwork, SGRLibraryRedesignOn() ? SGRRadiusArtworkValue() : SGRRadiusCoverValue());
+    else if (cardArtwork) {
+        roundCorners(cardArtwork, SGRLibraryRedesignOn() ? SGRRadiusArtworkValue() : SGRRadiusCoverValue());
+        UIImageView *cardImage = imageIn(cardArtwork);
+        if (cardImage) SGRUpgradeArtworkInPlace(cardImage);
+        SGRApplyCoverStyle(cardArtwork, SGRRadiusArtworkValue());
+    }
 
     SGRLibraryCellParts *parts = objc_getAssociatedObject(cell, &kPartsKey);
     CGSize size = cell.bounds.size;
