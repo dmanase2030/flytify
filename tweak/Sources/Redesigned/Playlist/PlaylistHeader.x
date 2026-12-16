@@ -594,11 +594,18 @@ static void applyHeader(UIView *layout) {
     // The sticky mini header, for once the big header has scrolled away: cover, title, Play.
     UIView *page = SGRPlaylistPageOf(layout);
     SGRPlaylistHero *heroView = objc_getAssociatedObject(plane, &kHeroKey);
-    SGRStickyHeaderUpdate(page, &kStickyKey,
+    // Reveal from the header's rest bottom, grow-only: measured from the collapsing
+    // block each pass, the reveal point shrank as it collapsed and the sticky pill
+    // arrived while the hero title and Pause were still on screen, doubled.
+    static char kStickyRestKey;
+    CGFloat restBottom = MAX([objc_getAssociatedObject(block, &kStickyRestKey) doubleValue],
+                             stretch < 0.5 ? CGRectGetMaxY(block.frame) : 0);
+    objc_setAssociatedObject(block, &kStickyRestKey, @(restBottom), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGRStickyHeaderUpdateFading(page, &kStickyKey,
                           modelString(viewModelOf(headerVC), @"playlistName") ?: firstText(block, nil),
                           heroView.picture.image,
                           SGRFindByIdentifier(headerRoot, @"header-play-button", &kPlayKey),
-                          SGRPageScrollView(page), CGRectGetMaxY(block.frame) - 160);
+                          SGRPageScrollView(page), restBottom - 120, info);
 }
 
 // The content layout of the page `root` belongs to, kept weakly on it: the header lays out on every step of
