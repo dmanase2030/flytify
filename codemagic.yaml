@@ -16,8 +16,8 @@ workflows:
           python3 -m pip install --break-system-packages git+https://github.com/asdfzxcvbn/pyzule-rw.git
       - name: Download IPA
         script: |
-          mkdir -p ipa
-          curl -fsSL "$IPA_URL" -o ipa/spotify.ipa
+          chmod +x scripts/fetch-ipa.sh
+          ./scripts/fetch-ipa.sh "$IPA_URL" ipa/spotify.ipa
       - name: Build
         script: |
           chmod +x scripts/*.sh scripts/*.py

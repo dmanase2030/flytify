@@ -48,6 +48,9 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$IN" ] || { echo "no IPA: put a decrypted Spotify .ipa in ipa/, or pass one (make build IPA=path.ipa)" >&2; exit 1; }
 [ -f "$IN" ] || { echo "no such file: $IN" >&2; exit 1; }
+# Structure, not mime type: an HTML landing page saved as .ipa, or a truncated
+# download, fails here with the reason instead of deep inside cyan.
+"$ROOT/scripts/fetch-ipa.sh" --check "$IN" || exit 1
 
 need() { command -v "$1" >/dev/null 2>&1 || { echo "missing $1 -> $2" >&2; exit 1; }; }
 need gmake "brew install make"
