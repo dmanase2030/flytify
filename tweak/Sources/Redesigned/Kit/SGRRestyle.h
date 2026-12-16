@@ -55,7 +55,7 @@ BOOL SGRIsAvatar(UIView *view);
 // host under `key`, inserted at the bottom of `host`. The caller gives it its frame and transform; its
 // shadowPath follows its bounds and cornerRadius.
 @interface SGRShadowPlate : UIView
-@property (nonatomic) CGFloat cornerRadius;   // SGRRadiusArtwork unless set
+@property (nonatomic) CGFloat cornerRadius;   // SGRRadiusArtworkValue() unless set
 @end
 SGRShadowPlate *SGRShadowPlateIn(UIView *host, const void *key);
 

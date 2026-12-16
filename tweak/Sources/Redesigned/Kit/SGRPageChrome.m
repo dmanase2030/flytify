@@ -41,7 +41,7 @@ static const CGFloat kStickyHeight = 52, kStickyInset = 16, kStickyGap = 8, kSti
     _cover = [UIImageView new];
     _cover.contentMode = UIViewContentModeScaleAspectFill;
     _cover.clipsToBounds = YES;
-    _cover.layer.cornerRadius = SGRRadiusThumb;
+    _cover.layer.cornerRadius = SGRRadiusThumbValue();
     _cover.layer.cornerCurve = kCACornerCurveContinuous;
     [self addSubview:_cover];
     _title = [UILabel new];
@@ -80,12 +80,14 @@ static const CGFloat kStickyHeight = 52, kStickyInset = 16, kStickyGap = 8, kSti
     CGFloat height = self.bounds.size.height;
     BOOL rtl = self.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     CGFloat playWidth = _play.hidden ? 0 : MIN(MAX(104, [_play sgr_width]), self.bounds.size.width * 0.42);
-    CGFloat coverX = rtl ? self.bounds.size.width - 8 - kStickyCover : 8;
-    _cover.frame = CGRectMake(coverX, (height - kStickyCover) / 2, kStickyCover, kStickyCover);
+    CGFloat coverSide = MIN(height - 8, round(kStickyCover * SGRRowCoverScale()));
+    _cover.layer.cornerRadius = SGRRadiusThumbValue();
+    CGFloat coverX = rtl ? self.bounds.size.width - 8 - coverSide : 8;
+    _cover.frame = CGRectMake(coverX, (height - coverSide) / 2, coverSide, coverSide);
     CGFloat playX = rtl ? 8 : self.bounds.size.width - 8 - playWidth;
     _play.frame = CGRectMake(playX, (height - SGRActionHeight + 8) / 2, playWidth, SGRActionHeight - 8);
-    CGFloat textX = rtl ? 8 + playWidth + 10 : 8 + kStickyCover + 10;
-    CGFloat textWidth = MAX(0, self.bounds.size.width - textX - (rtl ? 8 + kStickyCover + 10 : 8 + playWidth + 10));
+    CGFloat textX = rtl ? 8 + playWidth + 10 : 8 + coverSide + 10;
+    CGFloat textWidth = MAX(0, self.bounds.size.width - textX - (rtl ? 8 + coverSide + 10 : 8 + playWidth + 10));
     [_title sizeToFit];
     _title.frame = CGRectMake(textX, (height - _title.bounds.size.height) / 2, textWidth, _title.bounds.size.height);
 }

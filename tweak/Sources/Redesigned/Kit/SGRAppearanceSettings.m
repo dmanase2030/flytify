@@ -5,6 +5,8 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SGLastTrack.h"
 #import "SGRAccent.h"
+#import "SGRTokens.h"
+#import "SGRHaptics.h"
 
 // The Appearance page: a live preview, one-tap themes, a make-your-own builder (name, accent,
 // background, font, saved together and shareable as a code) and the app icons, over the rows below
@@ -878,7 +880,8 @@ UIView *SGRAppearanceHeader(void) {
     return [SGRAppearanceHeaderView new];
 }
 
-// The rows under the header: the accent in effect, which opens the picker, and the plain checkmark.
+// The rows under the header: the accent in effect, which opens the picker, the corner radius,
+// the row cover size, haptics and its strength, and the plain checkmark.
 // The theme grid above replaces the old preset menu; a color picked here is the custom one.
 NSArray<SGModRow *> *SGRAppearanceRows(void) {
     SGModRow *colour = SGStatActionRow(@"Accent color", @"Pick any color", ^NSString *{
@@ -891,8 +894,36 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
         });
     });
     colour.swatch = ^UIColor *{ return SGColorRGB(SGRAccentRGB()); };
+    // The corner radius of the redesign's cards, its covers and rows keeping their share of it
+    // (SGRTokens.h). The tokens read it as screens lay out; the restart is offered for the views
+    // already standing, so the row does not claim to apply at once.
+    SGModRow *radius = SGSliderRow(@"Corner radius", @"Cards, covers and rows; 16 as shipped, 0 square",
+                                   0, 28, 1,
+                                   ^double { return SGRCornerRadius(); },
+                                   ^(double value) { SGSetInt(SGRKeyCornerRadius, (NSInteger)value); },
+                                   ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f pt", value]; });
+    radius.isNew = YES;
+    SGModRow *cover = SGChoiceRow(@"Cover size", @"The cover in a list row, in Search, Library, Queue and on an artist's page",
+                                  SGRKeyCoverSize, @[@"Small", @"Medium", @"Large"], 1);
+    cover.choiceNotes = @[@"A step smaller than shipped", @"As shipped", @"A step larger than shipped"];
+    cover.isNew = YES;
+    // Tap feedback on the redesign's buttons, rows and tab bar (SGRHaptics.h), read on every
+    // tap: both rows apply at once, and a strength pick is felt as it is made.
+    SGModRow *haptics = SGSwitchRow(@"Haptics", @"A tap on buttons, rows and the tab bar", SGRKeyHaptics);
+    haptics.appliesAtOnce = YES;
+    haptics.isNew = YES;
+    SGModRow *strength = SGChoiceRow(@"Haptic strength", nil, SGRKeyHapticsStrength,
+                                     @[@"Light", @"Medium", @"Strong"], 0);
+    strength.waitsOn = SGRKeyHaptics;
+    strength.appliesAtOnce = YES;
+    strength.isNew = YES;
+    strength.chosen = ^(NSInteger index) { SGRTapHaptic(); };
     return @[
         SGWithSymbol(colour, @"eyedropper"),
+        SGWithTile(radius, @"rectangle.roundedtop", UIColor.systemPinkColor),
+        SGWithTile(cover, @"photo.on.rectangle", UIColor.systemPinkColor),
+        SGWithTile(haptics, @"hand.tap", UIColor.systemPinkColor),
+        SGWithTile(strength, @"waveform", UIColor.systemPinkColor),
         SGWithSymbol(SGOptionRow(@"Plain checkmark", @"A saved song's tick without its circle, in the accent", SGRKeyPlainCheck), @"checkmark"),
         SGTopEdgeRow(SGRKeyTopEdge),
     ];
