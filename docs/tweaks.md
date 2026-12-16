@@ -615,7 +615,20 @@ Redesigned:
     Search/       the Browse page decluttered to its category cards (an allow list of the list's cells: the watch feed
                   carousels and promos collapse, and the cards move up by the spacing they leave), the header the way Home
                   has it without the camera, and each card as Liquid Glass tinted by its own color, read off the Box's
-                  shape layer (Search.h lists its files)
+                  shape layer. Over that, the Search redesign switch (spotifyglass.redesign.search.redesign, on until
+                  switched off, the Search page's first row; off, Search as before it): each category tile on its own
+                  cover art under a scrim heaviest behind the title, the glass tint dropped so the art reads and the
+                  tinted glass kept as the fallback where a tile has no art yet, the tiles staggering in once, a
+                  magnifying glass in the accent before the title and in the glass search field (Navbar/SearchField.x,
+                  its glass washed with the accent, a press spring), and the full screen search the field opens --
+                  recent searches on cards, result rows the album rows' way (cover at the thumbnail radius, a circular
+                  one left round, subtitle secondary, a hairline from the text, the playing track's equalizer over
+                  its cover and its title in the accent, the first screenful staggering in, a press spring), the
+                  typing field a capsule with the accent cursor. That page has no recorded tree in the repo, so its
+                  rows are known by shape and by a hierarchy naming Search (never the Browse list, Your Library's
+                  search or an album or artist page), recents told from results by the field's text, and the first
+                  field and row found are logged; the search itself, its order and its taps stay Spotify's
+                  (Search.h lists its files)
     Library/      Your Library the way Home and Search have their headers: a large title at the leading edge, the avatar
                   at the trailing edge with the search and create buttons before it, the header's scrim gone, each row's
                   artwork at the Kit's radius with a circular one left round, a hairline between the rows, and the search
@@ -799,7 +812,7 @@ setting by the part of Spotify it changes, so a part's glass, its hide switches 
 one page, the mod's own rows first and Spotify's flags below them or on a sub page named after what
 they change. Its main page groups the rows by what they are, in cards with no headings as Settings has its own,
 under the signing and environment warnings: Redesigned UI, Appearance and Tab bar, with a restart note; Home (Home &
-Library in the native look), Player, Lyrics, Albums and Artists; Karaoke, Spatial voice (where the iPhone reads headphone
+Library in the native look), Search, Player, Lyrics, Albums and Artists; Karaoke, Spatial voice (where the iPhone reads headphone
 motion), Audio effects, AutoMix, Live Activity, AirPods gestures and Listening stats; Lock screen, Vibrations and Premium, ads &
 privacy; Labs and All flags; Mod. It is checked in the simulator
 against harness/mod-settings/. The Appearance page has, in the native look, AMOLED (the redesign is always black), then the stored look's Accent color
@@ -813,7 +826,7 @@ Typewriter), each weight taken as the family's nearest face; and Your fonts, the
 together) added from Files, refused when their faces name more than one family, copied to Application Support/Vitrine/Font
 and registered again at each launch, each weight taken as the family's nearest face, Spotify's font coming back when
 the files are gone. Swiping the row deletes the family. An import from before families (one file under
-spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Then the App icon. Last, Top edge, a visual picker of three mini phone tops — Blur, the soft scroll edge both looks have always drawn and the default; Solid, iOS 27's hard flat band under the navigation bar; Off, no edge effect, content running to the top — stored per look (spotifyglass.topEdge / spotifyglass.redesign.topEdge), read at launch by each look's EdgeEffect copy, the redesigned player's list keeping no top edge either way. In the redesign the page leads with a live preview card showing the song actually playing (or paused) — its cover, title, artist, progress and play state, following track changes while the page is open, and "Nothing playing" over a note placeholder when there is none — restyled live by the theme, accent and font picks under it. Everything on the page applies after a restart. The newest rows carry a small pink New pill after their title (SGModRow.isNew, drawn by SGMarkCellNew): Lyrics Text style, Lock screen Artwork look, Player New background each song, Mod Replay setup and Appearance Top edge; clearing those flags removes every badge. Redesigned UI, the main page's
+spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Then the App icon. Last, Top edge, a visual picker of three mini phone tops — Blur, the soft scroll edge both looks have always drawn and the default; Solid, iOS 27's hard flat band under the navigation bar; Off, no edge effect, content running to the top — stored per look (spotifyglass.topEdge / spotifyglass.redesign.topEdge), read at launch by each look's EdgeEffect copy, the redesigned player's list keeping no top edge either way. In the redesign the page leads with a live preview card showing the song actually playing (or paused) — its cover, title, artist, progress and play state, following track changes while the page is open, and "Nothing playing" over a note placeholder when there is none — restyled live by the theme, accent and font picks under it. Everything on the page applies after a restart. The newest rows carry a small pink New pill after their title (SGModRow.isNew, drawn by SGMarkCellNew): Search redesign and its Search page, Lyrics Text style, Lock screen Artwork look, Player New background each song, Mod Replay setup and Appearance Top edge; clearing those flags removes every badge. Redesigned UI, the main page's
 first row, is the one switch between the two looks (see Layers): it glows (Settings/SGGlowSwitch), its ⓘ says what
 it changes, and flipping it offers to restart Spotify. Every change that needs a restart offers one the same way
 (Settings/SGModPage.m): a page whose intro or footer says its changes apply after a restart prompts after the first
@@ -827,7 +840,7 @@ links, the lock screen artwork rows, the Fluid sliders, the mini player's Apple 
 their own restart (Redesigned UI, a font import, a saved theme) and pure navigation, info, export, reset and stat
 rows. The All flags and Font pages, which are not SGModPages, offer it through the same alert. The pages show only what the stored look has: a page opened
 after flipping the switch already shows what the restart will bring, and the main page swaps Home & Library for
-Albums and Artists as it is flipped. Tab bar: the tab editor of the stored look, each with
+Home, Search, Albums and Artists as it is flipped. Tab bar: the tab editor of the stored look, each with
 its own list of tabs. Lyrics, on the main page of its own: in the redesign a live preview of the lyrics first, with the presets of their look
 under it and their sliders in a sheet (Text size, Line spacing, Blur, Glow, Wave), applying at once; then Karaoke, then the ordered list of lyrics sources,
 lyrics for every track, naming the source in the redesign, the lock screen, and glass lyrics in the native look; in
