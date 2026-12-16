@@ -139,8 +139,15 @@ static CGFloat sg_blocksBefore;
 // between two queries of one pass.
 static NSInteger sg_blocksGridSection, sg_blocksShelfSection;
 
+static _Thread_local BOOL sg_inBlocks;
 static BOOL blocks(UICollectionViewLayout *layout, CGRect *grid, CGRect *shelf, CGFloat *before) {
     if (!objc_getAssociatedObject(layout, &kListKey)) return NO;
+    // Re-entered from inside our own attribute query below (compositional layout
+    // internals ask for attributes while answering): the cache is half-written
+    // then, and querying the layout/data source again mid-answer is how UIKit
+    // raises its internal-inconsistency exception on a scroll. Answer no swap
+    // for the nested call; the outer call still moves its attributes.
+    if (sg_inBlocks) return NO;
     if (sg_blocksKnown && sg_blocksLayout == layout) {
         *grid = sg_blocksGrid;
         *shelf = sg_blocksShelf;
@@ -156,6 +163,14 @@ static BOOL blocks(UICollectionViewLayout *layout, CGRect *grid, CGRect *shelf, 
     if (sg_gridSection == NSNotFound || shelfSection == NSNotFound || sg_gridSection < 0 || shelfSection < 0
         || shelfItem < 0 || sg_gridSection >= shelfSection) return NO;
     UICollectionView *list = layout.collectionView;
+    if (!list) return NO;
+    // Everything below queries the data source and the layout from inside an
+    // attribute hook, while a scroll (or a feed reload landing mid-scroll) can
+    // have the counts moving under the indexes measuring left. Any exception
+    // here must degrade to no swap, never crash the scroll: catch, drop the
+    // swap for this layout, and let Spotify's own order stand.
+    sg_inBlocks = YES;
+    @try {
     NSInteger sections = list.numberOfSections;
     if (sg_gridSection >= sections || [list numberOfItemsInSection:sg_gridSection] < 1) {
         sg_gridSection = NSNotFound;
@@ -167,16 +182,22 @@ static BOOL blocks(UICollectionViewLayout *layout, CGRect *grid, CGRect *shelf, 
         return NO;
     }
     sg_unmoved = YES;
-    UICollectionViewLayoutAttributes *a = [layout layoutAttributesForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:sg_gridSection]];
-    UICollectionViewLayoutAttributes *b = [layout layoutAttributesForItemAtIndexPath:[NSIndexPath indexPathForItem:shelfItem inSection:shelfSection]];
-    CGFloat last = CGRectGetMaxY(a.frame);
-    if (a && b) {
-        for (UICollectionViewLayoutAttributes *between in [layout layoutAttributesForElementsInRect:CGRectUnion(a.frame, b.frame)]) {
-            NSInteger section = between.indexPath.section;
-            if (section >= sg_gridSection && section < shelfSection) last = MAX(last, CGRectGetMaxY(between.frame));
+    UICollectionViewLayoutAttributes *a = nil, *b = nil;
+    CGFloat last = 0;
+    @try {
+        a = [layout layoutAttributesForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:sg_gridSection]];
+        b = [layout layoutAttributesForItemAtIndexPath:[NSIndexPath indexPathForItem:shelfItem inSection:shelfSection]];
+        last = a ? CGRectGetMaxY(a.frame) : 0;
+        if (a && b) {
+            for (UICollectionViewLayoutAttributes *between in [layout layoutAttributesForElementsInRect:CGRectUnion(a.frame, b.frame)]) {
+                NSInteger section = between.indexPath.section;
+                if (section >= sg_gridSection && section < shelfSection) last = MAX(last, CGRectGetMaxY(between.frame));
+            }
         }
+    } @finally {
+        // An exception mid-query used to leave sg_unmoved set for the launch.
+        sg_unmoved = NO;
     }
-    sg_unmoved = NO;
     if (!a || !b || !isfinite(last) || !isfinite(CGRectGetMinY(a.frame)) || !isfinite(CGRectGetMaxY(a.frame))
         || !isfinite(CGRectGetMinY(b.frame)) || !isfinite(CGRectGetMaxY(b.frame))
         || last > CGRectGetMinY(b.frame)) return NO;
@@ -185,13 +206,25 @@ static BOOL blocks(UICollectionViewLayout *layout, CGRect *grid, CGRect *shelf, 
     *before = sg_blocksBefore = last;
     sg_blocksSwap = YES;
     return YES;
+    } @catch (NSException *exception) {
+        SGBreadcrumbThrottled(@"scroll.homeTopPicks.blocksException", 2);
+        SGLog(@"redesign home: top picks swap dropped after %@ (%@)", exception.name, exception.reason);
+        sg_blocksSwap = NO;
+        sg_topIndex = NSIntegerMax;
+        sg_gridSection = NSNotFound;
+        return NO;
+    } @finally {
+        sg_inBlocks = NO;
+        sg_unmoved = NO;
+    }
 }
 
 // The shelf's block takes the grid's place, kBandAbove higher (the reference's cards start 2pt above the feed's
 // top); the grid and everything between it and the shelf move down by the shelf's block, the gap above the shelf
 // (its section inset) kept between the two.
-static void move(UICollectionViewLayoutAttributes *attributes, CGRect grid, CGRect shelf, CGFloat before) {
-    NSInteger section = attributes.indexPath.section, gridSection = sg_blocksGridSection, shelfSection = sg_blocksShelfSection;
+static void move(UICollectionViewLayoutAttributes *attributes, CGRect grid, CGRect shelf, CGFloat before,
+                 NSInteger gridSection, NSInteger shelfSection) {
+    NSInteger section = attributes.indexPath.section;
     CGRect frame = attributes.frame;
     if (section >= gridSection && section < shelfSection) frame.origin.y += CGRectGetMaxY(shelf) - before + kBandAbove;
     else if (section == shelfSection) frame.origin.y += CGRectGetMinY(grid) - CGRectGetMinY(shelf) + kBandAbove;
@@ -221,7 +254,9 @@ static void move(UICollectionViewLayoutAttributes *attributes, CGRect grid, CGRe
     CFTimeInterval began = SGRHomeProbeBegin();
     CGRect grid, shelf;
     CGFloat before;
+    SGBreadcrumbThrottled(@"scroll.homeTopPicks.attrs", 2);
     BOOL swap = blocks((UICollectionViewLayout *)self, &grid, &shelf, &before);
+    NSInteger gridSection = sg_blocksGridSection, shelfSection = sg_blocksShelfSection;
     // Everything between the two blocks moves within their band, so the band is asked for whole. The moved blocks reach
     // kBandAbove past the layout's own: a rect that touches only that strip (the prefetch rect above the feed's top,
     // as Home is pulled to refresh) gets the shelf too, or the list takes its cell for gone and keeps it hidden.
@@ -233,10 +268,19 @@ static void move(UICollectionViewLayoutAttributes *attributes, CGRect grid, CGRe
     }
     NSMutableArray<UICollectionViewLayoutAttributes *> *moved = [NSMutableArray array];
     CGRect whole = CGRectUnion(rect, band);
-    NSArray<UICollectionViewLayoutAttributes *> *all = %orig(whole);
+    // Unmoved while Spotify's layout answers: its internals may ask this layout
+    // for attributes again, and those nested answers must be its own frames,
+    // not moved ones fed back into its bookkeeping.
+    sg_unmoved = YES;
+    NSArray<UICollectionViewLayoutAttributes *> *all = nil;
+    @try {
+        all = %orig(whole);
+    } @finally {
+        sg_unmoved = NO;
+    }
     for (UICollectionViewLayoutAttributes *attributes in all) {
         UICollectionViewLayoutAttributes *copy = [attributes copy];
-        move(copy, grid, shelf, before);
+        move(copy, grid, shelf, before, gridSection, shelfSection);
         if (CGRectIntersectsRect(copy.frame, rect)) [moved addObject:copy];
     }
     SGRHomeProbeEnd(SGRHomeProbeListAttrs, began);
@@ -251,7 +295,7 @@ static void move(UICollectionViewLayoutAttributes *attributes, CGRect grid, CGRe
     CGFloat before;
     if (blocks((UICollectionViewLayout *)self, &grid, &shelf, &before)) {
         attributes = [attributes copy];
-        move(attributes, grid, shelf, before);
+        move(attributes, grid, shelf, before, sg_blocksGridSection, sg_blocksShelfSection);
     }
     SGRHomeProbeEnd(SGRHomeProbeListAttrs, began);
     return attributes;
@@ -417,6 +461,7 @@ static void dropLarge(UICollectionView *shelf) {
             if (objc_getAssociatedObject(layout, &kLargeKey)) dropLarge((UICollectionView *)root);
         }
     }
+    SGBreadcrumbThrottled(@"scroll.homeTopPicks.measure", 2);
     UICollectionViewLayoutAttributes *result = %orig;
     if (!result) return result;
     // A NaN size handed back to UIKit poisons the whole layout; clamp to finite.

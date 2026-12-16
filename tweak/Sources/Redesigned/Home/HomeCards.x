@@ -49,12 +49,23 @@ static void calmDJ(UIView *card) {
 
 // The button's content (Encore's card, the cover's holder, a tile's row with its playing indicator) is laid out after
 // the button's own pass otherwise; brought up to date now, the styling reads final frames.
+static _Thread_local BOOL sg_stylingCard;
 static void settle(UIView *button) {
     if (!SGRHomeLook()) return;
-    for (UIView *sub in button.subviews) [sub layoutIfNeeded];
+    // Only subviews already marked dirty: forcing layout on every subview from
+    // inside the button's own layoutSubviews re-enters layout for the whole
+    // card subtree on every pass of a scroll, and a subview whose layout marks
+    // the button dirty again makes the pair chase each other (watchdog kill
+    // that reads as a scroll crash).
+    for (UIView *sub in button.subviews) {
+        if (sub.layer.needsLayout) [sub layoutIfNeeded];
+    }
 }
 
 static void style(UIView *button) {
+    if (sg_stylingCard) return;
+    sg_stylingCard = YES;
+    @try {
     NSString *identifier = button.accessibilityIdentifier;
     // Spotify reuses a button across kinds (a tile's became a shelf card on the phone, 2026-10-11): what the other
     // kind put on it comes off first.
@@ -82,6 +93,9 @@ static void style(UIView *button) {
         calmDJ(button);
         static dispatch_once_t once;
         dispatch_once(&once, ^{ SGLog(@"redesign home: DJ card at the card radius, transcript gone"); });
+    }
+    } @finally {
+        sg_stylingCard = NO;
     }
 }
 
