@@ -2,6 +2,7 @@
 #import "Core/SGCore.h"
 #import "SGRArtwork.h"
 #import <CoreImage/CoreImage.h>
+#import <objc/message.h>
 #import <objc/runtime.h>
 
 static char kSourceKey, kUpgradedKey;
