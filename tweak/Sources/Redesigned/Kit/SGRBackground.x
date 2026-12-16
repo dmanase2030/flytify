@@ -48,6 +48,10 @@ void SGRApplyBackgroundLayout(UIViewController *controller, SGRBackgroundArea ar
 // the rest of UIKit's controllers (activity, search, document pickers...) without
 // naming each one; Spotify's and the mod's classes live in the app bundle.
 static BOOL excludedController(UIViewController *controller) {
+    // The now playing bar is chrome over every page, not a page: a background
+    // installed in its controllers painted a sharp blurred rectangle behind
+    // the title inside the glass card. Its own style (NowPlayingBar) owns it.
+    if ([NSStringFromClass(controller.class) containsString:@"NowPlayingBar"]) return YES;
     if ([controller isKindOfClass:UINavigationController.class]
         || [controller isKindOfClass:UITabBarController.class]
         || [controller isKindOfClass:UIAlertController.class]

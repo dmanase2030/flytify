@@ -12,11 +12,35 @@
 // default the row has the cover, the title and play alone, as the Music app's. Read each time the card goes
 // into the row, so a change shows the next time the bar minimizes.
 #define SGRKeyBarInlineConnect @"spotifyglass.redesign.nowPlayingBar.inlineConnect"
+// The bar's look (NowPlayingBarSettings.m's page, read on every layout pass so a
+// change shows at once). Defaults are the shipped glass card, a rounded-square
+// cover, the line progress and the artist shown.
+#define SGRKeyBarStyle @"spotifyglass.redesign.nowPlayingBar.style"
+#define SGRKeyBarCoverShape @"spotifyglass.redesign.nowPlayingBar.coverShape"
+#define SGRKeyBarCoverSize @"spotifyglass.redesign.nowPlayingBar.coverSize"   // 0 small, 1 medium, 2 large
+#define SGRKeyBarHeight @"spotifyglass.redesign.nowPlayingBar.height"         // 0 compact, 1 regular, 2 large
+#define SGRKeyBarProgress @"spotifyglass.redesign.nowPlayingBar.progress"     // 0 line, 1 hidden, 2 around cover
+#define SGRKeyBarHideArtist @"spotifyglass.redesign.nowPlayingBar.hideArtist" // set: artist hidden
+#define SGRKeyBarHideLike @"spotifyglass.redesign.nowPlayingBar.hideLike"     // set: like button hidden
+typedef NS_ENUM(NSInteger, SGRBarStyle) {
+    SGRBarStyleGlass = 0, SGRBarStyleCoverBlur, SGRBarStyleSolidBlack,
+    SGRBarStyleAccentTint, SGRBarStyleMinimal, SGRBarStyleCard,
+};
+typedef NS_ENUM(NSInteger, SGRBarCoverShape) {
+    SGRBarCoverRounded = 0, SGRBarCoverCircle, SGRBarCoverSquare,
+};
+// Posted on the main thread when a bar-look setting changes; the bar and the
+// settings preview re-read.
+extern NSNotificationName const SGRBarStyleDidChangeNotification;
+void SGRBarStyleChanged(void);
 
 // The bar's rows, the Mini player section of the Player page (Redesigned/Player/PlayerSettings.m): Apple
 // Music style (the tab bar's Minimize on scroll, Redesigned/Navbar/Navbar.h), the device button in that
 // row, and the device button hidden on the full card.
 NSArray<SGModRow *> *SGRNowPlayingBarRows(void);
+// The Now Playing bar page (style, cover, progress, shown parts) with a live
+// preview of the playing song; opened from the Player page's Mini player section.
+UIViewController *SGRNowPlayingBarPage(void);
 
 // The bar's glass card in `host`'s coordinates, with its corner radius; CGRectNull before the bar has
 // been styled or while it is out of a window (NowPlayingBar.x). The bar keeps its geometry while

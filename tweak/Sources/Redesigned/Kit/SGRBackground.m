@@ -107,9 +107,18 @@ static UIImage *blurred(UIImage *image, CGFloat radius) {
     if (!clamp) return image;
     [clamp setValue:input forKey:kCIInputImageKey];
     if (!clamp.outputImage) return image;
+    // Saturation capped before the blur: a vivid cover (the green that filled
+    // the menus) sits calmer behind text at the same dim.
+    CIFilter *calm = [CIFilter filterWithName:@"CIColorControls"];
+    CIImage *source = clamp.outputImage;
+    if (calm) {
+        [calm setValue:source forKey:kCIInputImageKey];
+        [calm setValue:@0.72 forKey:kCIInputSaturationKey];
+        if (calm.outputImage) source = calm.outputImage;
+    }
     CIFilter *blur = [CIFilter filterWithName:@"CIGaussianBlur"];
     if (!blur) return image;
-    [blur setValue:clamp.outputImage forKey:kCIInputImageKey];
+    [blur setValue:source forKey:kCIInputImageKey];
     [blur setValue:@(radius) forKey:kCIInputRadiusKey];
     if (!blur.outputImage || CGRectIsEmpty(input.extent)
         || !isfinite(input.extent.size.width) || !isfinite(input.extent.size.height))
@@ -744,6 +753,20 @@ UIViewController *SGRBackgroundPage(void) {
         preset.isNew = YES;
         [presets addObject:SGWithTile(preset, @"circle.lefthalf.filled", UIColor.systemPinkColor)];
     }
+    // One tap to a readable menu: the Mono gradient on menus only, dimmed
+    // harder, whatever photo or cover was filling them.
+    SGModRow *menusDark = SGStatActionRow(@"Menus: dark",
+                                          @"Mono gradient on menus only, dimmed for reading",
+                                          nil, ^{
+        SGSetInt(SGRKeyBackgroundGradient, 3);   // Mono
+        SGSetInt(SGRKeyBackgroundKind, SGRBackgroundGradient);
+        SGSetInt(SGRKeyBackgroundScope, SGRBackgroundMenusOnly);
+        SGSetInt(SGRKeyBackgroundDim, 65);
+        SGRBackgroundChanged();
+    });
+    menusDark.appliesAtOnce = YES;
+    menusDark.isNew = YES;
+    menusDark = SGWithTile(menusDark, @"moon.fill", UIColor.systemPinkColor);
     SGModPage *page = [[SGModPage alloc] initWithTitle:@"Background"
                                                  intro:@"Applies at once. Cards go slightly "
                                                        @"translucent so it shows through."
@@ -752,6 +775,7 @@ UIViewController *SGRBackgroundPage(void) {
                          SGWithTile(photo, @"photo", UIColor.systemPinkColor),
                          SGWithTile(remove, @"trash", UIColor.systemPinkColor)]),
         SGSection(@"Presets", presets),
+        SGSection(nil, @[menusDark]),
         SGSection(@"Color and gradient",
                   @[SGWithTile(color, @"paintpalette.fill", UIColor.systemPinkColor),
                     SGWithTile(gradient, @"rectangle.bottomhalf.filled", UIColor.systemPinkColor)]),
