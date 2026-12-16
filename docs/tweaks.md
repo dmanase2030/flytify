@@ -610,7 +610,13 @@ Redesigned:
                   sorting a library is not something the page can do without, and Spotify already draws them on the
                   system's own glass
     Playlist/     the playlist page (Liked Songs and one's own too, all three being the same page) the way the Music
-                  app lays one out: the cover full bleed across the top dissolving into the page's field with no seam,
+                  app lays one out: the cover full bleed across the top dissolving into the page's field with no seam
+                  (a five-stop ease fade; the title block brightened and shadowed on the cover), a sticky mini
+                  header (small cover, title, Play pill) fading in once the big header scrolls away, and numbered
+                  track rows -- the playing track's equalizer bars and accent title in place of its number, the
+                  first screenful staggering in (Kit/SGRPageChrome). The Full-bleed header switch on the Albums
+                  and Artists pages (spotifyglass.redesign.fullBleedHeader, on until switched off) takes the
+                  picture off album, playlist and artist headers, leaving the block on the field's tint,
                   the title, the creator and the length centered under it, one row of glass controls (shuffle, a
                   prominent Play capsule taking its glyph and its word from Spotify's own button, add), the find bar
                   and the curation pills gone, and the track rows on the field with a hairline between them
@@ -632,7 +638,13 @@ Redesigned:
                   once its switch on the Albums page is off (told apart by its English heading; in another
                   language Everything else covers them all; Album.h lists its files). A podcast's episode page is the same template, so it is given the same field, and what it
                   paints over it is taken off. Laid out on the Mac against harness/album/
-    Artist/       the artist page on the same field and header (Artist.h lists its files), its Music / Video / Merch
+    Artist/       the artist page on the same field and header (Artist.h lists its files): the photo full bleed
+                  dissolving into its tint (the artist's initial on the tint where there is no photo), the name
+                  large over the fade or Apple Music's logo where it has one, monthly listeners under it, and one
+                  row -- about (Spotify's explore control drawn as an i), a big round white Play, and follow
+                  (person-plus, filled checkmark while following) -- with the sticky mini header on scroll and
+                  Popular's playing track wearing the equalizer over its cover. Spotify's own "You liked" row
+                  stays in the list near Popular, a tap from the liked songs. Its Music / Video / Merch
                   strip gone so the Music list is the page, and off that list its videos (on until switched off) and,
                   off until switched on, the Artist pick, the Release Countdown and About
                   (spotifyglass.redesign.artist.hide.pick, .countdown, .about). Each is told apart by the identifier
