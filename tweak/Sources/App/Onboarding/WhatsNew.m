@@ -26,7 +26,7 @@ NSArray<SGUpdateChange *> *SGWhatsNewChanges(void) {
 // release; keep it to the highlights a user would notice, one line each.
 static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
     return @[
-        @{@"version": @"1.0.0-beta.13", @"rows": @[
+        @{@"version": @"1.0.0-beta.14", @"rows": @[
             @[@"rectangle.on.rectangle.angled", @"Album, Playlist and Artist pages",
               @"Full-bleed headers, cover track rows, sticky mini header."],
             @[@"house.fill", @"Home, Search and Library redesigns",

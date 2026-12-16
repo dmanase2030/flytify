@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.0.0-beta.14](https://github.com/dmanase2030/flytify/compare/v1.0.0-beta.13...v1.0.0-beta.14) (2026-12-15)
+
+
+### Features
+
+* Album, Playlist and Artist pages get full-bleed headers, cover track rows and a sticky mini header
+* Home, Search, Library, context menu and Queue redesigns
+* Mod menus restyled to the new design, with Row size, Font size, Glass blur and Mod menu rows settings
+* Background changer: your photo, the playing cover, a color or a gradient behind the app
+* Local files player for music you own, imported from Files
+* Lyrics Text styles, lock screen Artwork looks, Top edge picker, animated covers in lists
+* Appearance preview shows the song actually playing; Your plan row reads Flytify
+* Sharper covers everywhere and a smaller, minimal equalizer chip
+
 ## [1.0.0-beta.13](https://github.com/My-Name-Is-Jeff/vitrine/compare/v1.0.0-beta.12...v1.0.0-beta.13) (2026-10-12)
 
 
