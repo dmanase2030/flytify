@@ -597,7 +597,21 @@ Redesigned:
                   (the first shelf, or the one Cards from names, found in Spotify's feed model before its cells are built, moved above the shortcuts and drawn as large cards in their
                   covers' colors with no heading, the page tinted by the first card) and each shortcut tile as a glass pill
                   in its cover's color with its name in bold on up to two lines; in FLEX builds a meter of each scroll's
-                  frames and the hooks' time (Home.h lists its files)
+                  frames and the hooks' time (Home.h lists its files). Over that, the Home redesign switch
+                  (spotifyglass.redesign.home.redesign, on until switched off, the Home page's first row; off, Home
+                  as before it): a greeting for the time of day where the tab's name was, the avatar beside it
+                  still opening the drawer, a symbol in the accent before each shelf's heading (from what the
+                  heading says: Recents, Jump back in, mixes, charts, a plain note for a kind not known yet),
+                  Spotify's own Show all in the accent semibold, a rounded panel behind each shelf tinted by its
+                  first cover (Kit/SGRPalette through SGRHomeTintForCover; a shelf whose background view is
+                  Spotify's is left alone, and Top picks keeps the page's color), and the cards staggering in
+                  once, left to right, with a press spring (still under Reduce Motion). Cards from can name
+                  Recents, so recently played gets Top picks' large cards. Hide Home sections is the Home page's
+                  On Home and Shelves switches: Shortcuts, the DJ and one switch per shelf Home has shown in 30
+                  days, each named by its heading (the small line over a title where there is one, so More like
+                  … covers any artist), shown until switched off under
+                  spotifyglass.redesign.home.hide.shelf.<heading>; the identity is the heading's words, so it is
+                  language-bound and a shelf Spotify renames is a new switch
     Search/       the Browse page decluttered to its category cards (an allow list of the list's cells: the watch feed
                   carousels and promos collapse, and the cards move up by the spacing they leave), the header the way Home
                   has it without the camera, and each card as Liquid Glass tinted by its own color, read off the Box's
