@@ -53,6 +53,12 @@ static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
               @"Every menu restyled to the new design: cards, tiles, pink switches."],
             @[@"photo.fill", @"Sharper covers, smaller equalizer",
               @"Library and header covers at full size, minimal playing chip, sticky header fixed."],
+            @[@"photo.on.rectangle.angled", @"Background changer",
+              @"Your photo, the playing cover, a color or a gradient, behind the app."],
+            @[@"play.rectangle.on.rectangle", @"Animated covers everywhere",
+              @"The playing cover moves in the mini player and lists."],
+            @[@"textformat", @"Font size and Glass blur",
+              @"Text scale and frostier or clearer glass, in Appearance."],
         ]},
     ];
 }
@@ -66,7 +72,7 @@ static NSArray<NSArray<NSString *> *> *SGWhatsNewRows(void) {
 }
 
 static UIColor *SGWhatsNewPink(void) {
-    return [UIColor colorWithRed:1.0 green:0.36 blue:0.54 alpha:1.0]; // #ff5c8a
+    return SGPink(); // the chosen accent, pink while none is picked
 }
 
 static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight, UIColor *color) {
