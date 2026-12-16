@@ -16,8 +16,9 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Settings/SGPageStyle.h"
 #import "ContextMenu.h"
+#import "Redesigned/Home/HomePins.h"
 
-static char kBackdropKey, kHeaderCardKey, kTileKey, kTileSymbolKey, kLineKey;
+static char kBackdropKey, kHeaderCardKey, kTileKey, kTileSymbolKey, kLineKey, kPinButtonKey, kPinItemKey;
 
 static void logOnce(NSString *what) {
     static NSMutableSet<NSString *> *logged;
@@ -232,6 +233,76 @@ static void styleRow(UIView *cell) {
              title.text ?: @"", name, destructive ? @", destructive" : @""]);
 }
 
+
+#pragma mark - Pin to Home
+
+// The pill in the sheet's header: Pin to Home, or Unpin from Home when it is pinned already.
+// It sits over the header card's trailing edge; the sheet's own rows under it are untouched,
+// so every Spotify action stays Spotify's. No URI named on the sheet, no pill.
+@interface SGRPinButton : UIButton
+@end
+@implementation SGRPinButton
+- (void)pinTapped {
+    NSDictionary *item = objc_getAssociatedObject(self, &kPinItemKey);
+    if (!item) return;
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGRKeyHomePinsOn];
+    UIImageView *cover = item[@"coverView"];
+    SGRHomePinResult result = SGRHomePinToggle(item[@"uri"], item[@"title"], item[@"subtitle"],
+                                               item[@"artwork"], cover.image);
+    if (result == SGRHomePinFull) {
+        [self setTitle:@"Pin limit reached" forState:UIControlStateNormal];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{ [self refreshPinTitle]; });
+        return;
+    }
+    [self refreshPinTitle];
+}
+- (void)refreshPinTitle {
+    NSDictionary *item = objc_getAssociatedObject(self, &kPinItemKey);
+    BOOL pinned = SGRHomePinIsPinned(item[@"uri"]);
+    [self setTitle:pinned ? @"Unpin from Home" : @"Pin to Home" forState:UIControlStateNormal];
+    [self setImage:[UIImage systemImageNamed:pinned ? @"pin.slash.fill" : @"pin.fill"
+        withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13
+            weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+    [self sizeToFit];
+    CGRect frame = self.frame;
+    frame.size.width += 28;
+    frame.size.height = 34;
+    self.frame = frame;
+}
+@end
+
+static void layoutPinButton(UIViewController *sheet, UIView *view, CGRect cardFrame) {
+    // The hunt walks the sheet's model objects; once a sheet has named its item, later
+    // layout passes keep that answer instead of hunting again every frame.
+    SGRPinButton *existing = objc_getAssociatedObject(view, &kPinButtonKey);
+    NSDictionary *item = existing ? objc_getAssociatedObject(existing, &kPinItemKey) : nil;
+    if (!item) item = SGRHomePinItemInSheet(sheet);
+    SGRPinButton *button = objc_getAssociatedObject(view, &kPinButtonKey);
+    if (!item) { button.hidden = YES; return; }
+    if (!button) {
+        button = [SGRPinButton buttonWithType:UIButtonTypeCustom];
+        button.backgroundColor = SGRAccent();
+        button.tintColor = UIColor.whiteColor;
+        button.titleLabel.font = SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge);
+        button.layer.cornerRadius = 17;
+        button.layer.cornerCurve = kCACornerCurveContinuous;
+        button.imageEdgeInsets = UIEdgeInsetsMake(0, -4, 0, 4);
+        button.titleEdgeInsets = UIEdgeInsetsMake(0, 4, 0, -4);
+        [button addTarget:button action:@selector(pinTapped) forControlEvents:UIControlEventTouchUpInside];
+        objc_setAssociatedObject(view, &kPinButtonKey, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    objc_setAssociatedObject(button, &kPinItemKey, item, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (button.superview != view) [view addSubview:button];
+    else [view bringSubviewToFront:button];
+    button.hidden = NO;
+    [button refreshPinTitle];
+    CGRect frame = button.frame;
+    frame.origin.x = CGRectGetMaxX(cardFrame) - frame.size.width - 10;
+    frame.origin.y = CGRectGetMaxY(cardFrame) - frame.size.height - 10;
+    button.frame = frame;
+}
+
 #pragma mark - the sheet and its header
 
 static void styleSheet(UIViewController *sheet) {
@@ -327,6 +398,7 @@ static void styleSheet(UIViewController *sheet) {
     }];
     headerLabels[0].textColor = SGRPrimary();
     if (headerLabels.count > 1) headerLabels[1].textColor = SGRSecondary();
+    layoutPinButton(sheet, view, cardFrame);
     logOnce([NSString stringWithFormat:@"sheet styled: header %@, %lu rows up",
              NSStringFromCGRect(header), (unsigned long)table.visibleCells.count]);
 }

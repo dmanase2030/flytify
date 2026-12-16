@@ -6,6 +6,8 @@
 #import "Core/SGCore.h"
 #import "Settings/SGModPage.h"
 #import "Home.h"
+#import "HomePins.h"
+#import "Settings/SGPageStyle.h"
 
 static NSString *const kFirstShelf = @"First shelf";
 
@@ -37,13 +39,29 @@ UIViewController *SGRHomeSettingsPage(void) {
     }
     if (!rows.count) [rows addObject:SGStatRow(@"None seen yet", ^NSString *{ return @""; })];
 
+    SGModRow *pins = SGWithTile(SGSwitchRow(@"Pinned on Home",
+        @"Songs, playlists, albums and artists you pin from their menu, up top before Top picks; hold a pinned card to unpin it",
+        SGRKeyHomePinsOn), @"pin.fill",
+        [UIColor colorWithRed:0xFF / 255.0 green:0x5C / 255.0 blue:0x8A / 255.0 alpha:1]);
+    pins.isNew = YES;
+    SGModRow *clearPins = SGActionRow(@"Clear pins", @"Take every pinned card off Home", ^{
+        if (!SGRHomePins().count) return;
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Clear pins?"
+            message:@"Every pinned card comes off Home." preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Cancel" style:UIAlertActionStyleCancel handler:nil]];
+        [alert addAction:[UIAlertAction actionWithTitle:@"Clear" style:UIAlertActionStyleDestructive
+            handler:^(UIAlertAction *action) { SGRHomePinsClear(); }]];
+        [SGTopController() presentViewController:alert animated:YES completion:nil];
+    });
+    clearPins.isNew = YES;
+
     SGModRow *shortcuts = SGWithSymbol(SGShownRow(@"Shortcuts", nil, SGRKeyHomeHideShortcuts), @"square.grid.2x2.fill");
     shortcuts.isNew = YES;
     SGModRow *dj = SGWithSymbol(SGShownRow(@"DJ", nil, SGRKeyHomeHideDJ), @"waveform");
     dj.isNew = YES;
 
     return [[SGModPage alloc] initWithTitle:@"Home" intro:SGRestartNote sections:@[
-        SGNotedSection(nil, @[redesign, look, topPicks, from, colour],
+        SGNotedSection(nil, @[redesign, look, topPicks, pins, clearPins, from, colour],
                        @"A shelf Home does not show today leaves Top picks off until it is back. Cards from can name Recents, so recently played gets the large cards."),
         SGSection(@"Hide Home sections", @[
             shortcuts,

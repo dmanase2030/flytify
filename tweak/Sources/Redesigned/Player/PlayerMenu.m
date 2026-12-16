@@ -14,6 +14,8 @@
 #import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Player.h"
+#import "Redesigned/Home/HomePins.h"
+#import "Shared/Player/SGLastTrack.h"
 
 static __weak UIView *sg_moreButton;   // the ⋯ the sliders' panel comes from
 
@@ -53,6 +55,18 @@ static UIAction *soundMenu(void) {
 
 static NSArray<UIMenuElement *> *playerItems(void) {
     NSMutableArray<UIMenuElement *> *items = [NSMutableArray arrayWithObject:soundMenu()];
+    SGShownTrack *track = SGShownTrackNow();
+    if (track.current && track.uri.length) {
+        BOOL pinned = SGRHomePinIsPinned(track.uri);
+        NSString *uri = track.uri, *title = track.title, *artist = track.artist;
+        NSString *artwork = track.artworkURL.absoluteString;
+        [items addObject:[UIAction actionWithTitle:pinned ? @"Unpin from Home" : @"Pin to Home"
+            image:symbol(pinned ? @"pin.slash.fill" : @"pin.fill") identifier:nil
+            handler:^(UIAction *action) {
+                [NSUserDefaults.standardUserDefaults setBool:YES forKey:SGRKeyHomePinsOn];
+                SGRHomePinToggle(uri, title, artist, artwork, nil);
+            }]];
+    }
     if (SGPlayerMenuOffersAnimatedArtwork()) {
         // Buttons named for what they do, not checkmarks: the HIG's changeable label for a toggled item.
         NSArray<NSArray *> *backgrounds = @[

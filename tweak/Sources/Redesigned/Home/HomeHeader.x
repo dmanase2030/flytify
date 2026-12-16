@@ -21,6 +21,7 @@
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
+#import "HomePins.h"
 
 // Tries at finding the tab's name before settling for the English one: a miss walks the window.
 static const NSUInteger kTitleTries = 8;
@@ -499,6 +500,7 @@ static void layoutHeader(UIViewController *page) {
     CGRect frame = CGRectMake(SGRSideMargin, round(CGRectGetMidY(untransformed(stack)) - height / 2), MAX(0, trailing - SGRSideMargin), height);
     place(title, frame);
     follow(view);
+    SGRHomePinsLayout(view, header, sg_feed);
 
     static dispatch_once_t once;
     dispatch_once(&once, ^{
