@@ -1,7 +1,7 @@
 // Settings: a Mod Settings row at the end of Spotify's settings list opens the mod's own page, its rows
 // grouped by what they are as the system Settings app groups its own, in cards with no headings: what the
 // app looks like (Redesigned UI's switch, Appearance, Tab bar), the screens a page of its own changes
-// (Home & Library in the native look, Player, Lyrics, and Albums and Artists in the redesign), the features
+// (Home & Library in the native look, Player, Lyrics, and Home, Search, Albums and Artists in the redesign), the features
 // that work under either look (Sing, Spatial voice, Audio effects, AutoMix, Live Activity, AirPods gestures, Listening
 // stats), the system's side (Lock screen, Vibrations; Premium, ads & privacy), the advanced pages (Labs, All flags, a
 // searchable list of every flag with an override per flag) and Mod, the build, its updates and links. The
@@ -34,6 +34,7 @@
 #import "App/Onboarding/Onboarding.h"
 #import "Redesigned/Album/Album.h"
 #import "Redesigned/Artist/Artist.h"
+#import "Redesigned/Search/Search.h"
 #import "Pages.h"
 
 static const CGFloat kRowHeight = 56;
@@ -346,7 +347,11 @@ static UIViewController *modSettingsPage(void) {
     SGModRow *redesignedHome = pageRow(@"Home", @"Home in the redesign", @"house.fill",
                                        ^UIViewController *{ return SGRHomeSettingsPage(); });
     redesignedHome.visible = redesigned;
-    [sections addObject:SGSection(@"Screens", @[redesignedHome, home, albums, artists])];
+    SGModRow *search = pageRow(@"Search", @"Search in the redesign", @"magnifyingglass",
+                               ^UIViewController *{ return SGRSearchSettingsPage(); });
+    search.visible = redesigned;
+    search.isNew = YES;
+    [sections addObject:SGSection(@"Screens", @[redesignedHome, search, home, albums, artists])];
 
     // Sing and the audio effects work on the sound, so both looks have them; Audio effects says how many are on.
     SGModRow *sing = pageRow(@"Karaoke", @"Vocals turned down while a song plays", @"mic.fill",
