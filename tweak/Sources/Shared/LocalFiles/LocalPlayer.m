@@ -416,7 +416,7 @@ static void loadLibrary(void (^done)(NSArray<SGLocalTrack *> *tracks)) {
             bounce.duration = 0.45 + i * 0.13;
             bounce.autoreverses = YES;
             bounce.repeatCount = HUGE_VALF;
-            bounce.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInOut];
+            bounce.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
             _bars[i].anchorPoint = CGPointMake(0.5, 1);
             [_bars[i] addAnimation:bounce forKey:@"eq"];
         }
