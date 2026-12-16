@@ -907,6 +907,18 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
                                   SGRKeyCoverSize, @[@"Small", @"Medium", @"Large"], 1);
     cover.choiceNotes = @[@"A step smaller than shipped", @"As shipped", @"A step larger than shipped"];
     cover.isNew = YES;
+    // Row size scales a list row whole -- cover, title, subtitle, padding -- in the mod menus
+    // and across the redesign's lists (Settings/SGPageStyle.h, Kit/SGRModMenuRows.x). 110 as
+    // shipped now, a step bigger than the menus were. Read as rows lay out; restart offered
+    // for the rows already standing.
+    SGModRow *rowSize = SGSliderRow(@"Row size", @"Cover, text and padding in list rows and menus",
+                                    80, 140, 5,
+                                    ^double { return SGRowSizeScale() * 100; },
+                                    ^(double value) { SGSetInt(SGKeyRowSize, (NSInteger)value); },
+                                    ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f%%", value]; });
+    rowSize.isNew = YES;
+    SGModRow *modRows = SGSwitchRow(@"Mod menu rows", @"List rows as grouped cards, like the mod menus", SGKeyModMenuRows);
+    modRows.isNew = YES;
     // Tap feedback on the redesign's buttons, rows and tab bar (SGRHaptics.h), read on every
     // tap: both rows apply at once, and a strength pick is felt as it is made.
     SGModRow *haptics = SGSwitchRow(@"Haptics", @"A tap on buttons, rows and the tab bar", SGRKeyHaptics);
@@ -922,6 +934,8 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
         SGWithSymbol(colour, @"eyedropper"),
         SGWithTile(radius, @"rectangle.roundedtop", UIColor.systemPinkColor),
         SGWithTile(cover, @"photo.on.rectangle", UIColor.systemPinkColor),
+        SGWithTile(rowSize, @"textformat.size", UIColor.systemPinkColor),
+        SGWithTile(modRows, @"rectangle.stack.fill", UIColor.systemPinkColor),
         SGWithTile(haptics, @"hand.tap", UIColor.systemPinkColor),
         SGWithTile(strength, @"waveform", UIColor.systemPinkColor),
         SGWithSymbol(SGOptionRow(@"Plain checkmark", @"A saved song's tick without its circle, in the accent", SGRKeyPlainCheck), @"checkmark"),

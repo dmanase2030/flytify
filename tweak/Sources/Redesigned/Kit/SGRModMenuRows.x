@@ -1,0 +1,117 @@
+// Mod menu rows: every list row in the redesign wears the Mod Settings menus' grouped card look --
+// a flat #1c1c1e card with the corner-radius setting's corners, inset from the page edges, the
+// cover as a rounded tile, title over gray subtitle -- and the Row size setting scales cover,
+// text and padding together. One pass over row-shaped cells (Home shelves' list rows, Search
+// results and recents, Library, Album/Playlist/Artist tracks and Popular, Queue, Liked Songs,
+// podcast and episode rows, profile and follower lists, context menu rows), rather than a
+// painter per page: a cell 44 to 112pt tall and a page wide, holding a label, is a row. Grid
+// cards, headers, the player, lyrics and the mod's own pages are not rows by that measure and
+// keep their own look. Off (Appearance) restores Spotify's plain rows: the card hides and text
+// and covers return to their shipped sizes. Paint only; every tap stays Spotify's.
+#import "Core/SGCore.h"
+#import "SGRKit.h"
+
+static char kCardKey, kBaseFontKey, kBusyKey;
+
+static BOOL rowShaped(UIView *cell) {
+    if (!SGRModMenuRowsOn() && SGRRowSizeScale() == 1) return NO;
+    CGSize size = cell.bounds.size;
+    if (size.width < 280 || size.height < 44 || size.height > 112 || !cell.window) return NO;
+    NSString *name = NSStringFromClass(cell.class);
+    if ([name containsString:@"SGMod"] || [name containsString:@"SGPage"] ||
+        [name containsString:@"SGLocal"] || [name containsString:@"TabBar"] ||
+        [name containsString:@"NowPlaying"] || [name containsString:@"Lyrics"]) return NO;
+    __block BOOL label = NO;
+    SGForEachView(cell, ^(UIView *v) {
+        if ([v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length) label = YES;
+    });
+    return label;
+}
+
+static void styleRow(UIView *cell, UIView *content) {
+    if ([objc_getAssociatedObject(cell, &kBusyKey) boolValue]) return;
+    if (!rowShaped(cell)) {
+        UIView *card = objc_getAssociatedObject(cell, &kCardKey);
+        card.hidden = YES;
+        return;
+    }
+    objc_setAssociatedObject(cell, &kBusyKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    CGFloat scale = SGRRowSizeScale();
+    if (SGRModMenuRowsOn()) {
+        UIView *card = objc_getAssociatedObject(cell, &kCardKey);
+        if (!card) {
+            card = [UIView new];
+            card.userInteractionEnabled = NO;
+            card.backgroundColor = [UIColor colorWithRed:0x1c / 255.0 green:0x1c / 255.0 blue:0x1e / 255.0 alpha:1];
+            card.layer.cornerCurve = kCACornerCurveContinuous;
+            objc_setAssociatedObject(cell, &kCardKey, card, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        if (card.superview != content) [content insertSubview:card atIndex:0];
+        card.hidden = NO;
+        card.layer.cornerRadius = SGRCornerRadius();
+        CGRect frame = CGRectInset(content.bounds, 12, 3);
+        if (!CGRectEqualToRect(card.frame, frame)) card.frame = frame;
+        cell.backgroundColor = UIColor.clearColor;
+        content.backgroundColor = UIColor.clearColor;
+    } else {
+        UIView *card = objc_getAssociatedObject(cell, &kCardKey);
+        card.hidden = YES;
+    }
+    SGForEachView(content, ^(UIView *v) {
+        if ([v isKindOfClass:UILabel.class]) {
+            UILabel *label = (UILabel *)v;
+            if (!label.text.length || label.font.pointSize < 10 || label.font.pointSize > 22) return;
+            NSNumber *base = objc_getAssociatedObject(label, &kBaseFontKey);
+            if (!base) {
+                // First sight: the size it stands at is the shipped size, unless a page styler
+                // already scaled it this layout, which the row-size default would double. Rows
+                // are styled once per layout either way; the base is kept from then on.
+                base = @(label.font.pointSize);
+                objc_setAssociatedObject(label, &kBaseFontKey, base, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            }
+            CGFloat want = base.doubleValue * scale;
+            if (fabs(label.font.pointSize - want) > 0.1)
+                label.font = [label.font fontWithSize:want];
+        } else if ([v isKindOfClass:UIImageView.class]) {
+            CGSize size = v.bounds.size;
+            if (size.width >= 30 && size.width <= 76 && fabs(size.width - size.height) < 4)
+                SGRApplyRowCoverSize(v);
+        }
+    });
+    objc_setAssociatedObject(cell, &kBusyKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+}
+
+static void highlightRow(UIView *cell, BOOL highlighted) {
+    UIView *card = objc_getAssociatedObject(cell, &kCardKey);
+    if (!card || card.hidden) return;
+    UIColor *pink = [UIColor colorWithRed:1.0 green:0.36 blue:0.54 alpha:1.0];
+    card.backgroundColor = highlighted ? [pink colorWithAlphaComponent:0.22]
+        : [UIColor colorWithRed:0x1c / 255.0 green:0x1c / 255.0 blue:0x1e / 255.0 alpha:1];
+}
+
+%hook UICollectionViewCell
+- (void)layoutSubviews {
+    %orig;
+    if (SGRedesignedUI()) styleRow(self, self.contentView);
+}
+- (void)setHighlighted:(BOOL)highlighted {
+    %orig;
+    if (SGRedesignedUI()) highlightRow(self, highlighted);
+}
+%end
+
+%hook UITableViewCell
+- (void)layoutSubviews {
+    %orig;
+    if (SGRedesignedUI()) styleRow(self, self.contentView);
+}
+- (void)setHighlighted:(BOOL)highlighted animated:(BOOL)animated {
+    %orig;
+    if (SGRedesignedUI()) highlightRow(self, highlighted);
+}
+%end
+
+%ctor {
+    if (!SGRedesignedUI()) return;
+    %init;
+}

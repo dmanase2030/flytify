@@ -31,7 +31,11 @@ CGFloat SGRRadiusThumbValue(void);    // 6 at the default, a row's thumbnail up 
 // (SGRApplyRowCoverSize, called from the layout pass that already styles the row); a cover the
 // Kit lays out takes SGRRowCoverScale on its side instead. Read on every call.
 #define SGRKeyCoverSize @"spotifyglass.redesign.coverSize"
-CGFloat SGRRowCoverScale(void);              // 0.8, 1 or 1.2
+CGFloat SGRRowCoverScale(void);              // cover size and row size together
+// Row size (Appearance, Settings/SGPageStyle.h owns the keys): 0.8 to 1.4, 1.1 as shipped now,
+// scaling a list row's cover, title, subtitle and padding together, mod menus included.
+CGFloat SGRRowSizeScale(void);
+BOOL SGRModMenuRowsOn(void);
 void SGRApplyRowCoverSize(UIView *cover);    // nil-safe; Medium is the identity
 extern const CGFloat SGRGlassCircleSize; // 44, a round glass behind a top bar button
 extern const CGFloat SGRActionHeight;    // 48, a button of the action row under a hero

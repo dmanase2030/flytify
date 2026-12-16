@@ -2,6 +2,7 @@
 #import "Core/SGCore.h"
 #import "SGRTokens.h"
 #import "SGRAccent.h"
+#import "Settings/SGPageStyle.h"
 
 const CGFloat SGRSideMargin = 16;
 const CGFloat SGRGrid = 8;
@@ -18,19 +19,23 @@ CGFloat SGRRadiusCardValue(void) { return SGRCornerRadius(); }
 CGFloat SGRRadiusCoverValue(void) { return 8 * SGRRadiusScale(); }
 CGFloat SGRRadiusThumbValue(void) { return 6 * SGRRadiusScale(); }
 
+CGFloat SGRRowSizeScale(void) { return SGRowSizeScale(); }
+BOOL SGRModMenuRowsOn(void) { return SGModMenuRowsOn(); }
+
 CGFloat SGRRowCoverScale(void) {
+    CGFloat cover;
     switch (SGInt(SGRKeyCoverSize, 1)) {
-        case 0: return 0.8;
-        case 2: return 1.2;
-        default: return 1;
+        case 0: cover = 0.8; break;
+        case 2: cover = 1.2; break;
+        default: cover = 1; break;
     }
+    return cover * SGRRowSizeScale();
 }
 
 void SGRApplyRowCoverSize(UIView *cover) {
     if (!cover) return;
     CGFloat scale = SGRRowCoverScale();
-    CGAffineTransform transform = scale == 1 ? CGAffineTransformIdentity
-                                            : CGAffineTransformMakeScale(scale, scale);
+    CGAffineTransform transform = CGAffineTransformMakeScale(scale, scale);
     if (!CGAffineTransformEqualToTransform(cover.transform, transform)) cover.transform = transform;
 }
 const CGFloat SGRGlassCircleSize = 44;
