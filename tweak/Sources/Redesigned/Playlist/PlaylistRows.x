@@ -1,5 +1,7 @@
 // Playlist redesign: the track rows on the field, the way the Music app has them -- no surface of their own,
-// artwork with rounded corners, and a hairline from the text's edge between one row and the next.
+// the track's cover at the leading edge with rounded corners (Dieu, 2026-12-15: the Favorite Songs layout,
+// cover then title and artist, no number), the playing track's equalizer a small chip on its cover, and a
+// hairline from the text's edge between one row and the next.
 //
 // Tree (trees/clean/playlist/02.txt:164-247): a cell id=Playlist.ItemCell holds an Encore.ListRow painted the
 // base surface, and in it Encore.ImageView 48x48 (the artwork), Track.Row.Content.Title,
@@ -83,10 +85,11 @@ static void applyRow(UIView *cell) {
         if (![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
     });
 
-    // Numbered rows, the screenshot's layout: the number (or the playing equalizer) where the
-    // thumbnail sat, the playing title in the accent. The artwork goes by alpha, put back on reuse.
+    // The cover stays, at the cover-size setting's scale; the playing track's equalizer
+    // is the Kit's small chip on it, and its title takes the accent.
     if (art) {
-        if (art.alpha != 0) art.alpha = 0;
+        if (art.alpha != 1) art.alpha = 1;
+        SGRApplyRowCoverSize(art);
         NSInteger number = 0;
         for (UIView *v = cell.superview; v && !number; v = v.superview) {
             if ([v isKindOfClass:UICollectionView.class]) {
@@ -106,7 +109,7 @@ static void applyRow(UIView *cell) {
             BOOL paused = NO;
             BOOL playing = SGRRowIsPlaying(title.text, artist.text, &paused);
             CGRect frame = [row convertRect:art.bounds fromView:art];
-            SGRDecorateTrackRow(cell, &kDecorKey, row, frame, number, playing, paused, title,
+            SGRDecorateTrackRow(cell, &kDecorKey, row, frame, 0, playing, paused, title,
                                 number <= 12 ? number - 1 : -1);
         }
     }
