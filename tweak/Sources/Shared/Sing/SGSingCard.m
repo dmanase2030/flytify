@@ -228,6 +228,8 @@ static CGFloat height(float rms) {
     [_card addSubview:_column];
 
     _stops = [[UISegmentedControl alloc] initWithItems:@[@"Sing along", @"Original", @"Vocals only"]];
+
+    SGStyleSegmented(_stops);
     [_stops addTarget:self action:@selector(stopPicked) forControlEvents:UIControlEventValueChanged];
     [self addSubview:_stops];
 

@@ -560,6 +560,7 @@ static UIButton *barButton(NSString *symbol, CGFloat size, id target, SEL action
     _search.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [header addSubview:_search];
     _sort = [[UISegmentedControl alloc] initWithItems:@[@"Title", @"Artist", @"Recent"]];
+    SGStyleSegmented(_sort);
     _sort.frame = CGRectMake(16, 56, header.bounds.size.width - 32, 32);
     _sort.selectedSegmentIndex = 0;
     _sort.autoresizingMask = UIViewAutoresizingFlexibleWidth;

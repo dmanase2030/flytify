@@ -200,6 +200,7 @@ static void showProblem(UIViewController *page, NSString *title, NSString *messa
 - (void)viewDidLoad {
     [super viewDidLoad];
     _sets = [[UISegmentedControl alloc] initWithItems:@[@"Spotify Encore", @"SF Symbols"]];
+    SGStyleSegmented(_sets);
     _sets.selectedSegmentIndex = _draft.symbols ? 1 : 0;
     [_sets addTarget:self action:@selector(setChanged) forControlEvents:UIControlEventValueChanged];
     self.navigationItem.titleView = _sets;
