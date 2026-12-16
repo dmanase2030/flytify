@@ -26,6 +26,10 @@ import UIKit
 final class SGRHomeFeed: NSObject {
     private static func ivar(_ object: AnyObject, _ name: String) -> AnyObject? {
         guard let ivar = class_getInstanceVariable(type(of: object), name) else { return nil }
+        // object_getIvar is only defined for object ivars: a same-named ivar of another
+        // type in a new Spotify build (a struct, a number, a block) would hand back
+        // its bytes as a pointer. The type encoding of an object ivar starts with @.
+        guard let encoding = ivar_getTypeEncoding(ivar), encoding.pointee == 0x40 /* @ */ else { return nil }
         return object_getIvar(object, ivar) as AnyObject?
     }
 
@@ -49,9 +53,16 @@ final class SGRHomeFeed: NSObject {
     // the line over it ("More like" over "Chief Keef"); with no large part the whole text is the title. A range
     // past the text's end is not this text's, and the whole text is the title.
     static func parts(text: String, large: Range<String.Index>?) -> [String] {
-        guard let large, large.upperBound <= text.endIndex else { return ["", text.trimmingCharacters(in: .whitespaces)] }
-        let small = (text[..<large.lowerBound] + text[large.upperBound...]).trimmingCharacters(in: .whitespaces)
-        return [small, text[large].trimmingCharacters(in: .whitespaces)]
+        // The range is read out of Spotify's model by Mirror: its indices can belong to
+        // another string, sit past this text, or fall mid-character. samePosition(in:)
+        // answers only for a position this text actually has; anything else is not
+        // this text's range, and the whole text is the title.
+        guard let large,
+              let lower = large.lowerBound.samePosition(in: text),
+              let upper = large.upperBound.samePosition(in: text),
+              lower <= upper else { return ["", text.trimmingCharacters(in: .whitespaces)] }
+        let small = (text[..<lower] + text[upper...]).trimmingCharacters(in: .whitespaces)
+        return [small, text[lower..<upper].trimmingCharacters(in: .whitespaces)]
     }
 
     private static func parts(props: Any) -> [String]? {

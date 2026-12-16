@@ -26,12 +26,18 @@ static char kHeadingKey;
 @end
 @implementation SGRHomeHeadingCache
 @end
-static char kCacheKey;
+static char kCacheKey, kMeasureKey;
+// One heading read at a time: the read used to force the shelf to lay out, and that
+// layout asked for the heading again. Nothing here forces layout now (below), and a
+// re-entrant call answers from the cache or not at all rather than recursing.
+static BOOL sg_headingBusy;
 
 // The heading's labels: Spotify's only (the Kit's title in HomeHeadings.x has no identifier), the largest being
 // the title and a smaller one above it the line over it.
 static BOOL headingLabels(UIView *shelf, UILabel **title, UILabel **over) {
-    if (![shelf isKindOfClass:UICollectionView.class]) return NO;
+    if (title) *title = nil;
+    if (over) *over = nil;
+    if (![shelf isKindOfClass:UICollectionView.class] || !title || !over) return NO;
     SGRHomeHeadingCache *cache = objc_getAssociatedObject(shelf, &kCacheKey);
     UILabel *cached = cache.title;
     if (cached && cached.window && [cached.text isEqualToString:cache.text]) {
@@ -39,14 +45,31 @@ static BOOL headingLabels(UIView *shelf, UILabel **title, UILabel **over) {
         *over = cache.over;
         return YES;
     }
-    [shelf layoutIfNeeded];
+    if (sg_headingBusy) return NO;
+    sg_headingBusy = YES;
+    @try {
     UIView *heading = SGRFindByIdentifier(shelf, @"Components.UI.SectionHeadingHome", &kHeadingKey);
-    if (!heading) return NO;
+    if (!heading) {
+        // No layoutIfNeeded: this is asked from inside layout (a cell measuring), and
+        // forcing the shelf's layout there re-enters it. The heading is dequeued on
+        // the shelf's own pass; ask for the cell to be measured again after this pass
+        // instead, capped so a shelf with no heading cannot loop.
+        NSUInteger asks = [objc_getAssociatedObject(shelf, &kMeasureKey) unsignedIntegerValue];
+        if (asks < 5) {
+            objc_setAssociatedObject(shelf, &kMeasureKey, @(asks + 1), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            __weak UIView *weakShelf = shelf;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (weakShelf) SGRHomeMeasureAgain(weakShelf);
+            });
+        }
+        return NO;
+    }
     __block UIView *button = nil;
     SGForEachView(heading, ^(UIView *v) {
         if (!button && [NSStringFromClass(v.class) containsString:@"NoIntrinsicContentSizeButton"]) button = v;
     });
     if (!button) return NO;
+    objc_setAssociatedObject(shelf, &kMeasureKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __block UILabel *largest = nil, *small = nil;
     SGForEachView(button, ^(UIView *v) {
         if (![v isKindOfClass:UILabel.class] || ![v.accessibilityIdentifier containsString:@"Encore.Label"]) return;
@@ -69,6 +92,9 @@ static BOOL headingLabels(UIView *shelf, UILabel **title, UILabel **over) {
         objc_setAssociatedObject(shelf, &kCacheKey, cache, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     return largest != nil;
+    } @finally {
+        sg_headingBusy = NO;
+    }
 }
 
 static NSString *trimmed(UILabel *label) {

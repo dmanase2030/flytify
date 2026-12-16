@@ -110,8 +110,9 @@ static void rim(UIView *surface) {
 // row moved in by what that took off its trailing side.
 static void inset(UIView *square) {
     CGFloat side = square.bounds.size.height;
-    if (side <= kInset * 4) return;
+    if (!isfinite(side) || !isfinite(square.bounds.size.width) || side <= kInset * 4) return;
     CGFloat scale = (side - kInset * 2) / side;
+    if (!isfinite(scale) || scale <= 0 || scale > 1) return;
     CGAffineTransform shrink = CGAffineTransformMakeScale(scale, scale);
     if (!CGAffineTransformEqualToTransform(square.transform, shrink)) square.transform = shrink;
     CALayer *layer = square.layer;
@@ -159,6 +160,7 @@ static void retitle(UIView *tile) {
     if (mine.superview != tile) [tile addSubview:mine];
 
     CGFloat x = CGRectGetMinX([theirs convertRect:theirs.bounds toView:tile]);
+    if (!isfinite(x) || !isfinite(tile.bounds.size.width) || !isfinite(tile.bounds.size.height)) return;
     CGFloat end = tile.bounds.size.width - kTrailing;
     UIView *playing = SGRFindByIdentifier(tile, @"Shortcut.Card.Home.Content.playback", &kPlayingKey);
     if (playing && !playing.hidden) {
@@ -209,7 +211,8 @@ static void refresh(UIView *tile) {
     SGRTileParts *parts = partsOf(tile);
     UIImageView *cover = parts.cover;
     UIView *square = parts.square;
-    if (!cover || !square || square.bounds.size.width < 20 || tile.bounds.size.width <= square.bounds.size.width) return;
+    if (!cover || !square || !isfinite(square.bounds.size.width) || !isfinite(tile.bounds.size.width)
+        || square.bounds.size.width < 20 || tile.bounds.size.width <= square.bounds.size.width) return;
     UIView *surface = surfaceIn(tile, parts.fill);
     inset(square);
     if (SGRHomeLook()) retitle(tile);

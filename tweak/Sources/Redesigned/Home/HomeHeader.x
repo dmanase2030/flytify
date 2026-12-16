@@ -350,38 +350,66 @@ static void riseGlass(UIView *glass, CGAffineTransform transform, CGFloat alpha)
 static void followScroll(UIScrollView *scroll) {
     UILabel *title = sg_header ? objc_getAssociatedObject(sg_header, &kTitleKey) : nil;
     if (!title || !scroll) return;
-    CGFloat scrolled = MAX(0, scroll.contentOffset.y + scroll.adjustedContentInset.top);
+    CGFloat offset = scroll.contentOffset.y + scroll.adjustedContentInset.top;
+    if (!isfinite(offset)) return;   // a NaN offset would poison every transform below
+    CGFloat scrolled = MAX(0, offset);
+    CGFloat titleHeight = title.bounds.size.height;
+    if (!isfinite(titleHeight)) titleHeight = 0;
     CGAffineTransform up = CGAffineTransformMakeTranslation(0, -scrolled);
-    CGFloat alpha = 1 - MIN(1, scrolled / MAX(1, title.bounds.size.height));
+    CGFloat alpha = MAX(0, MIN(1, 1 - MIN(1, scrolled / MAX(1, titleHeight))));
     rise(title, up, alpha);
     riseGlass(objc_getAssociatedObject(sg_header, &kGlassKey), up, alpha);
     rise(objc_getAssociatedObject(sg_header, &kButtonsKey), up, alpha);
     if ([sg_face isDescendantOfView:sg_header]) rise(sg_face, up, alpha);
 }
 
+// The follower holds its feed strongly and is itself held by a static, never by the
+// feed: KVO does not retain its observer, and a feed deallocating with an observer
+// still registered (or the observer deallocating from the feed's associated objects
+// mid-dealloc) is the classic KVO crash. Strong here plus removeObserver on every
+// switch and in dealloc keeps the pair's lifetimes ordered either way round.
 @interface SGRHomeTitleFollower : NSObject
-@property (nonatomic, weak) UIScrollView *scroll;
+@property (nonatomic, strong) UIScrollView *scroll;
+- (void)stop;
 @end
 
-@implementation SGRHomeTitleFollower
+@implementation SGRHomeTitleFollower {
+    BOOL _watching;
+}
+- (void)setScroll:(UIScrollView *)scroll {
+    if (_scroll == scroll) return;
+    [self stop];
+    _scroll = scroll;
+    if (scroll) {
+        [scroll addObserver:self forKeyPath:@"contentOffset" options:0 context:NULL];
+        _watching = YES;
+    }
+}
+- (void)stop {
+    if (_watching && _scroll) [_scroll removeObserver:self forKeyPath:@"contentOffset"];
+    _watching = NO;
+}
 - (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
-    followScroll(self.scroll);
+    if (object != _scroll || ![keyPath isEqualToString:@"contentOffset"]) return;
+    followScroll(_scroll);
+}
+- (void)dealloc {
+    [self stop];
 }
 @end
 
 // The feed: the page's outermost scroll view taller than the pills, found once. Not the tallest: a shelf can grow taller
-// than the page, and a shelf's offset never moves the title. Followed by an observer that lives as long as it does.
-static char kFollowerKey;
+// than the page, and a shelf's offset never moves the title. One follower for the one
+// feed the header follows; a feed that replaces another takes the follower over, and
+// the old feed's observer comes off first.
+static SGRHomeTitleFollower *sg_follower;
 static __weak UIScrollView *sg_feed;
 static __weak UIView *sg_pageView;
 static void followFeed(UIScrollView *feed) {
+    if (!feed) return;
     sg_feed = feed;
-    if (!objc_getAssociatedObject(feed, &kFollowerKey)) {
-        SGRHomeTitleFollower *follower = [SGRHomeTitleFollower new];
-        follower.scroll = feed;
-        [feed addObserver:follower forKeyPath:@"contentOffset" options:0 context:NULL];
-        objc_setAssociatedObject(feed, &kFollowerKey, follower, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
+    if (!sg_follower) sg_follower = [SGRHomeTitleFollower new];
+    if (sg_follower.scroll != feed) sg_follower.scroll = feed;   // removes the old feed's observer
     followScroll(feed);
 }
 

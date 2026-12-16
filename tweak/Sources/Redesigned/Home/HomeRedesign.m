@@ -43,9 +43,19 @@ NSString *SGRHomeShelfSymbol(NSString *identity) {
 
 static char kIconKey, kIconHoldKey, kIconConstraintsKey, kPanelKey, kPanelImageKey, kPanelIdentityKey;
 
+// The label the icon's constraints were built against, weakly: an ASSIGN associated
+// object dangles when Spotify's label goes, and a new label at the same address
+// would then compare equal and keep the old label's constraints.
+@interface SGRHomeWeakLabelBox : NSObject
+@property (nonatomic, weak) UILabel *value;
+@end
+@implementation SGRHomeWeakLabelBox
+@end
+
 // The icon before the title, held on Spotify's label the way the Kit's title is (HomeHeadings.x);
 // returns how far the title moves over for it.
 static CGFloat headingIcon(UIView *button, UILabel *theirs, NSString *identity) {
+    if (!button || !theirs) return 0;
     UIImageView *icon = objc_getAssociatedObject(button, &kIconKey);
     if (!icon) {
         icon = [UIImageView new];
@@ -60,8 +70,13 @@ static CGFloat headingIcon(UIView *button, UILabel *theirs, NSString *identity) 
     UIImage *image = [UIImage systemImageNamed:SGRHomeShelfSymbol(identity) withConfiguration:config];
     if (icon.image != image) icon.image = image;
     icon.tintColor = SGRAccent();
-    if (objc_getAssociatedObject(button, &kIconHoldKey) != theirs) {
-        objc_setAssociatedObject(button, &kIconHoldKey, theirs, OBJC_ASSOCIATION_ASSIGN);
+    SGRHomeWeakLabelBox *hold = objc_getAssociatedObject(button, &kIconHoldKey);
+    if (!hold) {
+        hold = [SGRHomeWeakLabelBox new];
+        objc_setAssociatedObject(button, &kIconHoldKey, hold, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (hold.value != theirs) {
+        hold.value = theirs;
         NSArray<NSLayoutConstraint *> *old = objc_getAssociatedObject(button, &kIconConstraintsKey);
         if (old) [NSLayoutConstraint deactivateConstraints:old];
         NSArray<NSLayoutConstraint *> *constraints = @[
