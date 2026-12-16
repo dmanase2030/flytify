@@ -325,6 +325,172 @@ void SGPickColor(NSString *title, NSInteger initial, void (^picked)(NSInteger rg
     [SGTopController() presentViewController:nav animated:YES completion:nil];
 }
 
+// The Top edge picker: three mini phone tops, Blur / Solid / Off, the picked one ringed in
+// pink with a check. The mode is read at launch by each look's EdgeEffect copy, so a pick
+// that changes it offers the restart, once per visit to this page.
+static NSArray<NSString *> *topEdgeNames(void) { return @[@"Blur", @"Solid", @"Off"]; }
+
+@interface SGTopEdgePage : SGPage
+- (instancetype)initWithKey:(NSString *)key;
+@end
+
+@implementation SGTopEdgePage {
+    NSString *_key;
+    NSMutableArray<UIButton *> *_cards;
+    BOOL _prompted;
+}
+
+- (instancetype)initWithKey:(NSString *)key {
+    if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
+    self.title = @"Top edge";
+    _key = key;
+    _cards = [NSMutableArray array];
+    return self;
+}
+
+- (NSInteger)mode {
+    NSInteger mode = SGInt(_key, 0);
+    return mode < 0 || mode > 2 ? 0 : mode;
+}
+
+// One mini phone top: a header bar over song lines, the edge itself drawn the mode's way —
+// Blur fades the lines under a soft band, Solid ends them at a flat dark bar, Off lets them
+// run to the top.
+- (UIView *)previewForMode:(NSInteger)mode {
+    UIView *phone = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 84, 104)];
+    phone.backgroundColor = UIColor.blackColor;
+    phone.layer.cornerRadius = 14;
+    phone.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.18].CGColor;
+    phone.layer.borderWidth = 1;
+    phone.clipsToBounds = YES;
+    phone.userInteractionEnabled = NO;
+    for (NSInteger i = 0; i < 5; i++) {
+        UIView *line = [[UIView alloc] initWithFrame:CGRectMake(10, 30 + i * 15, i % 2 ? 44 : 60, 6)];
+        line.backgroundColor = [UIColor colorWithWhite:1 alpha:i ? 0.22 : 0.45];
+        line.layer.cornerRadius = 3;
+        [phone addSubview:line];
+    }
+    if (mode == 0) {
+        CAGradientLayer *fade = [CAGradientLayer layer];
+        fade.frame = CGRectMake(0, 0, 84, 34);
+        fade.colors = @[(id)[UIColor colorWithWhite:0 alpha:0.92].CGColor,
+                        (id)[UIColor colorWithWhite:0 alpha:0].CGColor];
+        [phone.layer addSublayer:fade];
+    } else if (mode == 1) {
+        UIView *bar = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 84, 24)];
+        bar.backgroundColor = [UIColor colorWithWhite:0.11 alpha:1];
+        [phone addSubview:bar];
+        UIView *hairline = [[UIView alloc] initWithFrame:CGRectMake(0, 24, 84, 0.5)];
+        hairline.backgroundColor = [UIColor colorWithWhite:1 alpha:0.2];
+        [phone addSubview:hairline];
+    }
+    UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(10, 4, 64, 16)];
+    title.text = @"Home";
+    title.font = [UIFont systemFontOfSize:11 weight:UIFontWeightBold];
+    title.textColor = UIColor.whiteColor;
+    [phone addSubview:title];
+    return phone;
+}
+
+- (void)refreshCards {
+    NSInteger mode = [self mode];
+    UIColor *pink = [UIColor colorWithRed:0xFF / 255.0 green:0x5C / 255.0 blue:0x8A / 255.0 alpha:1];
+    [_cards enumerateObjectsUsingBlock:^(UIButton *card, NSUInteger i, BOOL *stop) {
+        BOOL picked = (NSInteger)i == mode;
+        card.layer.borderColor = picked ? pink.CGColor : [UIColor colorWithWhite:1 alpha:0.12].CGColor;
+        card.layer.borderWidth = picked ? 2 : 1;
+        card.accessibilityTraits = UIAccessibilityTraitButton | (picked ? UIAccessibilityTraitSelected : 0);
+        UIImageView *check = [card viewWithTag:7];
+        check.hidden = !picked;
+    }];
+}
+
+- (void)picked:(UIButton *)card {
+    NSInteger mode = (NSInteger)[_cards indexOfObject:card];
+    if (mode == NSNotFound || mode == [self mode]) return;
+    SGSetInt(_key, mode);
+    [self refreshCards];
+    if (!_prompted) {
+        _prompted = YES;
+        SGPresentRestartPrompt(self, @"Top edge");
+    }
+}
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 196)];
+    UILabel *note = [[UILabel alloc] initWithFrame:CGRectMake(20, 8, 280, 34)];
+    note.text = @"How screens end at the top while you scroll. Applies after you restart Spotify; the player keeps no top blur either way.";
+    note.font = SGSubtitleFont();
+    note.textColor = SGGrey();
+    note.numberOfLines = 0;
+    note.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    [header addSubview:note];
+    UIStackView *stack = [[UIStackView alloc] initWithFrame:CGRectMake(16, 50, 288, 138)];
+    stack.axis = UILayoutConstraintAxisHorizontal;
+    stack.distribution = UIStackViewDistributionFillEqually;
+    stack.spacing = 10;
+    stack.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    [topEdgeNames() enumerateObjectsUsingBlock:^(NSString *name, NSUInteger i, BOOL *stop) {
+        UIButton *card = [UIButton buttonWithType:UIButtonTypeCustom];
+        card.backgroundColor = SGCardBackground();
+        card.layer.cornerRadius = 16;
+        card.accessibilityLabel = [@"Top edge " stringByAppendingString:name];
+        UIView *phone = [self previewForMode:(NSInteger)i];
+        phone.frame = CGRectMake(0, 8, 84, 104);
+        phone.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
+        [card addSubview:phone];
+        UILabel *label = [[UILabel alloc] initWithFrame:CGRectMake(0, 114, 84, 18)];
+        label.text = name;
+        label.font = SGTitleFont();
+        label.textColor = UIColor.whiteColor;
+        label.textAlignment = NSTextAlignmentCenter;
+        label.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;
+        [card addSubview:label];
+        UIImageView *check = SGSymbolView(@"checkmark.circle.fill", 17, UIImageSymbolWeightSemibold, 20);
+        check.tintColor = [UIColor colorWithRed:0xFF / 255.0 green:0x5C / 255.0 blue:0x8A / 255.0 alpha:1];
+        check.frame = CGRectMake(58, 4, 20, 20);
+        check.tag = 7;
+        check.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+        [card addSubview:check];
+        [card addTarget:self action:@selector(picked:) forControlEvents:UIControlEventTouchUpInside];
+        [_cards addObject:card];
+        [stack addArrangedSubview:card];
+    }];
+    [header addSubview:stack];
+    self.tableView.tableHeaderView = header;
+    [self refreshCards];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    SGInsetForBars(self.tableView);
+    UIView *header = self.tableView.tableHeaderView;
+    CGFloat width = self.tableView.bounds.size.width;
+    if (header && header.frame.size.width != width) {
+        header.frame = CGRectMake(0, 0, width, header.frame.size.height);
+        self.tableView.tableHeaderView = header;
+    }
+}
+
+- (NSInteger)tableView:(UITableView *)table numberOfRowsInSection:(NSInteger)section { return 0; }
+
+@end
+
+SGModRow *SGTopEdgeRow(NSString *key) {
+    SGModRow *row = SGPageRow(@"Top edge", ^UIViewController *{
+        return [[SGTopEdgePage alloc] initWithKey:key];
+    });
+    row.subtitle = @"How screens end at the top while you scroll";
+    row.value = ^NSString *{
+        NSInteger mode = SGInt(key, 0);
+        return topEdgeNames()[mode < 0 || mode > 2 ? 0 : (NSUInteger)mode];
+    };
+    row.symbol = @"rectangle.topthird.inset.filled";
+    row.isNew = YES;
+    return row;
+}
+
 SGModRow *SGLinkRow(NSString *title, NSString *subtitle, NSString *url) {
     return SGActionRow(title, subtitle, ^{ SGOpenURL(url); });
 }
@@ -1281,6 +1447,7 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
         cell.separatorInset = UIEdgeInsetsMake(0, 16, 0, 0);
     }
     cell.contentConfiguration = content;
+    if (row.isNew) SGMarkCellNew(cell, row.title, row.color);
 
     if (row.key) {
         BOOL locked = flagRowLocked(row);
