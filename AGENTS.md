@@ -25,10 +25,11 @@ can be given. `SGRedesignAvailable()` (`Core/SGUIMode.h`) says whether this OS h
 redesign runs only after a warning that it is untested there (`SGKeyRedesignUntested`, stored by
 `SGSetRedesignedUI` in `App/Pages.m`), and a launch with it that hangs (issue #37) is followed by one in
 the native look with both switches off. The native look's floor is iOS 16.1, which is
-Spotify 9.1.78's own. Flytify is made for Spotify 9.1.78 and supports 9.1.88 and 9.1.90, the daily test build. The install warning
-leaves all three alone. A new version goes in one of the two lists
-in `App/Onboarding/Onboarding.h` (`SGSpotifySupportedVersions`, `SGSpotifyLikelyWorksVersions`), and the warning's text
-and About follow. The IPA build reads
+Spotify 9.1.78's own. Flytify is made for Spotify 9.1.78 and supports 9.1.88 and 9.1.90, the daily test build;
+9.1.92, 9.1.94, 9.1.98, 9.2.0, 9.2.2, 9.2.4 and 9.2.6 likely work but are not device-tested yet, so they are
+not called supported. The install warning leaves both lists alone, and About says "likely works" on the second.
+A new version goes in one of the two lists in `App/Onboarding/Onboarding.h` (`SGSpotifySupportedVersions`,
+`SGSpotifyLikelyWorksVersions`), moves to supported once tested on a phone, and the warning's text and About follow. The IPA build reads
 Spotify's flag table from the IPA it builds, and again when the version changes.
 
 ## Where code goes (`tweak/Sources/`)

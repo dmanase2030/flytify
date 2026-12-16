@@ -5,7 +5,8 @@
 <p align="center">
   <img src="https://img.shields.io/badge/iOS-000000?style=for-the-badge&logo=ios&logoColor=white" alt="iOS">
   <img src="https://img.shields.io/badge/Spotify-9.1.78-1ED760?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify 9.1.78">
-  <img src="https://img.shields.io/badge/9.1.88-supported-555555?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify 9.1.88 supported">
+  <img src="https://img.shields.io/badge/9.1.88--9.1.90-supported-555555?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify 9.1.88 to 9.1.90 supported">
+  <img src="https://img.shields.io/badge/9.1.92--9.2.6-likely_works-555555?style=for-the-badge&logo=spotify&logoColor=white" alt="Spotify 9.1.92 to 9.2.6 likely works">
   <img src="https://img.shields.io/badge/Objective--C-3A95E3?style=for-the-badge&logo=apple&logoColor=white" alt="Objective-C">
   <img src="https://img.shields.io/badge/GitHub_Actions-2671E5?style=for-the-badge&logo=githubactions&logoColor=white" alt="GitHub Actions">
   <img src="https://img.shields.io/badge/License-GPL_v3-blue?style=for-the-badge" alt="GPL-3.0">
@@ -34,7 +35,12 @@ Flytify (formerly Vitrine) is a fork of [spoti.pw](https://github.com/skopevoj/s
 0.21.1 (commit `c790445`, 2026-09-23), the last version released under GPL-3.0, and modified since.
 
 Built and tested on **Spotify 9.1.78**, **Spotify 9.1.88** and **Spotify 9.1.90**.
-The mod hooks Spotify's own classes, which change between releases, so any other version may build and then break.
+**Spotify 9.1.92**, **9.1.94**, **9.1.98**, **9.2.0**, **9.2.2**, **9.2.4** and **9.2.6** likely work, but have not
+been device-tested yet, so they are not called supported; About says "likely works" on those, and neither list
+gets the install warning. The mod hooks Spotify's own classes, which change between releases, so any other
+version may build and then break. On a likely-works version, if a screen looks wrong or Spotify crashes, use
+**Share diagnostics** in Mod Settings → About for a bug report: its log names any Spotify class the mod could
+not find, whose hooks are then inactive.
 
 | | |
 |---|---|
@@ -48,7 +54,9 @@ to Spotify's own screens with everything else the mod adds on top. Both live in 
 
 ## Build it
 
-No IPA is distributed. Bring a decrypted **Spotify 9.1.78**, **9.1.88** or **9.1.90** IPA; you get an unsigned
+No IPA is distributed. Bring a decrypted **Spotify 9.1.78**, **9.1.88** or **9.1.90** IPA (tested), or a
+**9.1.92**, **9.1.94**, **9.1.98**, **9.2.0**, **9.2.2**, **9.2.4** or **9.2.6** IPA (likely works, not yet
+device-tested); you get an unsigned
 `flytify-<mod version>.ipa` to sign with SideStore, Feather or any certificate signer. Releases have no `.deb`:
 injected by hand, the tweak alone misses the app changes the redesign needs (its glass tab bar), the Live
 Activity, Music Haptics in the background and Connect's local discovery, so build the IPA instead.
