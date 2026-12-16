@@ -297,6 +297,9 @@ static void layoutTint(UIView *view) {
         sg_tintView = tint;
         paintTint(tint, NO);
     }
+    // A chosen background is the page's backdrop now; the cover tint gradient over it
+    // would paint the top of Home back to a flat color and hide it.
+    tint.alpha = SGRBackgroundAppliesTo(SGRBackgroundAreaBrowse) ? 0 : 1;
     if (tint.superview != page) [page insertSubview:tint atIndex:0];
     CGRect frame = CGRectMake(0, 0, page.bounds.size.width, kTintHeight);
     if (!CGRectEqualToRect(tint.frame, frame)) tint.frame = frame;

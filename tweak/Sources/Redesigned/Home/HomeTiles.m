@@ -36,10 +36,10 @@ static NSMapTable<UIImage *, UIColor *> *tints(void) {
     return table;
 }
 
+// Not cached: SGRElevated goes translucent while a background is on, and a cached
+// color would keep whichever alpha the first tile happened to be drawn with.
 static UIColor *untinted(void) {
-    static UIColor *color;
-    if (!color) color = SGRElevated(UIColor.blackColor);
-    return color;
+    return SGRElevated(UIColor.blackColor);
 }
 
 @interface SGRTileParts : NSObject
