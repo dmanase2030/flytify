@@ -740,10 +740,15 @@ App:
                    confirmation marks spotifyglass.setup.seen and dismisses, keeping the picks already made; swipe-down
                    skips the same way. An install that already had the welcome tour (spotifyglass.onboarding.seen) never
                    sees setup: it is marked seen silently and What's new keeps its turn. Mod > Replay setup shows it again;
-                   on the first launch of a new version instead, What's new (WhatsNew.m), this version's section of
-                   CHANGELOG.md, which scripts/whats-new.sh writes into a gitignored header at each make (a section
-                   that came over from upstream is left out, so a build without its own has no sheet). The Mod
-                   page offers Replay setup and What's new again. Environment.m says once per install state, a few seconds in, when
+                   on the first load of every new version instead, What's new (WhatsNew.m): flat black, pink accent,
+                   "What's new / Flytify <version>" with the Your plan Flytify pill, highlight rows with icon
+                   tiles, and Start listening. Its rows are curated per version in WhatsNew.m, newest first, and
+                   every release adds an entry at the top of SGWhatsNewEntries; a build with no entry of its own
+                   shows the newest entry rather than nothing (the CHANGELOG.md section scripts/whats-new.sh
+                   writes is only a fallback if the list were empty). Any version change counts, upgrade or
+                   downgrade; same version never reshows. Dismissing the sheet (Start listening or swipe down)
+                   marks spotifyglass.whatsnew.seen; first install shows setup instead and marks it seen, so the
+                   two never stack. The Mod page offers Replay setup and What's new (New badge) again anytime. Environment.m says once per install state, a few seconds in, when
                    EeveeSpotify is injected too (a dyld image named so, or its settings page's Swift class) or Spotify is not the version the mod is
                    supports (SGSpotifySupportedVersions in Onboarding.h: 9.1.78, which it is made for, 9.1.88 and 9.1.90, the tested ones) or likely works on (SGSpotifyLikelyWorksVersions: 9.1.92, 9.1.94, 9.1.98, 9.2.0, 9.2.2, 9.2.4 and 9.2.6, expected to work but not device-tested yet, so About says "likely works" and neither list gets the warning; a version moves to supported once tested on a phone), and when a redesign below iOS 26 did not start, and when the install lacks the app
                    changes the IPA build makes, as with a .deb injected by hand: Spotify's own glass opt-out set (9.1.88's
