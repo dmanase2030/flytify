@@ -54,7 +54,7 @@ static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
             @[@"photo.fill", @"Sharper covers, smaller equalizer",
               @"Library and header covers at full size, minimal playing chip, sticky header fixed."],
             @[@"photo.on.rectangle.angled", @"Background changer",
-              @"Your photo, the playing cover, a color or a gradient, behind the app."],
+              @"Your photo, the playing cover, a color or a gradient, behind Home and the app."],
             @[@"play.rectangle.on.rectangle", @"Animated covers everywhere",
               @"The playing cover moves in the mini player and lists."],
             @[@"textformat", @"Font size and Glass blur",
