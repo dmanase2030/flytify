@@ -7,7 +7,7 @@
 #import "SGRTokens.h"
 
 const CGFloat SGRHeaderInfoBottom = 14;
-const CGFloat SGRHeaderInfoTitleRise = 56;
+const CGFloat SGRHeaderInfoTitleRise = 92;
 
 // The text kSide in from the edges; Play at least kPlayWidth wide, the Music app's; the gaps between.
 static const CGFloat kSide = 20, kPlayWidth = 148, kRowSpacing = 16, kRowAbove = 16, kAboutAbove = 14;
@@ -162,6 +162,17 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     return CGSizeMake(round(image.width * scale), round(image.height * scale));
 }
 
+- (void)setOnCover:(BOOL)onCover {
+    if (_onCover == onCover) return;
+    _onCover = onCover;
+    _creator.textColor = onCover ? [UIColor colorWithWhite:1 alpha:0.88] : SGRSecondary();
+    _length.textColor = onCover ? [UIColor colorWithWhite:1 alpha:0.72] : SGRTertiary();
+    for (UILabel *label in @[_title, _creator, _length]) {
+        label.shadowColor = onCover ? [UIColor colorWithWhite:0 alpha:0.38] : nil;
+        label.shadowOffset = onCover ? CGSizeMake(0, 1) : CGSizeZero;
+    }
+}
+
 - (BOOL)showTitle:(NSString *)title creator:(NSString *)creator length:(NSString *)length about:(NSString *)about {
     BOOL changed = NO;
     changed |= setText(_title, title);
@@ -220,6 +231,19 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     if (!_creator.userInteractionEnabled || _creator.hidden) return nil;
     CGRect line = _picture.hidden ? _creator.frame : CGRectUnion(_creator.frame, _picture.frame);
     return CGRectContainsPoint(CGRectInset(line, -8, -6), point) ? _creator : nil;
+}
+
+- (void)setRoundPlay:(BOOL)roundPlay {
+    _roundPlay = roundPlay;
+    _play.glyphOnly = roundPlay;
+    [self setNeedsLayout];
+}
+
+- (void)setLeadingSymbol:(NSString *)leadingSymbol {
+    _leadingSymbol = [leadingSymbol copy];
+    _shuffle.symbolOverride = leadingSymbol;
+    _shuffle.glyphColor = SGRPrimary();
+    _shuffle.onGlyphColor = leadingSymbol ? nil : SGRAccent();
 }
 
 - (void)showShuffle:(UIView *)shuffle play:(UIView *)play trailing:(UIView *)trailing
@@ -315,9 +339,12 @@ UIImageView *SGRCreatorPicture(UIView *root) {
     // Play on the middle of the page, the other two hung off its sides, so it holds its place whether both
     // are there or not.
     CGFloat side = SGRActionHeight;
-    // As wide as its word, short of pushing the other two off the page.
-    CGFloat playWidth = MIN(MAX(kPlayWidth, [_play sgr_width]), width - 2 * (kSide + side + kRowSpacing));
-    CGRect play = CGRectMake(round((width - playWidth) / 2), y, playWidth, side);
+    // As wide as its word, short of pushing the other two off the page. Round, it is a disc a
+    // little taller than the row, centered on it.
+    CGFloat playWidth = _roundPlay ? side + 8
+                        : MIN(MAX(kPlayWidth, [_play sgr_width]), width - 2 * (kSide + side + kRowSpacing));
+    CGRect play = CGRectMake(round((width - playWidth) / 2), y - (_roundPlay ? 4 : 0), playWidth,
+                             _roundPlay ? side + 8 : side);
     _play.frame = play;
     _shuffle.frame = CGRectMake(CGRectGetMinX(play) - kRowSpacing - side, y, side, side);
     _trailing.frame = CGRectMake(CGRectGetMaxX(play) + kRowSpacing, y, side, side);

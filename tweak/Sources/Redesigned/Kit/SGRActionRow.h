@@ -21,6 +21,8 @@
 @property (nonatomic, copy) UIColor *fillColor;
 // The glyph's and the word's color; nil is the accent.
 @property (nonatomic, copy) UIColor *contentColor;
+// A round Play button instead of a capsule: the glyph alone, centered, no word.
+@property (nonatomic) BOOL glyphOnly;
 // Takes the glyph, the word and the language from `source`, and follows the glyph as Spotify swaps it
 // (play becoming pause) without the header laying out again. Cheap to call again on every pass.
 - (void)feedFrom:(UIView *)source;
@@ -34,6 +36,9 @@
 @property (nonatomic, weak, readonly) UIView *source;
 // Drawn, in white, when Spotify's button has no image view to copy (a glyph it draws itself).
 @property (nonatomic, strong) UIImage *fallbackGlyph;
+// Draw this SF Symbol instead of copying the source's glyph (the artist page's about button, whose
+// Spotify glyph is an explore compass): the tap still fires the source.
+@property (nonatomic, copy) NSString *symbolOverride;
 // The color to draw the mirrored glyph in, whatever color Spotify drew it. nil, the default, keeps
 // Spotify's -- which is what a glyph that says something by its color needs (shuffle turns the accent
 // color while it is on). Set it for a glyph whose color is only the weight Spotify gave the control it

@@ -18,7 +18,7 @@
 #import <UIKit/UIKit.h>
 
 extern const CGFloat SGRHeaderInfoBottom;     // 14, under the content
-extern const CGFloat SGRHeaderInfoTitleRise;  // 56, of the content over the picture
+extern const CGFloat SGRHeaderInfoTitleRise;  // 92, of the content over the picture
 
 @interface SGRHeaderInfo : UIView
 // YES when anything shown changed. nil or empty hides that line.
@@ -52,6 +52,14 @@ extern const CGFloat SGRHeaderInfoTitleRise;  // 56, of the content over the pic
 // Where the content starts, from the top; 0 keeps it on the bottom edge. Content that would then run past the
 // bottom goes back on the bottom edge.
 @property (nonatomic) CGFloat pinnedTop;
+// The content sits on the cover itself rather than on the field's tint: the creator and length lines
+// brighten and every line takes a soft shadow, so the text stays readable on a bright cover without
+// a scrim darkening the whole picture. Off, the field's own contrast is already enough.
+@property (nonatomic) BOOL onCover;
+// The artist page's row: a big round white Play in the middle instead of the capsule, and the
+// leading button drawn as this SF Symbol (about) firing whatever control is handed in as shuffle.
+@property (nonatomic) BOOL roundPlay;
+@property (nonatomic, copy) NSString *leadingSymbol;
 @end
 
 // The image view of the leading face on Spotify's creator line `root` -- the playlist header's collaborators

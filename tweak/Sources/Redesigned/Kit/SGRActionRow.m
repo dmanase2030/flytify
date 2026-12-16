@@ -86,7 +86,9 @@ static NSString *wordIn(UIView *button) {
         SGRGlassCapsuleInside(self, &kCapsuleGlassKey, bounds.size, YES);
     }
     // Given more room than the word asks for, the glyph and the word stay together in the middle.
-    CGFloat lead = kCapsuleLead + MAX(0, round((bounds.size.width - [self sgr_width]) / 2));
+    _title.hidden = self.glyphOnly;
+    CGFloat lead = self.glyphOnly ? round((bounds.size.width - kGlyphSide) / 2)
+                                  : kCapsuleLead + MAX(0, round((bounds.size.width - [self sgr_width]) / 2));
     _glyph.frame = CGRectMake(lead, round((bounds.size.height - kGlyphSide) / 2), kGlyphSide, kGlyphSide);
     // Spotify's glyph comes on a 48pt canvas and is scaled down into the frame; one drawn tight is shown at
     // its own size instead of blown up to fill it.
@@ -123,7 +125,16 @@ static NSString *wordIn(UIView *button) {
     if (![_glyph.tintColor isEqual:content]) _glyph.tintColor = content;
 
     if (glyph.image && _glyph.image != glyph.image) {
-        _glyph.image = [glyph.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+        UIImage *next = [glyph.image imageWithRenderingMode:UIImageRenderingModeAlwaysTemplate];
+        // Play becoming Pause (and the word with it) crossfades in place rather than cutting, so the
+        // pill morphs between its two states. The first glyph, and Reduce Motion, set at once.
+        if (_glyph.image && self.window && !SGRReduceMotion()) {
+            [UIView transitionWithView:self duration:0.22
+                               options:UIViewAnimationOptionTransitionCrossDissolve
+                            animations:^{ self->_glyph.image = next; } completion:nil];
+        } else {
+            _glyph.image = next;
+        }
         static dispatch_once_t once;
         dispatch_once(&once, ^{
             SGLog(@"redesign kit: play glyph %@ from %@, word \"%@\"", NSStringFromCGSize(glyph.image.size),
@@ -345,6 +356,14 @@ static BOOL indicatorOn(UIView *button, BOOL *found) {
     if ([self sgr_feedDownloadFrom:source]) return;
     if ([self sgr_feedAddToFrom:source]) return;
 
+    if (self.symbolOverride) {
+        UIImage *symbol = [UIImage systemImageNamed:self.symbolOverride];
+        if (_glyph.image != symbol) _glyph.image = symbol;
+        _glyph.tintColor = self.glyphColor ?: SGRPrimary();
+        NSString *label = source.accessibilityLabel ?: wordIn(source);
+        if (label && ![self.accessibilityLabel isEqualToString:label]) self.accessibilityLabel = label;
+        return;
+    }
     UIImageView *glyph = glyphIn(source, 0);
     NSString *word = source.accessibilityLabel ?: wordIn(source);
     if (word && ![self.accessibilityLabel isEqualToString:word]) self.accessibilityLabel = word;
