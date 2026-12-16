@@ -49,6 +49,8 @@ static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
               @"Import music you own from Files and play it here."],
             @[@"rectangle.stack.fill", @"Mod menu rows, Row size",
               @"Grouped card rows everywhere, sized how you like."],
+            @[@"slider.horizontal.3", @"Mod menus, mockup-matched",
+              @"Every menu restyled to the new design: cards, tiles, pink switches."],
             @[@"photo.fill", @"Sharper covers, smaller equalizer",
               @"Library and header covers at full size, minimal playing chip, sticky header fixed."],
         ]},
