@@ -560,9 +560,28 @@ static BOOL isSettingsRoot(UIViewController *list) {
     return YES;
 }
 
+// The plan is named in two places: the drawer's Your plan pill badge and the Your plan row at
+// the top of Spotify's settings list. Both read Flytify instead: the app running is the mod,
+// whatever the plan. Display text only; the account and its plan are untouched. Cells are
+// recycled and Spotify rewrites the label when it fills one, so this runs on every layout and
+// only writes when the text is not already Flytify. The walk is limited to the hierarchy handed
+// in (the drawer's list, a settings screen's own view), so the same words elsewhere in the app
+// are left alone.
+static void relabelPlanBadge(UIView *hierarchy) {
+    SGForEachView(hierarchy, ^(UIView *v) {
+        if (![v isKindOfClass:UILabel.class]) return;
+        UILabel *label = (UILabel *)v;
+        if ([label.text isEqualToString:@"Spotify Free"] || [label.text isEqualToString:@"Spotify Premium"])
+            label.text = @"Flytify";
+    });
+}
+
 %hook _TtC21Settings_PlatformImpl26SettingsListViewController
 - (void)viewDidLayoutSubviews {
     %orig;
+    // Every settings page, not only the root: the Your plan row is on the root, and the page it
+    // opens names the plan again. The walk stays inside this screen's own view.
+    relabelPlanBadge(((UIViewController *)self).view);
     BOOL root = isSettingsRoot((UIViewController *)self);
     for (UIView *sub in ((UIViewController *)self).view.subviews) {
         if (![sub isKindOfClass:UICollectionView.class]) continue;
@@ -588,19 +607,6 @@ static BOOL isSettingsRoot(UIViewController *list) {
 // looked up at launch, so the list gets its row on its first layout, even before its controller's.
 static NSString *const kDrawerList = @"_TtC23SideDrawer_ListPageImplP33_1D8CA7A9CC41E8D184AF8B9AAE4E684E28SideDrawerListCollectionView";
 static Class sg_drawerList;
-
-// The drawer's first cell is Your plan, its pill badge naming the account's plan. The badge reads
-// Flytify instead: the app running is the mod, whatever the plan. Display text only; the account
-// and its plan are untouched. Cells are recycled and Spotify rewrites the badge when it fills one,
-// so this runs on every layout of the list and only writes when the text is not already Flytify.
-static void relabelPlanBadge(UICollectionView *list) {
-    SGForEachView(list, ^(UIView *v) {
-        if (![v isKindOfClass:UILabel.class]) return;
-        UILabel *label = (UILabel *)v;
-        if ([label.text isEqualToString:@"Spotify Free"] || [label.text isEqualToString:@"Spotify Premium"])
-            label.text = @"Flytify";
-    });
-}
 
 // Spotify can take the list's subviews away and fill it again while keeping the list itself, so a
 // row that has lost its place is put back rather than a second one made.
