@@ -530,7 +530,31 @@ Redesigned:
                   to when it is below the fold); a row that pushes a page shows the sheet on that page, one that
                   presents a sheet of its own (Sleep timer) leaves that sheet as Spotify's and the card goes unseen,
                   and a close with no pick dismisses the hidden sheet. Checked in the simulator against
-                  harness/system-menu/
+                  harness/system-menu/. Over that, the Context menu redesign switch
+                  (spotifyglass.redesign.contextMenu.redesign, on until switched off, the Context menus
+                  page's first row; off, the long-press sheet as it was before it, the system menu above
+                  either way): the menu a long press on a song, album, artist or playlist opens keeps
+                  Spotify's sheet and restyles it in place (ContextMenuCard.x), so every action stays
+                  Spotify's and none is dropped -- the header over the rows (the cover at the thumbnail
+                  radius, the title, the artist or kind under it) on a flat card of its own, each row's
+                  glyph under a monochrome tile with an SF Symbol picked from the row's title, a
+                  destructive row (remove, delete, block) red in tile and title, hairlines from the
+                  titles' leading edge, and glass behind the sheet, flat in the Mod Settings card color
+                  under Reduce Transparency. A sheet the takeover above is holding unseen is left alone;
+                  one it shows again after a pick is styled like any other
+    Queue/        Spotify's queue sheet (the bottom sheet queue the glass design forces) drawn the
+                  redesign's way under the Queue redesign switch (spotifyglass.redesign.queue.redesign,
+                  on until switched off, the Queue page's first row; off, the queue as it was before
+                  it): each row on a glass card (flat under Reduce Transparency) with its cover at the
+                  thumbnail radius, the playing track's title in the accent with the equalizer bars over
+                  its cover, still under Reduce Motion and while paused, a visible drag handle at the
+                  trailing edge over Spotify's own grip, and the Now playing and Next up headings and a
+                  Clear queue control, where Spotify shows one, in the redesign's colors. Paint only: the
+                  tracks, their order, the reorder drag, swipe to remove and clearing stay Spotify's own
+                  actions, and no control is added -- there is no recorded tree of the queue sheet, so a
+                  row is known by shape (cover, title, subtitle) inside a hierarchy naming the queue,
+                  never the context menu sheet, Search, Your Library or Mod Settings, and the first row
+                  styled is logged (Queue.h lists its files)
     Player/       the redesigned full screen player (Player.h lists its files); its more button opens the system
                   menu (ContextMenu/), Spotify's rows and then Speed, Pitch & Reverb, which opens the sliders and
                   Pitch follows speed in a popover from the ⋯ (SpeedPitchMenu.x), and the backgrounds it can switch
