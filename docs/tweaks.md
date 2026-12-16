@@ -636,6 +636,13 @@ Redesigned:
                   … covers any artist), shown until switched off under
                   spotifyglass.redesign.home.hide.shelf.<heading>; the identity is the heading's words, so it is
                   language-bound and a shelf Spotify renames is a new switch
+                  Pin to Home (Home/HomePins.m, Pinned on Home on the Home page, on until switched off): holding a
+                  song, playlist, album or artist opens its menu with a Pin to Home pill in the header (the player's
+                  menu has the same for the song playing); pinned items, twelve at most, newest first, stand as big
+                  cards under the greeting before Top picks, tap opens the item through Spotify's link dispatcher,
+                  holding a pinned card unpins it. The pins are kept in defaults under
+                  spotifyglass.redesign.home.pins; a sheet that names no URI for its item gets no pill rather than
+                  pinning the wrong thing. Clear pins on the Home page takes them all off.
     Search/       the Browse page decluttered to its category cards (an allow list of the list's cells: the watch feed
                   carousels and promos collapse, and the cards move up by the spacing they leave), the header the way Home
                   has it without the camera, and each card as Liquid Glass tinted by its own color, read off the Box's
