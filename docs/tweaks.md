@@ -1091,3 +1091,19 @@ rows, composing with Row size under a 0.75-1.55 clamp so the pair stays readable
 accent now drives the mod menus' switches, ticks, slider fills, tap highlight and nav tint
 (`SGPink()` reads the look's accent, pink only while none is picked), the mini player's
 progress line, equalizer bars, tab selection and play accents.
+
+## Cover quality, cover style and Listening stats
+
+Row covers are upgraded in place (`SGRUpgradeArtworkInPlace`, called from the mod-menu-row
+pass and Library's own styling): Spotify loads a thumbnail for its shipped size, then Row/Cover
+size draws it larger, which was the soft cover in Library lists and track rows -- the upgrade
+previously ran only on the Library grid overlay and page headers. It re-runs as rows lay out, so
+a small image Spotify sets again on reuse is upgraded again. Appearance > Cover quality
+(`spotifyglass.redesign.coverQuality`: Standard, High default, Max -- Max always fetches the
+largest copy Spotify serves and uses more data), Cover style
+(`spotifyglass.redesign.coverStyle`: Rounded default, Square, Circle, Card, Minimal), Cover
+border (`...coverBorder`) and Cover shadow (`...coverShadow`) shape covers in Library, Search,
+track rows and Home cards where the row pass reaches them. Listening stats leads with a hero card:
+Week/Month/All period picker, big listening time, plays and song count, the last seven days as
+accent bars, day streak and time-of-day share, then Top tracks/artists/albums with rank numbers --
+every number counted from the on-phone log, empty state clean.
