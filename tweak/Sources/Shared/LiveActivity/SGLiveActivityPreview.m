@@ -5,6 +5,7 @@
 #import "Core/SGCore.h"
 #import "LiveActivity.h"
 #import "SGLiveActivityPreview.h"
+#import "Shared/Player/SGLastTrack.h"
 
 static const NSTimeInterval kStep = 3, kFade = 0.35;
 static const CGFloat kTop = 4, kBottom = 16;           // around the slice, inside the table's header
@@ -24,9 +25,10 @@ static UIColor *sampleAccent(void) { return [UIColor colorWithRed:0xD7 / 255.0 g
 static UIFont *font(CGFloat size, UIFontWeight weight) { return [UIFont systemFontOfSize:size weight:weight]; }
 static const CGFloat kHeadline = 17, kTitle3 = 20, kTitle2 = 22, kSubheadline = 15, kFootnote = 13, kCaption = 12, kCaption2 = 11;
 
-// A made-up song.
-static NSString *const kTitle = @"Paper Lanterns", *const kArtist = @"The Quiet Harbor";
-static NSString *const kQuietTitle = @"Low Tide (Interlude)";
+// The song actually playing (or last played), never a made-up one; nothing playing says so.
+static NSString *previewTitle(void) { return SGShownTrackNow().title.length ? SGShownTrackNow().title : @"Nothing playing"; }
+static NSString *previewArtist(void) { return SGShownTrackNow().artist.length ? SGShownTrackNow().artist : @"Play a song and it shows here"; }
+static NSString *const kQuietTitle = @"Nothing playing";
 typedef struct { __unsafe_unretained NSString *line, *next, *translation; } Line;
 static const Line kLines[] = {
     {@"We hung our wishes on paper lanterns", @"and watched them drift across the bay", @"Colgamos nuestros deseos en farolillos de papel"},
@@ -125,8 +127,25 @@ static UIImage *coverImage(void) {
     return image;
 }
 
+static UIImage *realCover(void) {
+    static UIImage *image;
+    static NSString *uri;
+    SGShownTrack *track = SGShownTrackNow();
+    if (!track) { image = nil; uri = nil; return nil; }
+    if (![uri isEqualToString:track.uri]) {
+        uri = track.uri;
+        image = nil;
+        SGShownTrackArtwork(track, ^(UIImage *fetched) { if ([uri isEqualToString:track.uri]) image = fetched; });
+    }
+    return image;
+}
+
 static UIView *cover(CGFloat side) {
-    UIImageView *view = [[UIImageView alloc] initWithImage:coverImage()];
+    UIImage *art = realCover();
+    UIImageView *view = [[UIImageView alloc] initWithImage:art ?: [UIImage systemImageNamed:@"music.note"]];
+    view.contentMode = art ? UIViewContentModeScaleAspectFill : UIViewContentModeCenter;
+    view.tintColor = dim(0.5);
+    view.backgroundColor = idle();
     view.layer.cornerRadius = side / 6;
     view.layer.cornerCurve = kCACornerCurveContinuous;
     view.clipsToBounds = YES;
@@ -180,6 +199,7 @@ static UIView *lyricsView(Look look, NSInteger step) {
     NSTextAlignment edge = look.centered ? NSTextAlignmentCenter : NSTextAlignmentNatural;
     if (step < kLineCount) {
         Line line = kLines[step];
+    if (!SGShownTrackNow()) line = (Line){@"Play a song", @"and its lyrics show here", nil};
         UILabel *sung = label(line.line, lineFont(look), UIColor.whiteColor, 2, edge);
         sung.adjustsFontSizeToFitWidth = YES;
         sung.minimumScaleFactor = 0.7;
@@ -192,14 +212,14 @@ static UIView *lyricsView(Look look, NSInteger step) {
     // track in the lines' size.
     if (look.withoutLyrics == SGLiveActivityWithoutLyricsNote) {
         UIStackView *note = stack(@[label(kQuietTitle, font(kHeadline, UIFontWeightSemibold), UIColor.whiteColor, 1, edge),
-                                    label(kArtist, font(kSubheadline, UIFontWeightMedium), dim(0.6), 1, edge),
+                                    label(previewArtist(), font(kSubheadline, UIFontWeightMedium), dim(0.6), 1, edge),
                                     label(@"No synced lyrics for this song", font(kCaption, UIFontWeightMedium), dim(0.6), 1, edge)],
                                   UILayoutConstraintAxisVertical, 2);
         [note setCustomSpacing:6 afterView:note.arrangedSubviews[1]];
         return note;
     }
     return stack(@[label(kQuietTitle, lineFont(look), UIColor.whiteColor, 1, edge),
-                   label(kArtist, font(kSubheadline, UIFontWeightMedium), dim(0.6), 1, edge)],
+                   label(previewArtist(), font(kSubheadline, UIFontWeightMedium), dim(0.6), 1, edge)],
                  UILayoutConstraintAxisVertical, 2);
 }
 
@@ -253,7 +273,7 @@ static UIView *panelView(Look look, NSInteger tab) {
     switch (tab) {
         case TabControls: {
             UILabel *track = label(nil, nil, nil, 1, NSTextAlignmentNatural);
-            track.attributedText = trackLine(kTitle, kArtist, kSubheadline);
+            track.attributedText = trackLine(previewTitle(), previewArtist(), kSubheadline);
             page = stack(@[track, chipRow(@[chip(@"backward.fill", @"Previous", NO, look), chip(@"pause.fill", @"Pause", NO, look),
                                              chip(@"forward.fill", @"Next", NO, look), chip(@"shuffle", @"Shuffle", YES, look),
                                              chip(@"repeat", @"Repeat", NO, look)], 10)],
