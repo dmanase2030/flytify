@@ -4,7 +4,7 @@
 static UIFont *sg_spotifyFont;
 
 // The dark appearance's secondary label, fixed rather than dynamic so a view that is not set dark reads it too.
-UIColor *SGGrey(void) { return [UIColor colorWithRed:0xEB / 255.0 green:0xEB / 255.0 blue:0xF5 / 255.0 alpha:0.6]; }
+UIColor *SGGrey(void) { return [UIColor colorWithRed:0x8E / 255.0 green:0x8E / 255.0 blue:0x93 / 255.0 alpha:1]; }
 
 // Spotify's typeface at the sizes of its own lists, asked for by name so the app font of Shared/Fonts follows,
 // and the system font before Spotify has registered it. Grown with Dynamic Type through the accessibility
@@ -23,9 +23,11 @@ BOOL SGModMenuRowsOn(void) {
     return [NSUserDefaults.standardUserDefaults objectForKey:SGKeyModMenuRows] == nil
         || [NSUserDefaults.standardUserDefaults boolForKey:SGKeyModMenuRows];
 }
-UIColor *SGPink(void) { return [UIColor colorWithRed:1.0 green:0.36 blue:0.54 alpha:1.0]; }
-UIFont *SGTitleFont(void) { return scaled(UIFontTextStyleBody, 15 * SGRowSizeScale()); }
-UIFont *SGSubtitleFont(void) { return scaled(UIFontTextStyleFootnote, 12 * SGRowSizeScale()); }
+UIColor *SGPink(void) { return [UIColor colorWithRed:0xFF / 255.0 green:0x5C / 255.0 blue:0x8A / 255.0 alpha:1]; }
+UIColor *SGCard2Background(void) { return [UIColor colorWithRed:0x2C / 255.0 green:0x2C / 255.0 blue:0x2E / 255.0 alpha:1]; }
+UIColor *SGLineColor(void) { return [UIColor colorWithRed:0x2C / 255.0 green:0x2C / 255.0 blue:0x2E / 255.0 alpha:1]; }
+UIFont *SGTitleFont(void) { return scaled(UIFontTextStyleBody, 16 * SGRowSizeScale()); }
+UIFont *SGSubtitleFont(void) { return scaled(UIFontTextStyleFootnote, 12.5 * SGRowSizeScale()); }
 UIFont *SGCappedFont(UIFont *font, CGFloat largest) {
     return font.pointSize > largest ? [font fontWithSize:largest] : font;
 }
@@ -467,8 +469,8 @@ UIColor *SGCardBackground(void) { return [UIColor colorWithRed:0x1c / 255.0 gree
 
 // 32pt with a 9pt continuous corner and the glyph at 17pt; a row's title starts 12pt after it,
 // so the separator under a card's rows lines up with the titles, not the tiles.
-const CGFloat SGTileRowInset = 16 + 32 + 12;
-static CGFloat tileSide(void) { return 32 * SGRowSizeScale(); }
+const CGFloat SGTileRowInset = 14 + 30 + 12;
+static CGFloat tileSide(void) { return 30 * SGRowSizeScale(); }
 
 // One monochrome tile for every row: a white SF Symbol on a white-10% rounded square, whatever
 // color the row asked for, so every menu reads as one surface and not a rainbow of Settings
@@ -479,11 +481,11 @@ static UIImage *tileImage(UIImage *glyph, UIColor *glyphColor, UIColor *tileColo
     UIImage *tinted = [glyph imageWithTintColor:glyphColor ?: UIColor.whiteColor
                                   renderingMode:UIImageRenderingModeAlwaysOriginal];
     UIImage *tile = [[[UIGraphicsImageRenderer alloc] initWithSize:box.size] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
-        [(tileColor ?: [UIColor colorWithWhite:1 alpha:0.10]) setFill];
-        [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:9 * SGRowSizeScale()] fill];
+        [(tileColor ?: SGCard2Background()) setFill];
+        [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:8 * SGRowSizeScale()] fill];
         // A wide glyph is fitted inside the square's padding rather than over its edge.
         CGSize size = tinted.size;
-        CGFloat room = 23 * SGRowSizeScale();
+        CGFloat room = 18 * SGRowSizeScale();
         CGFloat fit = size.width && size.height ? MIN(1, MIN(room / size.width, room / size.height)) : 1;
         size = CGSizeMake(size.width * fit, size.height * fit);
         [tinted drawInRect:CGRectMake((box.size.width - size.width) / 2, (box.size.height - size.height) / 2, size.width, size.height)];
@@ -493,7 +495,7 @@ static UIImage *tileImage(UIImage *glyph, UIColor *glyphColor, UIColor *tileColo
 
 UIImage *SGTileImageTinted(NSString *symbol, UIColor *color) {
     (void)color;   // monochrome on purpose, see above
-    return tileImage(symbolImage(symbol, 17 * SGRowSizeScale(), UIImageSymbolWeightMedium), nil, nil);
+    return tileImage(symbolImage(symbol, 18 * SGRowSizeScale(), UIImageSymbolWeightMedium), nil, nil);
 }
 
 UIImage *SGTileImage(NSString *symbol) {
@@ -501,16 +503,16 @@ UIImage *SGTileImage(NSString *symbol) {
 }
 
 UIImage *SGTileImageWithGlyph(UIImage *glyph, UIColor *glyphColor) {
-    return tileImage(glyph ?: symbolImage(nil, 17 * SGRowSizeScale(), UIImageSymbolWeightMedium), glyphColor, nil);
+    return tileImage(glyph ?: symbolImage(nil, 18 * SGRowSizeScale(), UIImageSymbolWeightMedium), glyphColor, nil);
 }
 
 UIImageView *SGChevronView(void) {
     UIImageView *chevron = SGSymbolView(@"chevron.right", 12, UIImageSymbolWeightSemibold, 16);
-    chevron.tintColor = [UIColor colorWithWhite:1 alpha:0.32];
+    chevron.tintColor = [UIColor colorWithRed:0x48 / 255.0 green:0x48 / 255.0 blue:0x4A / 255.0 alpha:1];
     return chevron;
 }
 
-CGFloat SGSectionHeaderHeight(void) { return MAX(38, ceil(SGSubtitleFont().lineHeight) + 14); }
+CGFloat SGSectionHeaderHeight(void) { return MAX(40, ceil(SGSubtitleFont().lineHeight) + 16); }
 const CGFloat SGSectionGap = 20;
 
 // Every page below draws the same row: a white title over a gray subtitle in Spotify's typeface,
@@ -526,13 +528,13 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
     content.textProperties.color = color ?: UIColor.whiteColor;
     content.secondaryTextProperties.font = SGSubtitleFont();
     content.secondaryTextProperties.color = SGGrey();
-    content.textToSecondaryTextVerticalPadding = 2;
-    CGFloat pad = 12 * SGRowSizeScale();
-    content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(pad, 16, pad, 16);
+    content.textToSecondaryTextVerticalPadding = 1;
+    CGFloat pad = 10 * SGRowSizeScale();
+    content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(pad, 14, pad, 14);
     BOOL tiled = title.length && !(symbolName && !symbolName.length);
     if (tiled) {
         NSString *symbol = symbolName.length ? symbolName : SGSymbolForTitle(title);
-        content.image = tileImage(symbolImage(symbol, 17 * SGRowSizeScale(), UIImageSymbolWeightMedium), color,
+        content.image = tileImage(symbolImage(symbol, 18 * SGRowSizeScale(), UIImageSymbolWeightMedium), color,
                                   color ? [color colorWithAlphaComponent:0.14] : nil);
         content.imageProperties.maximumSize = CGSizeMake(tileSide(), tileSide());
         content.imageProperties.reservedLayoutSize = CGSizeMake(tileSide(), tileSide());
@@ -542,27 +544,29 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
     cell.backgroundColor = SGCardBackground();
     // Tap highlight: the mod menus' pink, briefly, the way the mockup's rows light up.
     UIView *selected = [UIView new];
-    selected.backgroundColor = [SGPink() colorWithAlphaComponent:0.22];
+    selected.backgroundColor = [SGPink() colorWithAlphaComponent:0.12];
     cell.selectedBackgroundView = selected;
     cell.accessoryView = nil;
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
-    cell.separatorInset = UIEdgeInsetsMake(0, tiled ? 16 + tileSide() + 12 : 16, 0, 0);
+    cell.separatorInset = UIEdgeInsetsMake(0, tiled ? 14 + tileSide() + 12 : 14, 0, 0);
 }
 
 // The "New" pill as a drawn attachment: pink rounded rect, white word, sized off the subtitle
 // font (capped, so an accessibility title keeps its room) and sitting on the title's baseline.
 static UIImage *newPillImage(void) {
-    UIFont *font = [UIFont systemFontOfSize:MIN(SGSubtitleFont().pointSize, 12) weight:UIFontWeightBold];
-    NSString *word = @"New";
-    CGSize text = [word sizeWithAttributes:@{NSFontAttributeName: font}];
+    UIFont *font = [UIFont systemFontOfSize:9 weight:UIFontWeightHeavy];
+    NSString *word = @"NEW";
+    CGSize text = [word sizeWithAttributes:@{NSFontAttributeName: font, NSKernAttributeName: @0.6}];
     CGSize size = CGSizeMake(ceil(text.width) + 12, ceil(text.height) + 4);
     UIColor *pink = [UIColor colorWithRed:0xFF / 255.0 green:0x5C / 255.0 blue:0x8A / 255.0 alpha:1];
     return [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
-        [pink setFill];
-        [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, size.width, size.height)
-                                    cornerRadius:size.height / 2] fill];
+        UIBezierPath *pill = [UIBezierPath bezierPathWithRoundedRect:CGRectInset(CGRectMake(0, 0, size.width, size.height), 0.5, 0.5)
+                                                        cornerRadius:size.height / 2];
+        [[pink colorWithAlphaComponent:0.55] setStroke];
+        pill.lineWidth = 1;
+        [pill stroke];
         [word drawAtPoint:CGPointMake((size.width - text.width) / 2, (size.height - text.height) / 2)
-           withAttributes:@{NSFontAttributeName: font, NSForegroundColorAttributeName: UIColor.whiteColor}];
+           withAttributes:@{NSFontAttributeName: font, NSKernAttributeName: @0.6, NSForegroundColorAttributeName: pink}];
     }];
 }
 
@@ -593,7 +597,7 @@ UIView *SGSectionHeader(UITableView *table, NSString *title) {
     label.textColor = SGGrey();
     // On the header's foot, 7pt over the card, however tall Dynamic Type makes the line.
     CGFloat height = ceil(label.font.lineHeight);
-    label.frame = CGRectMake(16, SGSectionHeaderHeight() - 7 - height, table.bounds.size.width - 32, height);
+    label.frame = CGRectMake(22, SGSectionHeaderHeight() - 8 - height, table.bounds.size.width - 44, height);
     label.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, table.bounds.size.width, SGSectionHeaderHeight())];
     [header addSubview:label];
