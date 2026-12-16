@@ -102,7 +102,7 @@ static UIButton *controlButton(NSString *symbol, CGFloat size, NSString *label, 
     _cover = [UIImageView new];
     _cover.contentMode = UIViewContentModeScaleAspectFill;
     _cover.clipsToBounds = YES;
-    _cover.layer.cornerRadius = SGRRadiusArtwork;
+    _cover.layer.cornerRadius = SGRRadiusArtworkValue();
     _cover.layer.cornerCurve = kCACornerCurveContinuous;
     _cover.image = art;
     [self.view addSubview:_cover];

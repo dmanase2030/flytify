@@ -265,7 +265,7 @@ static void watchHold(UIView *tilt) {
         if (!CGRectEqualToRect(image.frame, cover.bounds)) image.bounds = image.bounds, image.center = image.center;
     }
 
-    cover.layer.cornerRadius = SGRRadiusArtwork;
+    cover.layer.cornerRadius = SGRRadiusArtworkValue();
     cover.layer.cornerCurve = kCACornerCurveContinuous;
     cover.clipsToBounds = YES;
     SGRShadowPlate *plate = SGRShadowPlateIn(tilt, &kPlateKey);
@@ -275,7 +275,7 @@ static void watchHold(UIView *tilt) {
     scaleCover(tilt, currentScale());
 
     static dispatch_once_t once;
-    dispatch_once(&once, ^{ SGLog(@"redesign player: cover %@ rounded %.0f with a shadow plate, scale %.2f", NSStringFromClass(cover.class), SGRRadiusArtwork, currentScale()); });
+    dispatch_once(&once, ^{ SGLog(@"redesign player: cover %@ rounded %.0f with a shadow plate, scale %.2f", NSStringFromClass(cover.class), SGRRadiusArtworkValue(), currentScale()); });
 }
 %end
 
