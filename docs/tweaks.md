@@ -859,9 +859,11 @@ the simulator by harness/driver/.
 
 Mod Settings, opened by holding Home on the tab bar or from the first row of the side drawer and the
 last row of Spotify's Settings, looks like the system Settings app in its dark appearance under either look.
-The drawer's Your plan pill and the Your plan row in Spotify's Settings read Flytify; where a Spotify
-version shows no Your plan row of its own, Flytify puts its own row in both places instead, and tapping
-it only says the account keeps its own plan:
+The drawer's Your plan pill and the Your plan row in Spotify's Settings read Flytify, rewritten as
+Spotify sets the text so "Spotify Free" is never drawn; exactly one Your plan row stands in each
+place. Where a Spotify version shows no Your plan row of its own, Flytify's own row takes its place
+(under the drawer's profile card), held back until Spotify's row has had its chance to appear, and
+tapping it only says the account keeps its own plan:
 cards of #1C1C1E on black, 17pt rows that follow Dynamic Type up to xxxLarge and the app font, each part of
 Spotify behind a symbol on a tile of its own color, gray chevrons and footnote headers. It has no account
 page. It sorts every
