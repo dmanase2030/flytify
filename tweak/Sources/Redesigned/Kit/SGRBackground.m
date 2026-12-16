@@ -300,6 +300,37 @@ static char kBackgroundViewKey, kClearedColorKey, kClearedFlagKey, kAppliedKey;
 // own paint (the card inside a cell keeps its surface), saving what each view had so None
 // and a scope change put the shipped look back exactly. Cards, covers, labels, controls
 // and glass are never touched: they are not full-page, or are pruned below.
+// Only a table or a collection has a backgroundView; a plain scroll view does not
+// (asking one for it does not compile). Theirs is the view pinned behind the rows,
+// which can carry Spotify's own backdrop paint, so it is cleared and restored with
+// the page. A plain scroll view's backdrop is its own backgroundColor, already
+// handled by clearOne on the scroll view itself, and the background view installed
+// by applyBackground sits behind the whole page either way.
+static UIView *scrollBackgroundView(UIView *view) {
+    if ([view isKindOfClass:UITableView.class]) return ((UITableView *)view).backgroundView;
+    if ([view isKindOfClass:UICollectionView.class])
+        return ((UICollectionView *)view).backgroundView;
+    return nil;
+}
+
+// YES when the view took the background as its backgroundView (table/collection:
+// pinned behind the rows, never scrolling with them). A plain scroll view or any
+// other page view returns NO and the caller pins the background as its backmost
+// subview instead.
+static BOOL setScrollBackgroundView(UIView *view, UIView *background) {
+    if ([view isKindOfClass:UITableView.class]) {
+        UITableView *table = (UITableView *)view;
+        if (table.backgroundView != background) table.backgroundView = background;
+        return YES;
+    }
+    if ([view isKindOfClass:UICollectionView.class]) {
+        UICollectionView *collection = (UICollectionView *)view;
+        if (collection.backgroundView != background) collection.backgroundView = background;
+        return YES;
+    }
+    return NO;
+}
+
 static void clearOne(UIView *view) {
     UIColor *color = view.backgroundColor;
     if (!color || [color isEqual:UIColor.clearColor]) return;
@@ -330,12 +361,10 @@ static void clearPageBackgrounds(UIView *view, UIView *root, SGRBackgroundView *
     BOOL fullPage = view.bounds.size.width >= root.bounds.size.width * 0.85
         && view.bounds.size.height >= root.bounds.size.height * 0.45;
     if (fullPage || [view isKindOfClass:UIScrollView.class]) clearOne(view);
-    if ([view isKindOfClass:UIScrollView.class]) {
-        UIView *behind = ((UIScrollView *)view).backgroundView;
-        if (behind && behind != background
-            && behind.bounds.size.height >= root.bounds.size.height * 0.45)
-            clearOne(behind);
-    }
+    UIView *behind = scrollBackgroundView(view);
+    if (behind && behind != background
+        && behind.bounds.size.height >= root.bounds.size.height * 0.45)
+        clearOne(behind);
     for (UIView *child in view.subviews.copy) clearPageBackgrounds(child, root, background, depth + 1);
 }
 
@@ -346,14 +375,12 @@ static void restorePageBackgrounds(UIView *view, NSInteger depth) {
         view.backgroundColor = saved;
         objc_setAssociatedObject(view, &kClearedColorKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
-    if ([view isKindOfClass:UIScrollView.class]) {
-        UIView *behind = ((UIScrollView *)view).backgroundView;
-        UIColor *behindSaved = behind ? objc_getAssociatedObject(behind, &kClearedColorKey) : nil;
-        if (behindSaved) {
-            behind.backgroundColor = behindSaved;
-            objc_setAssociatedObject(behind, &kClearedColorKey, nil,
-                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        }
+    UIView *behind = scrollBackgroundView(view);
+    UIColor *behindSaved = behind ? objc_getAssociatedObject(behind, &kClearedColorKey) : nil;
+    if (behindSaved) {
+        behind.backgroundColor = behindSaved;
+        objc_setAssociatedObject(behind, &kClearedColorKey, nil,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if ([view isKindOfClass:UICollectionViewCell.class]
         || [view isKindOfClass:UITableViewCell.class]) {
@@ -400,9 +427,8 @@ static void applyBackground(UIViewController *controller, SGRBackgroundArea area
         if (layoutOnly) return;   // removal is hierarchy work; appearance does it
         if (!background && !objc_getAssociatedObject(controller, &kClearedFlagKey)) return;
         [background removeFromSuperview];
-        if ([controller.view isKindOfClass:UITableView.class]
-            && ((UITableView *)controller.view).backgroundView == background)
-            ((UITableView *)controller.view).backgroundView = nil;
+        if (scrollBackgroundView(controller.view) == background)
+            setScrollBackgroundView(controller.view, nil);
         restorePageBackgrounds(controller.view, 0);
         // Forgotten, not just removed: a stale association would resurrect this
         // exact view (with its old cover and shown-key) the next time the scope
@@ -436,10 +462,10 @@ static void applyBackground(UIViewController *controller, SGRBackgroundArea area
         background.frame = controller.view.bounds;
     background.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     if (!layoutOnly) {
-        if ([controller.view isKindOfClass:UITableView.class]) {
-            // A table's subviews scroll with its rows; its backgroundView stays put behind them.
-            UITableView *table = (UITableView *)controller.view;
-            if (table.backgroundView != background) table.backgroundView = background;
+        // A table's or collection's subviews scroll with its rows; its backgroundView
+        // stays put behind them. Any other page view gets the background pinned as
+        // its backmost subview, framed to its bounds above.
+        if (setScrollBackgroundView(controller.view, background)) {
         } else if (background.superview != controller.view) {
             [controller.view insertSubview:background atIndex:0];
         } else if (controller.view.subviews.firstObject != background) {
