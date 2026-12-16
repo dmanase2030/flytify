@@ -768,14 +768,29 @@ void SGAdoptFonts(UIView *list, UIView *row) {
 
 UIViewController *SGTopController(void) {
     UIViewController *top = nil;
+    NSInteger best = -1;
     for (UIScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        // A foreground scene beats a background one, and its key window beats the rest; a window
+        // with no root yet (mid scene-connect) is never a candidate, so it cannot shadow a real
+        // top controller or leave top nil while another window has one.
+        NSInteger sceneRank = scene.activationState == UISceneActivationStateForegroundActive ? 2
+            : scene.activationState == UISceneActivationStateForegroundInactive ? 1 : 0;
         for (UIWindow *window in ((UIWindowScene *)scene).windows) {
-            if (window.hidden) continue;
-            if (!top || window.isKeyWindow) top = window.rootViewController;
+            if (window.hidden || !window.rootViewController) continue;
+            NSInteger rank = sceneRank * 2 + (window.isKeyWindow ? 1 : 0);
+            if (rank > best) {
+                best = rank;
+                top = window.rootViewController;
+            }
         }
     }
-    while (top.presentedViewController) top = top.presentedViewController;
+    // Stop at a controller on its way out: whatever it presented is going with it, and callers
+    // that check isBeingDismissed wait for the dismissal instead of presenting into it.
+    while (top.presentedViewController && !top.isBeingDismissed) {
+        top = top.presentedViewController;
+        if (top.isBeingDismissed) break;
+    }
     return top;
 }
 

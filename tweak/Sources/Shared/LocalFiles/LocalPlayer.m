@@ -95,12 +95,41 @@ static void readMetadata(SGLocalTrack *track) {
     if (!track.title.length) track.title = track.fileName.stringByDeletingPathExtension;
 }
 
+// The cache plist is only as trustworthy as the last write of it: every field is checked for
+// the type it should be, and numbers must be finite, before any of it reaches a track. A field
+// of the wrong shape reads as absent and marks the cache for a clean rewrite.
+static NSString *cacheString(id value, BOOL *dirty) {
+    if ([value isKindOfClass:NSString.class]) return value;
+    if (value) *dirty = YES;
+    return nil;
+}
+
+static NSTimeInterval cacheSeconds(id value, BOOL *dirty) {
+    if ([value isKindOfClass:NSNumber.class]) {
+        double seconds = [(NSNumber *)value doubleValue];
+        if (isfinite(seconds)) return seconds;
+    }
+    if (value) *dirty = YES;
+    return 0;
+}
+
+static BOOL cacheBool(id value, BOOL *dirty) {
+    if ([value isKindOfClass:NSNumber.class]) return [(NSNumber *)value boolValue];
+    if (value) *dirty = YES;
+    return NO;
+}
+
 static void saveCache(NSArray<SGLocalTrack *> *tracks) {
     NSMutableDictionary *cache = [NSMutableDictionary dictionary];
     for (SGLocalTrack *track in tracks) {
+        if (!track.fileName.length) continue;
         cache[track.fileName] = @{
-            @"title": track.title ?: @"", @"artist": track.artist ?: @"", @"album": track.album ?: @"",
-            @"duration": @(track.duration), @"added": @(track.added), @"unreadable": @(track.unreadable),
+            @"title": [track.title isKindOfClass:NSString.class] ? track.title : @"",
+            @"artist": [track.artist isKindOfClass:NSString.class] ? track.artist : @"",
+            @"album": [track.album isKindOfClass:NSString.class] ? track.album : @"",
+            @"duration": @(isfinite(track.duration) ? track.duration : 0),
+            @"added": @(isfinite(track.added) ? track.added : 0),
+            @"unreadable": @(track.unreadable),
         };
     }
     [cache writeToFile:cachePath() atomically:YES];
@@ -111,7 +140,8 @@ static void saveCache(NSArray<SGLocalTrack *> *tracks) {
 static void loadLibrary(void (^done)(NSArray<SGLocalTrack *> *tracks)) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSFileManager *files = NSFileManager.defaultManager;
-        NSDictionary *cache = [NSDictionary dictionaryWithContentsOfFile:cachePath()] ?: @{};
+        id rawCache = [NSDictionary dictionaryWithContentsOfFile:cachePath()];
+        NSDictionary *cache = [rawCache isKindOfClass:NSDictionary.class] ? rawCache : @{};
         NSMutableArray<SGLocalTrack *> *tracks = [NSMutableArray array];
         BOOL dirty = NO;
         for (NSString *name in [files contentsOfDirectoryAtPath:storeDirectory() error:nil]) {
@@ -120,15 +150,19 @@ static void loadLibrary(void (^done)(NSArray<SGLocalTrack *> *tracks)) {
             NSDictionary *attrs = [files attributesOfItemAtPath:path error:nil];
             SGLocalTrack *track = [SGLocalTrack new];
             track.fileName = name;
-            track.size = [attrs[NSFileSize] unsignedLongLongValue];
-            NSDictionary *known = cache[name];
+            track.size = [attrs[NSFileSize] isKindOfClass:NSNumber.class]
+                ? [attrs[NSFileSize] unsignedLongLongValue] : 0;
+            id knownValue = cache[name];
+            NSDictionary *known = [knownValue isKindOfClass:NSDictionary.class] ? knownValue : nil;
+            if (knownValue && !known) dirty = YES;
             if (known) {
-                track.title = known[@"title"];
-                track.artist = known[@"artist"];
-                track.album = known[@"album"];
-                track.duration = [known[@"duration"] doubleValue];
-                track.added = [known[@"added"] doubleValue];
-                track.unreadable = [known[@"unreadable"] boolValue];
+                track.title = cacheString(known[@"title"], &dirty);
+                track.artist = cacheString(known[@"artist"], &dirty);
+                track.album = cacheString(known[@"album"], &dirty);
+                track.duration = cacheSeconds(known[@"duration"], &dirty);
+                track.added = cacheSeconds(known[@"added"], &dirty);
+                track.unreadable = cacheBool(known[@"unreadable"], &dirty);
+                if (!track.title.length) track.title = name.stringByDeletingPathExtension;
             } else {
                 track.added = [attrs[NSFileCreationDate] timeIntervalSince1970] ?: NSDate.date.timeIntervalSince1970;
                 readMetadata(track);
@@ -250,13 +284,20 @@ static void loadLibrary(void (^done)(NSArray<SGLocalTrack *> *tracks)) {
         return;
     }
     NSMutableDictionary *info = [NSMutableDictionary dictionary];
-    info[MPMediaItemPropertyTitle] = track.title ?: @"";
+    info[MPMediaItemPropertyTitle] = [track.title isKindOfClass:NSString.class] ? track.title : @"";
     info[MPMediaItemPropertyArtist] = track.artist.length ? track.artist : @"Local file";
     if (track.album.length) info[MPMediaItemPropertyAlbumTitle] = track.album;
-    info[MPMediaItemPropertyPlaybackDuration] = @(track.duration);
-    info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(CMTimeGetSeconds(self.player.currentTime) ?: 0);
-    info[MPNowPlayingInfoPropertyPlaybackRate] = @(self.player.rate);
-    if (track.cover) {
+    // A NaN here (an indefinite current time, a duration that never landed) is not a value
+    // MediaPlayer accepts; every number that goes in is finite and non-negative first.
+    NSTimeInterval duration = isfinite(track.duration) && track.duration > 0 ? track.duration : 0;
+    NSTimeInterval elapsed = CMTimeGetSeconds(self.player.currentTime);
+    if (!isfinite(elapsed) || elapsed < 0) elapsed = 0;
+    float rate = self.player.rate;
+    if (!isfinite(rate)) rate = 0;
+    info[MPMediaItemPropertyPlaybackDuration] = @(duration);
+    info[MPNowPlayingInfoPropertyElapsedPlaybackTime] = @(elapsed);
+    info[MPNowPlayingInfoPropertyPlaybackRate] = @(rate);
+    if (track.cover && track.cover.size.width > 0 && track.cover.size.height > 0) {
         info[MPMediaItemPropertyArtwork] = [[MPMediaItemArtwork alloc] initWithBoundsSize:track.cover.size
             requestHandler:^UIImage *(CGSize size) { return track.cover; }];
     }
@@ -273,10 +314,15 @@ static void loadLibrary(void (^done)(NSArray<SGLocalTrack *> *tracks)) {
         __weak SGLocalEngine *weakSelf = self;
         _timeObserver = [self.player addPeriodicTimeObserverForInterval:CMTimeMake(1, 2)
             queue:dispatch_get_main_queue() usingBlock:^(CMTime time) { [weakSelf notify]; }];
-        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(itemEnded:)
-            name:AVPlayerItemDidPlayToEndTimeNotification object:nil];
-        [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(itemFailed:)
-            name:AVPlayerItemFailedToPlayToEndTimeNotification object:nil];
+        // On the main queue: itemEnded:/itemFailed: touch the player, the queue and the page,
+        // and AVFoundation posts these from its own threads. The engine lives for the app's
+        // life, so the observer tokens are kept by the center and never removed, as before.
+        [NSNotificationCenter.defaultCenter addObserverForName:AVPlayerItemDidPlayToEndTimeNotification
+            object:nil queue:NSOperationQueue.mainQueue
+            usingBlock:^(NSNotification *note) { [weakSelf itemEnded:note]; }];
+        [NSNotificationCenter.defaultCenter addObserverForName:AVPlayerItemFailedToPlayToEndTimeNotification
+            object:nil queue:NSOperationQueue.mainQueue
+            usingBlock:^(NSNotification *note) { [weakSelf itemFailed:note]; }];
     } else {
         [self.player replaceCurrentItemWithPlayerItem:item];
     }
@@ -340,6 +386,8 @@ static void loadLibrary(void (^done)(NSArray<SGLocalTrack *> *tracks)) {
 }
 
 - (void)seekTo:(NSTimeInterval)seconds {
+    // MAX(0, NaN) is NaN, and a NaN CMTime is invalid; a non-finite seek goes nowhere.
+    if (!isfinite(seconds)) return;
     [self.player seekToTime:CMTimeMakeWithSeconds(MAX(0, seconds), 600)
         toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero];
     [self updateNowPlaying];
@@ -717,10 +765,15 @@ static UIButton *barButton(NSString *symbol, CGFloat size, id target, SEL action
     }
     NSInteger sort = _sort.selectedSegmentIndex;
     [list sortUsingComparator:^NSComparisonResult(SGLocalTrack *a, SGLocalTrack *b) {
-        if (sort == 2) return a.added > b.added ? NSOrderedAscending : NSOrderedDescending;
+        if (sort == 2) {
+            NSTimeInterval addedA = isfinite(a.added) ? a.added : 0;
+            NSTimeInterval addedB = isfinite(b.added) ? b.added : 0;
+            if (addedA == addedB) return NSOrderedSame;
+            return addedA > addedB ? NSOrderedAscending : NSOrderedDescending;
+        }
         NSString *left = sort == 1 ? (a.artist.length ? a.artist : a.title) : a.title;
         NSString *right = sort == 1 ? (b.artist.length ? b.artist : b.title) : b.title;
-        return [left localizedCaseInsensitiveCompare:right ?: @""];
+        return [(left ?: @"") localizedCaseInsensitiveCompare:right ?: @""];
     }];
     self.shown = list;
     [self.tableView reloadData];
@@ -793,7 +846,8 @@ static UIButton *barButton(NSString *symbol, CGFloat size, id target, SEL action
 }
 
 - (UITableViewCell *)tableView:(UITableView *)table cellForRowAtIndexPath:(NSIndexPath *)path {
-    if (!self.shown.count) {
+    // A stale index path (the list shrank under a reload) reads as the empty state, not a crash.
+    if (!self.shown.count || path.row < 0 || path.row >= (NSInteger)self.shown.count) {
         UITableViewCell *cell = [table dequeueReusableCellWithIdentifier:@"empty"]
             ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"empty"];
         SGMarkModCell(cell);
@@ -836,7 +890,7 @@ static UIButton *barButton(NSString *symbol, CGFloat size, id target, SEL action
 
 - (void)tableView:(UITableView *)table didSelectRowAtIndexPath:(NSIndexPath *)path {
     [table deselectRowAtIndexPath:path animated:YES];
-    if (!self.shown.count) return;
+    if (path.row < 0 || path.row >= (NSInteger)self.shown.count) return;
     SGLocalTrack *track = self.shown[path.row];
     if (track.unreadable) {
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Could not play"
@@ -851,11 +905,14 @@ static UIButton *barButton(NSString *symbol, CGFloat size, id target, SEL action
 
 - (UISwipeActionsConfiguration *)tableView:(UITableView *)table
     trailingSwipeActionsConfigurationForRowAtIndexPath:(NSIndexPath *)path {
-    if (!self.shown.count) return nil;
+    if (path.row < 0 || path.row >= (NSInteger)self.shown.count) return nil;
+    // The track is captured now, not re-read by row in the handler: the list can shrink or
+    // re-sort between the swipe starting and the action running.
+    SGLocalTrack *track = self.shown[path.row];
     __weak SGLocalPage *weakSelf = self;
     UIContextualAction *remove = [UIContextualAction contextualActionWithStyle:UIContextualActionStyleDestructive
         title:@"Delete" handler:^(UIContextualAction *action, UIView *view, void (^done)(BOOL)) {
-            SGLocalTrack *track = weakSelf.shown[path.row];
+            if (!weakSelf) { done(NO); return; }
             UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Delete this file?"
                 message:[NSString stringWithFormat:@"%@ will be removed from Local files. The original in Files is not touched.", track.title]
                 preferredStyle:UIAlertControllerStyleAlert];
@@ -863,9 +920,12 @@ static UIButton *barButton(NSString *symbol, CGFloat size, id target, SEL action
                 handler:^(UIAlertAction *a) { done(NO); }]];
             [alert addAction:[UIAlertAction actionWithTitle:@"Delete" style:UIAlertActionStyleDestructive
                 handler:^(UIAlertAction *a) {
+                    // The page can be gone by now; without it there is no list to keep in
+                    // step, and saving a nil-derived cache would wipe every track's tags.
+                    if (!weakSelf) { done(NO); return; }
                     [NSFileManager.defaultManager removeItemAtURL:track.url error:nil];
                     [NSFileManager.defaultManager removeItemAtPath:coverPath(track.fileName) error:nil];
-                    NSMutableArray *all = [weakSelf.all mutableCopy];
+                    NSMutableArray *all = [weakSelf.all mutableCopy] ?: [NSMutableArray array];
                     [all removeObject:track];
                     weakSelf.all = all;
                     saveCache(all);

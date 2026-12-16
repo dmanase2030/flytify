@@ -37,13 +37,21 @@ static BOOL isMusic(NSString *uri) {
 }
 
 // The metadata can come after the track does, so what is missing is filled in on every report.
+// Every read is shape-checked first: another Spotify's track may carry metadata that is not a
+// dictionary, or lack a getter this one has, and subscripting either would crash the recorder.
 - (void)fill:(SPTPlayerState *)state {
-    SPTPlayerTrack *track = state.track;
-    NSDictionary *metadata = [track respondsToSelector:@selector(metadata)] ? track.metadata : nil;
-    if (!_play.title.length) _play.title = stringIn(track.trackTitle) ?: stringIn(metadata[@"title"]) ?: @"";
-    if (!_play.artist.length) _play.artist = stringIn(metadata[@"artist_name"]) ?: stringIn(track.artistName) ?: @"";
+    SPTPlayerTrack *track = [state respondsToSelector:@selector(track)] ? state.track : nil;
+    id rawMetadata = [track respondsToSelector:@selector(metadata)] ? track.metadata : nil;
+    NSDictionary *metadata = [rawMetadata isKindOfClass:NSDictionary.class] ? rawMetadata : nil;
+    NSString *trackTitle = [track respondsToSelector:@selector(trackTitle)] ? stringIn(track.trackTitle) : nil;
+    NSString *artistName = [track respondsToSelector:@selector(artistName)] ? stringIn(track.artistName) : nil;
+    if (!_play.title.length) _play.title = trackTitle ?: stringIn(metadata[@"title"]) ?: @"";
+    if (!_play.artist.length) _play.artist = stringIn(metadata[@"artist_name"]) ?: artistName ?: @"";
     if (!_play.album.length) _play.album = stringIn(metadata[@"album_title"]) ?: @"";
-    if (_duration <= 0) _duration = state.duration;
+    if (_duration <= 0 && [state respondsToSelector:@selector(duration)]) {
+        double duration = state.duration;
+        if (isfinite(duration) && duration > 0) _duration = duration;
+    }
 }
 
 - (void)finish {
@@ -59,7 +67,8 @@ static BOOL isMusic(NSString *uri) {
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
     if (_since) _listened += now - _since;
     _since = 0;
-    NSString *uri = SGURIString(state.track.URI);
+    SPTPlayerTrack *track = [state respondsToSelector:@selector(track)] ? state.track : nil;
+    NSString *uri = [track respondsToSelector:@selector(URI)] ? SGURIString(track.URI) : nil;
     if (![uri isEqualToString:_play.uri]) {
         [self finish];
         if (isMusic(uri)) {
@@ -71,7 +80,9 @@ static BOOL isMusic(NSString *uri) {
     if (!_play) return;
     [self fill:state];
     BOOL loading = [state respondsToSelector:@selector(isLoading)] && state.isLoading;
-    if (state.isPlaying && !state.isPaused && !loading) _since = now;
+    BOOL playing = [state respondsToSelector:@selector(isPlaying)] && state.isPlaying;
+    BOOL paused = [state respondsToSelector:@selector(isPaused)] && state.isPaused;
+    if (playing && !paused && !loading) _since = now;
 }
 
 - (void)terminate {
