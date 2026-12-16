@@ -651,16 +651,21 @@ App:
                    release brings up on its own a few seconds after Spotify opens, once per release; backup, the
                    signing warning, the date the provisioning profile runs out (on the Mod page, and at the top of
                    Mod Settings for a free Apple ID's week) and the Mod page with the reset
-    Onboarding/    the welcome page over Home on the first launch, opening on the logo in glass, with Redesigned UI and
-                   a No ads switch that sets Hide ads, Hide upsells and Spoof Premium together (off leaves each as it is;
-                   on, like a changed look, ends the tour in a restart, as all are read at launch), and under "Easy to miss"
-                   a card of pointers, each what it is and where in Mod Settings: Split Tabs (with the redesign picked),
-                   Lyrics (sources, lyrics for every track, the redesign's live preview with it picked) and AirPods
-                   gestures with the Live Activity (iOS 17 on);
+    Onboarding/    the first-launch setup over Home (Tour.m), five skippable steps in flat black: Welcome (the logo
+                   landing, Start listening, "Hold Home to open settings", and Skip below Start listening), Pick your look
+                   (Redesigned UI or Native, and a No ads switch that sets Hide ads, Hide upsells and Spoof Premium
+                   together; off leaves each as it is), Make it yours (theme preset, accent circles and Lyrics Text style
+                   under a live preview card that follows the picks), Lock screen & player (Artwork look with a preview,
+                   New background each song), and Done, a grouped summary with an "Easy to miss" card of pointers (Split
+                   Tabs with the redesign picked, Lyrics, AirPods gestures with the Live Activity on iOS 17) ending in
+                   Restart now / Later when a pick needs one. Skip on every step asks "Skip setup?" first and only the
+                   confirmation marks spotifyglass.setup.seen and dismisses, keeping the picks already made; swipe-down
+                   skips the same way. An install that already had the welcome tour (spotifyglass.onboarding.seen) never
+                   sees setup: it is marked seen silently and What's new keeps its turn. Mod > Replay setup shows it again;
                    on the first launch of a new version instead, What's new (WhatsNew.m), this version's section of
                    CHANGELOG.md, which scripts/whats-new.sh writes into a gitignored header at each make (a section
                    that came over from upstream is left out, so a build without its own has no sheet). The Mod
-                   page offers both again. Environment.m says once per install state, a few seconds in, when
+                   page offers Replay setup and What's new again. Environment.m says once per install state, a few seconds in, when
                    EeveeSpotify is injected too (a dyld image named so, or its settings page's Swift class) or Spotify is not the version the mod is
                    supports (SGSpotifySupportedVersions in Onboarding.h: 9.1.78, which it is made for, 9.1.88 and 9.1.90, the tested ones) or likely works on (SGSpotifyLikelyWorksVersions: 9.1.92, 9.1.94, 9.1.98, 9.2.0, 9.2.2, 9.2.4 and 9.2.6, expected to work but not device-tested yet, so About says "likely works" and neither list gets the warning; a version moves to supported once tested on a phone), and when a redesign below iOS 26 did not start, and when the install lacks the app
                    changes the IPA build makes, as with a .deb injected by hand: Spotify's own glass opt-out set (9.1.88's
@@ -785,7 +790,9 @@ it changes, and flipping it offers to restart Spotify. Every change that needs a
 (Settings/SGModPage.m): a page whose intro or footer says its changes apply after a restart prompts after the first
 such change of a visit — a switch flip, a choice or menu pick that actually changes the value, a slider let go after
 moving — with Later keeping the change stored and Restart now closing Spotify; more flips on the same visit do not
-nag again, and leaving and re-entering the page may offer again. Rows that apply at once stand aside
+nag again, and leaving and re-entering the page may offer again. Later also arms a persistent banner at the
+bottom of Mod Settings pages ("Changes after a restart", a blue Restart button and a dismiss), which stays across
+pages until Spotify restarts or it is dismissed, so a deferred change is not forgotten. Rows that apply at once stand aside
 (SGModRow.appliesAtOnce: the app icon, the lyrics delay, romanized and translate-any-song switches, clean shared
 links, the lock screen artwork rows, the Fluid sliders, the mini player's Apple Music style), as do rows that offer
 their own restart (Redesigned UI, a font import, a saved theme) and pure navigation, info, export, reset and stat
