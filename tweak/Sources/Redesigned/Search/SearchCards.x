@@ -6,6 +6,13 @@
 // the glass now covers. Picked on the iOS 27 simulator against plain tinted glass (flat on black), regular glass over
 // the color (muddy) and the cover under clear glass (smeared), 2026-09-17.
 //
+// With the Search redesign switch on (SearchSettings.m, on until switched off) the tile wears its own cover art
+// instead: the picture Spotify puts at the trailing edge runs across the whole tile under a dark scrim that is
+// heaviest behind the title, the glass tint drops so the art reads through it, and Spotify's turned copy of the
+// cover goes by alpha so the picture is not on the tile twice. A tile whose cover has not landed, or has none,
+// keeps the tinted glass above as its fallback, and takes the art when it arrives (SGRObserveImage). The tiles
+// also stagger in once, the way Home's cards do; still under Reduce Motion.
+//
 // Under Reduce Transparency, or before iOS 26, the card is the color alone.
 //
 // Tree (trees/clean/search/01.txt:332-339): Control<Box> id=Components.UI.CategoryCardBrowse 177x108 >
@@ -18,9 +25,14 @@
 #import "Redesigned/Kit/SGRKit.h"
 #import "Search.h"
 
-// The tint the glass takes of the card's color, and how dark the far corner of the color under it gets.
+// The tint the glass takes of the card's color, and how dark the far corner of the color under it gets. Over
+// cover art the tint drops to kArtTintAlpha, so the picture is the tile's color and the rim only catches it.
 static const CGFloat kTintAlpha = 0.35;
+static const CGFloat kArtTintAlpha = 0.12;
 static const CGFloat kFarBrightness = 0.55;
+// The scrim over the art: black this heavy behind the title, easing to the second at the trailing edge.
+static const CGFloat kScrimLeading = 0.72;
+static const CGFloat kScrimTrailing = 0.18;
 // Where the title's top leading corner moves to, clear of the larger corner.
 static const CGFloat kTitleInset = 12;
 static const CGFloat kPressScale = 0.96;
@@ -42,8 +54,12 @@ static char kPartsKey, kRoundedKey;
 
 @interface SGRSearchCardParts : NSObject
 @property (nonatomic) SGRSearchCardPlate *plate;
+@property (nonatomic) UIImageView *art;
+@property (nonatomic) SGRSearchCardPlate *scrim;
 @property (nonatomic) UIVisualEffectView *glass;
 @property (nonatomic) UIColor *color;
+@property (nonatomic) BOOL artOn;
+@property (nonatomic) BOOL staggered;
 @end
 
 @implementation SGRSearchCardParts
@@ -110,7 +126,7 @@ static SGRSearchCardParts *partsIn(UIView *box, UIView *content) {
         SGRSearchCardPlate *plate = [SGRSearchCardPlate new];
         plate.userInteractionEnabled = NO;
         plate.accessibilityElementsHidden = YES;
-        plate.layer.zPosition = -2;
+        plate.layer.zPosition = -3;
         CAGradientLayer *gradient = (CAGradientLayer *)plate.layer;
         gradient.startPoint = CGPointMake(0, 0);
         gradient.endPoint = CGPointMake(1, 1);
@@ -135,14 +151,15 @@ static SGRSearchCardParts *partsIn(UIView *box, UIView *content) {
     return parts;
 }
 
-static void paint(SGRSearchCardParts *parts, UIColor *color) {
-    if (parts.color && CGColorEqualToColor(parts.color.CGColor, color.CGColor)) return;
+static void paint(SGRSearchCardParts *parts, UIColor *color, BOOL artOn) {
+    if (parts.color && parts.artOn == artOn && CGColorEqualToColor(parts.color.CGColor, color.CGColor)) return;
     parts.color = color;
+    parts.artOn = artOn;
     ((CAGradientLayer *)parts.plate.layer).colors = @[(id)color.CGColor, (id)darker(color).CGColor];
     if (@available(iOS 26.0, *)) {
         if (parts.glass) {
             UIGlassEffect *effect = [UIGlassEffect effectWithStyle:UIGlassEffectStyleClear];
-            effect.tintColor = [color colorWithAlphaComponent:kTintAlpha];
+            effect.tintColor = [color colorWithAlphaComponent:artOn ? kArtTintAlpha : kTintAlpha];
             parts.glass.effect = effect;
         }
     }
@@ -169,6 +186,121 @@ static void roundCover(UIView *content) {
     }
 }
 
+static void style(UIView *box);
+
+// Spotify's cover on the tile: its holder and the picture inside it. A placeholder glyph is no cover: the
+// picture has to be a bitmap of a cover's size before it can be the tile's background.
+static UIImageView *coverIn(UIView *content, UIView **holder) {
+    for (UIView *sub in content.subviews) {
+        if (![sub.accessibilityIdentifier isEqualToString:@"Encore.ImageView"]) continue;
+        for (UIView *image in sub.subviews) {
+            if (![image isKindOfClass:UIImageView.class]) continue;
+            if (holder) *holder = sub;
+            return (UIImageView *)image;
+        }
+    }
+    return nil;
+}
+
+static BOOL isArt(UIImage *image) {
+    return image && image.CGImage && image.size.width >= 40 && image.size.height >= 40;
+}
+
+// The cover art across the tile, under the scrim and the glass, or the tinted glass alone while there is
+// no art to show. Spotify's own turned cover goes by alpha while the art is up (alpha, not hidden: nothing
+// here is Spotify's to rearrange, and the holder is not in a stack). Returns whether the art is showing.
+static BOOL applyArt(UIView *box, UIView *content, SGRSearchCardParts *parts) {
+    UIView *holder = nil;
+    UIImageView *cover = coverIn(content, &holder);
+    // The cover can land after the tile has laid out; the watch is replaced on every pass, so a cover
+    // taken into another tile tells the tile it is in now (HomeTiles.m).
+    if (cover) {
+        __weak UIView *weakBox = box;
+        SGRObserveImage(cover, ^(UIImageView *view) {
+            UIView *strong = weakBox;
+            if (strong && [view isDescendantOfView:strong]) style(strong);
+        });
+    }
+    BOOL artOn = SGRSearchRedesignOn() && isArt(cover.image);
+    if (!artOn) {
+        if (parts.art) parts.art.hidden = YES;
+        if (parts.scrim) parts.scrim.hidden = YES;
+        if (holder && holder.alpha == 0) holder.alpha = 1;
+        SGForEachView(content, ^(UIView *v) {
+            if ([v isKindOfClass:UILabel.class]) ((UILabel *)v).shadowColor = nil;
+        });
+        return NO;
+    }
+    if (!parts.art) {
+        UIImageView *art = [UIImageView new];
+        art.contentMode = UIViewContentModeScaleAspectFill;
+        art.clipsToBounds = YES;
+        art.userInteractionEnabled = NO;
+        art.accessibilityElementsHidden = YES;
+        art.layer.zPosition = -2;
+        parts.art = art;
+        SGRSearchCardPlate *scrim = [SGRSearchCardPlate new];
+        scrim.userInteractionEnabled = NO;
+        scrim.accessibilityElementsHidden = YES;
+        scrim.layer.zPosition = -1.5;
+        CAGradientLayer *gradient = (CAGradientLayer *)scrim.layer;
+        gradient.startPoint = CGPointMake(0, 0.5);
+        gradient.endPoint = CGPointMake(1, 0.5);
+        gradient.colors = @[(id)[UIColor colorWithWhite:0 alpha:kScrimLeading].CGColor,
+                            (id)[UIColor colorWithWhite:0 alpha:kScrimTrailing].CGColor];
+        parts.scrim = scrim;
+    }
+    if (parts.art.superview != content) [content insertSubview:parts.art aboveSubview:parts.plate];
+    if (parts.scrim.superview != content) [content insertSubview:parts.scrim aboveSubview:parts.art];
+    // The heavy end of the scrim stays behind the title, which leads.
+    BOOL rtl = content.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
+    CAGradientLayer *scrimGradient = (CAGradientLayer *)parts.scrim.layer;
+    scrimGradient.startPoint = CGPointMake(rtl ? 1 : 0, 0.5);
+    scrimGradient.endPoint = CGPointMake(rtl ? 0 : 1, 0.5);
+    parts.art.hidden = NO;
+    parts.scrim.hidden = NO;
+    if (parts.art.image != cover.image) {
+        // A cover arriving on a tile already on screen crossfades in, as a hero's does.
+        UIImage *image = cover.image;
+        if (box.window && parts.art.image) {
+            [UIView transitionWithView:parts.art duration:SGRCrossfade
+                               options:UIViewAnimationOptionTransitionCrossDissolve
+                            animations:^{ parts.art.image = image; } completion:nil];
+        } else {
+            parts.art.image = image;
+        }
+    }
+    if (holder && holder.alpha != 0) holder.alpha = 0;
+    // The title over a picture keeps a shadow, so a pale cover cannot wash it out past the scrim.
+    SGForEachView(content, ^(UIView *v) {
+        if (![v isKindOfClass:UILabel.class]) return;
+        UILabel *label = (UILabel *)v;
+        label.shadowColor = [UIColor colorWithWhite:0 alpha:0.6];
+        label.shadowOffset = CGSizeMake(0, 1);
+    });
+    logOnce(@"category tiles on their cover art");
+    return YES;
+}
+
+// The tiles stagger in once, across and down the first screenful, the way Home's cards do. A reused tile
+// has had its turn; under Reduce Motion nothing moves.
+static void staggerIn(UIView *box, SGRSearchCardParts *parts) {
+    if (!SGRSearchRedesignOn() || parts.staggered || !box.window) return;
+    CGRect inWindow = [box convertRect:box.bounds toView:nil];
+    if (!CGRectIntersectsRect(inWindow, box.window.bounds)) return;
+    parts.staggered = YES;
+    if (SGRReduceMotion()) return;
+    CGFloat delay = MIN(0.35, MAX(0, inWindow.origin.x) / 180.0 * 0.05 + MAX(0, inWindow.origin.y) / 240.0 * 0.04);
+    box.alpha = 0;
+    box.transform = CGAffineTransformMakeTranslation(0, 12);
+    [UIView animateWithDuration:0.45 delay:delay usingSpringWithDamping:0.86 initialSpringVelocity:0.4
+                        options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState
+                     animations:^{
+                         box.alpha = 1;
+                         box.transform = CGAffineTransformIdentity;
+                     } completion:nil];
+}
+
 static void style(UIView *box) {
     if (!isCategoryCard(box)) return;
     UIView *content = contentOf(box);
@@ -180,7 +312,12 @@ static void style(UIView *box) {
     // A pressed card's fill is Spotify's pressed shade; the color is taken while it is not pressed.
     CGColorRef fillColor = fill.fillColor;
     SGRSearchCardParts *parts = partsIn(box, content);
-    if (fillColor && CGColorGetAlpha(fillColor) > 0 && ![box isHighlighted]) paint(parts, [UIColor colorWithCGColor:fillColor]);
+    BOOL artOn = applyArt(box, content, parts);
+    if (fillColor && CGColorGetAlpha(fillColor) > 0 && ![box isHighlighted]) {
+        paint(parts, [UIColor colorWithCGColor:fillColor], artOn);
+    } else if (parts.color && parts.artOn != artOn) {
+        paint(parts, parts.color, artOn);
+    }
     if (!parts.color) return;
     hideFills(box);
 
@@ -196,12 +333,15 @@ static void style(UIView *box) {
     roundCorners(content, SGRRadiusCard);
     CGRect bounds = content.bounds;
     if (!CGRectEqualToRect(parts.plate.frame, bounds)) parts.plate.frame = bounds;
+    if (parts.art && !CGRectEqualToRect(parts.art.frame, bounds)) parts.art.frame = bounds;
+    if (parts.scrim && !CGRectEqualToRect(parts.scrim.frame, bounds)) parts.scrim.frame = bounds;
     if (parts.glass && !CGRectEqualToRect(parts.glass.frame, bounds)) {
         parts.glass.frame = bounds;
         SGShapeGlass(parts.glass, SGRRadiusCard, NO);
     }
     moveTitleIn(content);
     roundCover(content);
+    staggerIn(box, parts);
     logOnce(parts.glass ? @"category cards on tinted glass" : @"category cards on their color, no glass");
 }
 

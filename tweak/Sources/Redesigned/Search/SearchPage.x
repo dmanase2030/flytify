@@ -11,6 +11,9 @@
 // (the avatar), SPTEncoreLabel id=SearchHeaderFind.HeaderLabel {40, 0} 278x48 ("Search", 21pt), the camera
 // (id=SearchToolBar.AccessoryItem.ScannablesButton) and a hidden accessory button.
 //
+// With the Search redesign switch on, a magnifying glass in the accent stands before the title, the way a
+// shelf's symbol stands before its heading on Home; off, the title alone as before.
+//
 // Scrolled, Spotify slides the header up 56pt and fades the toolbar row out (03.txt:647-651, a=0.00), keeping the search
 // field. So the title goes into that row as a subview the stack does not arrange: it slides and fades with the row, and
 // its avatar moves to the trailing edge by the row's layout direction, as on Home. The title's text is Spotify's own
@@ -22,7 +25,7 @@
 // Layout passes without the header before that is logged.
 static const NSUInteger kMissesLogged = 60;
 
-static char kTitleKey;
+static char kTitleKey, kSymbolKey;
 
 static __weak UICollectionView *sg_list;
 static __weak UIStackView *sg_row;
@@ -126,7 +129,27 @@ static void layoutHeader(UIStackView *row) {
 
     CGFloat trailing = face ? CGRectGetMinX(face.frame) - SGRGrid : row.bounds.size.width;
     CGFloat height = ceil(font.lineHeight);
-    CGRect frame = CGRectMake(0, round(CGRectGetMidY(row.bounds) - height / 2), MAX(0, trailing), height);
+    CGFloat lead = 0;
+    if (SGRSearchRedesignOn()) {
+        UIImageView *symbol = objc_getAssociatedObject(row, &kSymbolKey);
+        if (!symbol) {
+            symbol = [UIImageView new];
+            symbol.contentMode = UIViewContentModeScaleAspectFit;
+            symbol.userInteractionEnabled = NO;
+            symbol.accessibilityElementsHidden = YES;
+            objc_setAssociatedObject(row, &kSymbolKey, symbol, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        if (symbol.superview != row) [row addSubview:symbol];
+        UIImageSymbolConfiguration *config = [UIImageSymbolConfiguration configurationWithPointSize:22
+                                                                                             weight:UIImageSymbolWeightSemibold];
+        UIImage *image = [UIImage systemImageNamed:@"magnifyingglass" withConfiguration:config];
+        if (symbol.image != image) symbol.image = image;
+        symbol.tintColor = SGRAccent();
+        CGFloat side = 28;
+        symbol.frame = CGRectMake(0, round(CGRectGetMidY(row.bounds) - side / 2), side, side);
+        lead = side + SGRGrid;
+    }
+    CGRect frame = CGRectMake(lead, round(CGRectGetMidY(row.bounds) - height / 2), MAX(0, trailing - lead), height);
     if (!CGRectEqualToRect(title.frame, frame)) title.frame = frame;
 
     static BOOL logged;

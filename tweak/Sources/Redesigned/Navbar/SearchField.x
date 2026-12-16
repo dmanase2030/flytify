@@ -1,4 +1,6 @@
-// The redesign's search page: the white search field becomes a glass capsule with white text.
+// The redesign's search page: the white search field becomes a glass capsule with white text. With the
+// Search redesign switch on (Redesigned/Search/SearchSettings.m) the capsule's glass takes a wash of the
+// accent, its glyph is the accent, and the field gives a little under a press; off, the plain capsule.
 //
 // Tree (trees/search.txt): SearchHeaderFind.SearchBar, a 370x48 Encore tertiary button painted
 // white, r=6, holding SearchHeaderFind.SearchBarIcon and the placeholder label. The button class is
@@ -13,6 +15,8 @@
 // so later. So the two setters are refused for as long as the field is a capsule.
 #import "Core/SGCore.h"
 #import "Diagnostics/Diagnostics.h"
+#import "Redesigned/Kit/SGRKit.h"
+#import "Redesigned/Search/Search.h"
 
 // Spotify's glyph view, resolved at runtime; declared on UIView so the call and the hook below
 // share one declaration.
@@ -20,7 +24,7 @@
 - (void)setForegroundColor:(UIColor *)color;
 @end
 
-static char kStyledKey;
+static char kStyledKey, kTintKey;
 static __weak UIView *sg_searchField;
 
 static BOOL isSearchField(UIView *button) {
@@ -28,12 +32,17 @@ static BOOL isSearchField(UIView *button) {
     return SGIsLightColor(button.layer.backgroundColor);
 }
 
+// The placeholder stays white; the glyph takes the accent while the Search redesign is on.
+static UIColor *glyphColor(void) {
+    return SGRSearchRedesignOn() ? SGRAccent() : UIColor.whiteColor;
+}
+
 static void whiten(UIView *view) {
     if ([view isKindOfClass:UILabel.class]) {
         ((UILabel *)view).textColor = UIColor.whiteColor;
     } else if ([NSStringFromClass(view.class) containsString:@"IconView"]) {
-        if ([view respondsToSelector:@selector(setForegroundColor:)]) [view setForegroundColor:UIColor.whiteColor];
-        else view.tintColor = UIColor.whiteColor;
+        if ([view respondsToSelector:@selector(setForegroundColor:)]) [view setForegroundColor:glyphColor()];
+        else view.tintColor = glyphColor();
     }
 }
 
@@ -111,6 +120,17 @@ static void styleSearchField(UIView *button) {
     if (glass.overrideUserInterfaceStyle != UIUserInterfaceStyleDark) glass.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
     glass.frame = button.bounds;
     SGShapeGlass(glass, size.height / 2, YES);
+    if (SGRSearchRedesignOn() && !SGRReduceTransparency()) {
+        if (@available(iOS 26.0, *)) {
+            UIColor *tint = [SGRAccent() colorWithAlphaComponent:0.16];
+            if (![objc_getAssociatedObject(button, &kTintKey) isEqual:tint]) {
+                objc_setAssociatedObject(button, &kTintKey, tint, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                UIGlassEffect *effect = [UIGlassEffect effectWithStyle:UIGlassEffectStyleRegular];
+                effect.tintColor = tint;
+                glass.effect = effect;
+            }
+        }
+    }
 
     SGForEachView(button, ^(UIView *v) { whiten(v); });
     traceField(button, @"styled");
@@ -136,6 +156,15 @@ static void styleSearchField(UIView *button) {
     %orig;
     if (![subview isKindOfClass:UIVisualEffectView.class]) styleSearchField((UIView *)self);
 }
+// The press spring, on this field alone: the button class is shared app-wide.
+- (void)setHighlighted:(BOOL)highlighted {
+    %orig;
+    UIView *button = (UIView *)self;
+    if (!SGRSearchRedesignOn() || SGRReduceMotion() || button != sg_searchField) return;
+    SGRAnimate(SGRMotionPress, ^{
+        button.transform = highlighted ? CGAffineTransformMakeScale(0.98, 0.98) : CGAffineTransformIdentity;
+    }, nil);
+}
 %end
 
 %hook UILabel
@@ -146,7 +175,7 @@ static void styleSearchField(UIView *button) {
 
 %hook SPTEncoreIconView
 - (void)setForegroundColor:(UIColor *)color {
-    %orig(SGIsInside((UIView *)self, sg_searchField) ? UIColor.whiteColor : color);
+    %orig(SGIsInside((UIView *)self, sg_searchField) ? glyphColor() : color);
 }
 %end
 
