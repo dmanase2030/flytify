@@ -601,9 +601,9 @@ static void applyHeader(UIView *header, UIView *page) {
     // The sticky mini header, for once the big header has scrolled away: cover, title, Play.
     SGRAlbumHero *heroView = objc_getAssociatedObject(header, &kHeroKey);
     UIView *titleRow = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.TitleRow", &kTitleKey);
-    SGRStickyHeaderUpdate(page, &kStickyKey, firstText(titleRow), heroView.picture.image,
+    SGRStickyHeaderUpdateFading(page, &kStickyKey, firstText(titleRow), heroView.picture.image,
                           floatingIn(page, @"header-play-button", &kPlayKey),
-                          SGRPageScrollView(page), rest - 160);
+                          SGRPageScrollView(page), rest - 120, info);
     SGRAlbumHero *hero = objc_getAssociatedObject(header, &kHeroKey);
     UIView *title = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.TitleRow", &kTitleKey);
     UIView *parent = SGRFindByIdentifier(header, @"CreativeWorkPlatform.Components.UI.ParentRow", &kParentKey);

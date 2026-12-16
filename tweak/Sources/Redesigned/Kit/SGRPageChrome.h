@@ -21,6 +21,11 @@ BOOL SGRFullBleedHeaderOn(void);
 // every pass; nil title or play hides it. Kept on `page` under `key`.
 void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIImage *cover,
                            UIView *play, UIScrollView *scroll, CGFloat reveal);
+// As above, and `fadeView` (the big header's own title block) fades out as the sticky
+// header fades in, so the two never show the title and Play at once (device, 2026-12-15:
+// "Soft / Soft" and two Pause pills stacked). Pass nil where the page fades its own.
+void SGRStickyHeaderUpdateFading(UIView *page, const void *key, NSString *title, UIImage *cover,
+                                 UIView *play, UIScrollView *scroll, CGFloat reveal, UIView *fadeView);
 
 // The largest scroll view under `page`: the page's list, for the sticky header to watch.
 UIScrollView *SGRPageScrollView(UIView *page);

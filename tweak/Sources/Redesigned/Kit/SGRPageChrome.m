@@ -23,6 +23,7 @@ static const CGFloat kStickyHeight = 52, kStickyInset = 16, kStickyGap = 8, kSti
 @property (nonatomic, weak) UIScrollView *scroll;
 @property (nonatomic) CGFloat reveal;
 @property (nonatomic) BOOL wanted;   // a title and a play control to show, once scrolled to it
+@property (nonatomic, weak) UIView *fadeView;   // the big header's title block, faded out as this fades in
 - (void)showTitle:(NSString *)title cover:(UIImage *)cover play:(UIView *)play;
 - (void)placeInPage:(UIView *)page;
 @end
@@ -115,6 +116,9 @@ static const CGFloat kStickyHeight = 52, kStickyInset = 16, kStickyGap = 8, kSti
     if (fabs(self.alpha - shown) > 0.01) self.alpha = shown;
     self.hidden = shown <= 0.01;
     self.userInteractionEnabled = shown > 0.6;
+    // The big header's title and Play go as the sticky's come: one title, one Pause.
+    if (self.fadeView && fabs(self.fadeView.alpha - (1 - shown)) > 0.01)
+        self.fadeView.alpha = 1 - shown;
     CGFloat rise = SGRReduceMotion() ? 0 : (1 - shown) * 10;
     CGAffineTransform transform = CGAffineTransformMakeTranslation(0, -rise);
     if (!CGAffineTransformEqualToTransform(self.transform, transform)) self.transform = transform;
@@ -150,20 +154,33 @@ UIScrollView *SGRPageScrollView(UIView *page) {
     return largest;
 }
 
-void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIImage *cover,
-                           UIView *play, UIScrollView *scroll, CGFloat reveal) {
+void SGRStickyHeaderUpdateFading(UIView *page, const void *key, NSString *title, UIImage *cover,
+                                 UIView *play, UIScrollView *scroll, CGFloat reveal, UIView *fadeView) {
     if (!page) return;
     SGRStickyHeader *header = objc_getAssociatedObject(page, key);
     if (!header) {
         header = [[SGRStickyHeader alloc] initWithFrame:CGRectZero];
         objc_setAssociatedObject(page, key, header, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    // Exactly one per page: a second instance left by an earlier page identity (the
+    // page view Spotify hands over can change under a pushed page) is taken away, or
+    // two pills stack and both show Play.
+    for (UIView *sub in [page.subviews copy])
+        if ([sub isKindOfClass:SGRStickyHeader.class] && sub != header) [sub removeFromSuperview];
     if (header.superview != page) [page addSubview:header];
+    else [page bringSubviewToFront:header];
+    if (header.fadeView && header.fadeView != fadeView) header.fadeView.alpha = 1;
+    header.fadeView = fadeView;
     header.wanted = title.length > 0 && play != nil;
     header.reveal = reveal;
     header.scroll = scroll;
     [header showTitle:title cover:cover play:play];
     [header placeInPage:page];
+}
+
+void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIImage *cover,
+                           UIView *play, UIScrollView *scroll, CGFloat reveal) {
+    SGRStickyHeaderUpdateFading(page, key, title, cover, play, scroll, reveal, nil);
 }
 
 #pragma mark - the track row decor
@@ -173,6 +190,7 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
 @property (nonatomic, strong) UIColor *titleColor;
 @property (nonatomic) BOOL staggered;
 - (void)showNumber:(NSInteger)number playing:(BOOL)playing paused:(BOOL)paused;
+- (void)reset;
 @end
 
 @implementation SGRRowDecor {
@@ -238,19 +256,37 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
     }
 }
 
+// Back to nothing drawn: reuse, and the moment a row stops being the playing one.
+- (void)reset {
+    _shown = -1;
+    _barsMoving = NO;
+    _chip.hidden = YES;
+    _number.hidden = YES;
+    _number.text = nil;
+    for (CALayer *bar in _bars) {
+        bar.hidden = YES;
+        [bar removeAnimationForKey:@"eq"];
+    }
+}
+
 - (void)showNumber:(NSInteger)number playing:(BOOL)playing paused:(BOOL)paused {
-    NSInteger want = playing ? 0 : number;
+    // Deterministic every pass, never cached on the number alone: in cover mode the
+    // number is 0 playing or not, so a cached state kept the bars drawn on the next
+    // row a reused cell landed on -- two songs "playing" at once (device, 2026-12-15).
+    _shown = playing ? 0 : number;
     if (_overCover != (number <= 0)) [self setNeedsLayout];
     _overCover = number <= 0;
     _chip.hidden = !(playing && _overCover);
-    if (_shown != want) {
-        _shown = want;
-        _number.hidden = playing || number <= 0;
-        _number.text = playing || number <= 0 ? nil : [NSString stringWithFormat:@"%ld", (long)number];
-        for (CALayer *bar in _bars) bar.hidden = !playing;
-        if (playing) [self setNeedsLayout];
-    }
+    _number.hidden = playing || number <= 0;
+    _number.text = playing || number <= 0 ? nil : [NSString stringWithFormat:@"%ld", (long)number];
+    for (CALayer *bar in _bars) bar.hidden = !playing;
+    if (playing) [self setNeedsLayout];
     BOOL moving = playing && !paused && !SGRReduceMotion() && self.window != nil;
+    if (!playing) {
+        _barsMoving = NO;
+        for (CALayer *bar in _bars) [bar removeAnimationForKey:@"eq"];
+        return;
+    }
     if (moving == _barsMoving) return;
     _barsMoving = moving;
     // Each bar breathes at its own pace from the baseline, as a playing row's does everywhere.
@@ -281,9 +317,33 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
 
 @end
 
+// A track change does not lay the visible rows out again, so without this the old
+// row keeps its bars and accent until it scrolls. On every player change the visible
+// cells of every list on screen are asked to lay out, and each pass re-decides.
+@interface SGRRowRefreshWatcher : NSObject <SGPlayerStateObserver>
+@end
+@implementation SGRRowRefreshWatcher
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    for (UIWindow *window in UIApplication.sharedApplication.windows) {
+        SGForEachView(window, ^(UIView *v) {
+            if ([v isKindOfClass:UICollectionView.class])
+                for (UIView *cell in [(UICollectionView *)v visibleCells]) [cell setNeedsLayout];
+            else if ([v isKindOfClass:UITableView.class])
+                for (UIView *cell in [(UITableView *)v visibleCells]) [cell setNeedsLayout];
+        });
+    }
+}
+@end
+
 void SGRDecorateTrackRow(UIView *cell, const void *key, UIView *row, CGRect frame, NSInteger number,
                          BOOL playing, BOOL paused, UILabel *title, NSInteger stagger) {
     if (!cell || !row) return;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        static SGRRowRefreshWatcher *watcher;
+        watcher = [SGRRowRefreshWatcher new];
+        SGAddPlayerStateObserver(watcher);
+    });
     SGRRowDecor *decor = objc_getAssociatedObject(cell, key);
     if (!decor) {
         decor = [[SGRRowDecor alloc] initWithFrame:frame];
@@ -299,7 +359,9 @@ void SGRDecorateTrackRow(UIView *cell, const void *key, UIView *row, CGRect fram
         if (decor.title && [decor.title.textColor isEqual:SGRAccent()] && decor.titleColor)
             decor.title.textColor = decor.titleColor;
         decor.title = title;
-        decor.titleColor = title.textColor;
+        // Never keep the accent as the color to restore to: a label first seen while
+        // already accented (reuse) would stay accented on every later track.
+        decor.titleColor = [title.textColor isEqual:SGRAccent()] ? SGRPrimary() : title.textColor;
     }
     if (title) {
         UIColor *want = playing ? SGRAccent() : decor.titleColor;
@@ -328,6 +390,7 @@ void SGRRowDecorRestore(UIView *cell, const void *key) {
         decor.title.textColor = decor.titleColor;
     decor.title = nil;
     decor.titleColor = nil;
+    [decor reset];
     [decor removeFromSuperview];
 }
 
@@ -335,9 +398,18 @@ BOOL SGRRowIsPlaying(NSString *title, NSString *artist, BOOL *paused) {
     if (paused) *paused = NO;
     SGShownTrack *track = SGShownTrackNow();
     if (!track.current || !title.length || ![track.title isEqualToString:title]) return NO;
-    if (artist.length && track.artist.length
-        && ![track.artist localizedCaseInsensitiveContainsString:artist]
-        && ![artist localizedCaseInsensitiveContainsString:track.artist]) return NO;
+    if (artist.length && track.artist.length) {
+        // Exact, or the same first artist: a substring test lit a same-title row by
+        // an artist whose name merely contained the playing one's.
+        NSString *norm = [[artist stringByReplacingOccurrencesOfString:@" & " withString:@", "]
+            stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        NSString *trackNorm = [[track.artist stringByReplacingOccurrencesOfString:@" & " withString:@", "]
+            stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        NSString *first = [norm componentsSeparatedByString:@", "].firstObject;
+        NSString *trackFirst = [trackNorm componentsSeparatedByString:@", "].firstObject;
+        if ([norm caseInsensitiveCompare:trackNorm] != NSOrderedSame
+            && [first caseInsensitiveCompare:trackFirst] != NSOrderedSame) return NO;
+    }
     if (paused) *paused = SGPlayerState().isPaused;
     return YES;
 }

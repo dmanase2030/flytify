@@ -368,7 +368,7 @@ static void applyHeader(UIView *header) {
     // The sticky mini header, for once the photo has scrolled away: photo, name, Play.
     UIView *page = SGRArtistPageOf(container);
     SGRStickyHeaderUpdate(page, &kStickyKey, name, hero.picture.image, play,
-                          SGRPageScrollView(page), rest - 220);
+                          SGRPageScrollView(page), rest - 140);
 
     // The buttons arrive after the header has laid out, in a row that keeps its size and so lays nothing out
     // again (Native/Artist/Artist.x): the row's own pass is watched, a plain UIStackView.
