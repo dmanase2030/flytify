@@ -220,7 +220,7 @@ void SGRSearchCloseGap(UICollectionView *list) {
     %orig;
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
     NSNumber *natural = objc_getAssociatedObject(cell, &kCollapsedKey);
-    if (natural) collapse(cell, natural.doubleValue);
+    if (natural && isfinite(natural.doubleValue)) collapse(cell, MAX(1, natural.doubleValue));
     if (sg_gap > 0 && isBrowseCell(cell.contentView)) shift(cell);
 }
 

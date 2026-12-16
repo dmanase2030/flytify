@@ -25,6 +25,8 @@ static void holdAtTop(UIScrollView *list) {
     if (![list.accessibilityIdentifier isEqualToString:kListIdentifier]) return;
     CGFloat top = -list.adjustedContentInset.top;
     CGPoint offset = list.contentOffset;
+    // A NaN inset/offset would fail the comparison and write NaN back as the offset.
+    if (!isfinite(top) || !isfinite(offset.x) || !isfinite(offset.y)) return;
     if (offset.y <= top) return;
     CGFloat past = offset.y - top;
     list.contentOffset = CGPointMake(offset.x, top);

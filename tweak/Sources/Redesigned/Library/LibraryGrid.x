@@ -522,7 +522,7 @@ static void layoutStrip(UICollectionView *list, UIView *header) {
                                                     + (kStripHeight - kShortcutHeight) / 2, stripWidth, kShortcutHeight);
                     if (!CGRectEqualToRect(strongStrip.frame, placedFrame)) strongStrip.frame = placedFrame;
                     strongStrip.hidden = NO;
-                    [strongList bringSubviewToFront:strongStrip];
+                    if (strongList.subviews.lastObject != strongStrip) [strongList bringSubviewToFront:strongStrip];
                 } @catch (NSException *exception) {
                     logOnce([NSString stringWithFormat:@"shortcut row placement skipped, the list changed under it (%@)", exception.name]);
                 }
