@@ -1067,11 +1067,16 @@ changing every song), Color (flat, any color), or Gradient (Pink/black, Ice, Sun
 Ocean, Grape). Blur (`spotifyglass.redesign.background.blur`, 0-100, 35 default) and Dim
 (`...background.dim`, 0-80, 45 default) keep text readable; scope
 (`...background.scope`) is Everywhere, Player only, Menus only, or Home/Library/Search. It
-applies at once: a background view goes behind each page in scope, scroll backgrounds clear,
-and cards (mod menus, mod-menu rows, elevated surfaces) go slightly translucent so it shows
-through. Remove photo clears the picture and the kind. The Appearance preview and the
-Background page preview show it live with the playing song. Per-screen overrides beyond the
-scope picker are not built.
+applies at once: a background view is pinned behind each page in scope and the full-page
+containers Spotify stacks over it (HomePageView, YourLibraryContentView, the Browse list's
+parents, child controllers' views) clear, with their shipped colors saved so None or a scope
+change restores the exact shipped look; Home's cover-tint gradient stands down while a
+background shows on it. Cards (mod menus, mod-menu rows, elevated surfaces, shelf panels) go
+slightly translucent so it shows through. One-tap preset swatches (Black, Dark gray,
+Charcoal, Deep pink, and gradient packs) sit above the color/gradient rows. Remove photo
+clears the picture and the kind. The Appearance preview and the Background page preview (a
+Home in miniature: chips and shortcut cards over the backdrop) show it live with the playing
+song. Per-screen overrides beyond the scope picker are not built.
 
 Animated covers everywhere (`spotifyglass.redesign.animatedCoversEverywhere`, on by default,
 Appearance) moves the playing track's Canvas or Apple Music animated cover in the mini player
