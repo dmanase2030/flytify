@@ -18,6 +18,9 @@ static BOOL sg_pagesConform;
 - (void)viewDidLoad {
     [super viewDidLoad];
     self.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+    // Opaque under the table too, so a push/pop never ghosts the page beneath through a
+    // clear view; a chosen background draws its own opaque view over this.
+    self.view.backgroundColor = UIColor.blackColor;
     self.tableView.backgroundColor = SGPageBackground();
     self.tableView.separatorColor = SGLineColor();
     self.tableView.sectionHeaderTopPadding = 0;
@@ -39,6 +42,8 @@ static BOOL sg_pagesConform;
 static UIColor *sg_savedBarTint;
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    self.view.backgroundColor = UIColor.blackColor;
+    self.tableView.backgroundColor = SGPageBackground();
     if (!sg_savedBarTint) sg_savedBarTint = self.navigationController.navigationBar.tintColor ?: UIColor.whiteColor;
     self.navigationController.navigationBar.tintColor = SGPink();
 }

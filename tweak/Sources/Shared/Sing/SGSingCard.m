@@ -33,7 +33,7 @@ static const NSTimeInterval kTick = 0.1;
 static const NSTimeInterval kPoll = 1.0 / 30;
 static const int kMostBehind = 2;
 static const float kLevelStep = 0.05f;   // the slider snaps to this, as the mic's does
-static const CGFloat kCardHeight = 232, kInset = 16, kColumn = 64;
+static const CGFloat kCardHeight = 232, kInset = 16, kColumn = 44;
 
 // Loudness as the lines draw it, 0 at -48 dB to 1 at -6 dB.
 static CGFloat height(float rms) {
@@ -257,7 +257,11 @@ static CGFloat height(float rms) {
     _card.frame = CGRectMake(side, 12, width - 2 * side, cardHeight);
     _stops.frame = CGRectMake(side, CGRectGetMaxY(_card.frame) + 12, width - 2 * side, stopsHeight);
     CGFloat inner = _card.bounds.size.width, textWidth = inner - 2 * kInset - kColumn - 12;
-    _column.frame = CGRectMake(inner - kInset - kColumn, kInset, kColumn, cardHeight - 2 * kInset);
+    // The vocals column is a slider, not a wall: capped height, centered in the card,
+    // so it stops reading as a giant empty pill beside the song.
+    CGFloat columnHeight = MIN(cardHeight - 2 * kInset, 168);
+    _column.frame = CGRectMake(inner - kInset - kColumn, (cardHeight - columnHeight) / 2,
+                               kColumn, columnHeight);
     CGFloat y = kInset + 2;
     for (UIView *label in @[_title, _artist, _state]) {
         CGFloat lineHeight = [(UIFont *)[label valueForKey:@"font"] lineHeight];
