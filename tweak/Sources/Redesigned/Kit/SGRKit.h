@@ -40,4 +40,6 @@
 #import "SGRAccent.h"
 #import "SGRHaptics.h"
 #import "SGRArtwork.h"
+#import "SGRBackground.h"
+#import "SGRAnimatedCover.h"
 #import "Settings/SGMarquee.h"

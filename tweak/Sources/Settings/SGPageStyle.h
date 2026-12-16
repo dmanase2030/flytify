@@ -22,6 +22,14 @@ CGFloat SGRowSizeScale(void);
 // look. On until switched off.
 #define SGKeyModMenuRows @"spotifyglass.redesign.modMenuRows"
 BOOL SGModMenuRowsOn(void);
+// Font size (Appearance): 80 to 130, stored as a percent, 100 as shipped. Text only; it composes
+// with Row size and the pair is clamped so neither slider can make rows unreadable.
+#define SGKeyFontSize @"spotifyglass.redesign.fontSize"
+CGFloat SGFontSizeScale(void);
+CGFloat SGTextScale(void);   // Row size and Font size together, clamped 0.75 to 1.55
+// Whether a chosen app background (Redesigned/Kit/SGRBackground.h, read by key here) sits behind
+// the mod menus: cards go slightly translucent and the page background clears for it.
+BOOL SGMenuBackgroundOn(void);
 UIColor *SGCardBackground(void);
 UIFont *SGTitleFont(void);      // a row's title and value, 13pt
 UIFont *SGSubtitleFont(void);   // subtitles, section headers, footers and notes, 11pt

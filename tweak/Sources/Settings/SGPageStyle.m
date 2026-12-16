@@ -2,6 +2,7 @@
 #import "Core/SGCore.h"
 
 static UIFont *sg_spotifyFont;
+static UIColor *lookAccent(void);
 
 // The dark appearance's secondary label, fixed rather than dynamic so a view that is not set dark reads it too.
 UIColor *SGGrey(void) { return [UIColor colorWithRed:0x8E / 255.0 green:0x8E / 255.0 blue:0x93 / 255.0 alpha:1]; }
@@ -23,11 +24,28 @@ BOOL SGModMenuRowsOn(void) {
     return [NSUserDefaults.standardUserDefaults objectForKey:SGKeyModMenuRows] == nil
         || [NSUserDefaults.standardUserDefaults boolForKey:SGKeyModMenuRows];
 }
-UIColor *SGPink(void) { return [UIColor colorWithRed:0xFF / 255.0 green:0x5C / 255.0 blue:0x8A / 255.0 alpha:1]; }
+// The mod menus' accent: the chosen accent color where one is picked, else the mockup pink.
+// Every switch, tick, slider fill, tap highlight and nav tint in the menus reads this, so the
+// accent picked in Appearance is the accent everywhere; unset keeps the shipped pink look.
+UIColor *SGPink(void) {
+    return lookAccent() ?: [UIColor colorWithRed:0xFF / 255.0 green:0x5C / 255.0 blue:0x8A / 255.0 alpha:1];
+}
+CGFloat SGFontSizeScale(void) {
+    NSInteger percent = [NSUserDefaults.standardUserDefaults integerForKey:SGKeyFontSize];
+    if (!percent) percent = 100;
+    return MIN(1.3, MAX(0.8, percent / 100.0));
+}
+CGFloat SGTextScale(void) { return MIN(1.55, MAX(0.75, SGRowSizeScale() * SGFontSizeScale())); }
+BOOL SGMenuBackgroundOn(void) {
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    NSInteger kind = [defaults integerForKey:@"spotifyglass.redesign.background.kind"];
+    NSInteger scope = [defaults integerForKey:@"spotifyglass.redesign.background.scope"];
+    return kind != 0 && (scope == 0 || scope == 2);
+}
 UIColor *SGCard2Background(void) { return [UIColor colorWithRed:0x2C / 255.0 green:0x2C / 255.0 blue:0x2E / 255.0 alpha:1]; }
 UIColor *SGLineColor(void) { return [UIColor colorWithRed:0x2C / 255.0 green:0x2C / 255.0 blue:0x2E / 255.0 alpha:1]; }
-UIFont *SGTitleFont(void) { return scaled(UIFontTextStyleBody, 16 * SGRowSizeScale()); }
-UIFont *SGSubtitleFont(void) { return scaled(UIFontTextStyleFootnote, 12.5 * SGRowSizeScale()); }
+UIFont *SGTitleFont(void) { return scaled(UIFontTextStyleBody, 16 * SGTextScale()); }
+UIFont *SGSubtitleFont(void) { return scaled(UIFontTextStyleFootnote, 12.5 * SGTextScale()); }
 UIFont *SGCappedFont(UIFont *font, CGFloat largest) {
     return font.pointSize > largest ? [font fontWithSize:largest] : font;
 }
@@ -464,8 +482,11 @@ UIColor *SGAccentMark(void) {
 
 // The dark appearance's system red, and its grouped background and the cards on it, whichever look runs.
 UIColor *SGRed(void) { return [UIColor colorWithRed:0xFF / 255.0 green:0x45 / 255.0 blue:0x3A / 255.0 alpha:1]; }
-UIColor *SGPageBackground(void) { return UIColor.blackColor; }
-UIColor *SGCardBackground(void) { return [UIColor colorWithRed:0x1c / 255.0 green:0x1c / 255.0 blue:0x1e / 255.0 alpha:1]; }
+UIColor *SGPageBackground(void) { return SGMenuBackgroundOn() ? UIColor.clearColor : UIColor.blackColor; }
+UIColor *SGCardBackground(void) {
+    return [UIColor colorWithRed:0x1c / 255.0 green:0x1c / 255.0 blue:0x1e / 255.0
+                           alpha:SGMenuBackgroundOn() ? 0.82 : 1];
+}
 
 // 32pt with a 9pt continuous corner and the glyph at 17pt; a row's title starts 12pt after it,
 // so the separator under a card's rows lines up with the titles, not the tiles.
