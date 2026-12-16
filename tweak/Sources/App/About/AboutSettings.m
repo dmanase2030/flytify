@@ -57,7 +57,7 @@ UIViewController *SGAboutPage(void) {
     if (SGRepoURL) [links addObject:withSymbol(SGLinkRow(@"GitHub", nil, SGRepoURL), @"chevron.left.forwardslash.chevron.right")];
     [links addObjectsFromArray:@[
         withSymbol(SGPageRow(@"Licenses", ^UIViewController *{ return SGLicensesPage(); }), @"doc.text"),
-        withSymbol(SGActionRow(@"Welcome tour", nil, ^{ SGShowOnboarding(); }), @"map"),
+        withSymbol(SGActionRow(@"Replay setup", @"The first-launch setup, again", ^{ SGShowOnboarding(); }), @"map"),
     ]];
     if (SGWhatsNewChanges().count) [links insertObject:withSymbol(SGActionRow(@"What's New", nil, ^{ SGShowWhatsNew(); }), @"sparkles") atIndex:links.count - 1];
     NSMutableArray<SGModRow *> *build = [NSMutableArray arrayWithObjects:updates, betas,

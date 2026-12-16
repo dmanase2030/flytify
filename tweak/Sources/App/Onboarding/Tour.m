@@ -4,6 +4,11 @@
 #import "App/About/About.h"
 #import "App/Pages.h"
 #import "Shared/AdBlock/AdBlock.h"
+#import "Settings/SGModPage.h"
+#import "Redesigned/Kit/SGRAccent.h"
+#import "Redesigned/Lyrics/LyricsLook.h"
+#import "Redesigned/Player/Player.h"
+#import "Shared/AnimatedArtwork/AnimatedArtwork.h"
 
 static const CGFloat kMargin = 24;
 static const CGFloat kCardRadius = 22;
@@ -309,11 +314,15 @@ static const CGFloat kLogoRadius = 22;
 
 @end
 
-#pragma mark - the tour
+#pragma mark - the setup
 
-// One page, the two choices worth making now under Flytify's logo: the redesign or Spotify's own look, and
-// Spotify without its ads. Everything else waits in Mod Settings; a card of pointers names what people miss there.
-@interface SGOnboardingController : UIViewController
+// The first-launch setup, five steps in flat black with one pink accent, the mockup Dieu approved:
+// Welcome, Pick your look (with the No ads switch), Make it yours (theme, accent and lyrics text
+// style under a live preview card), Lock screen & player, and a Done summary in grouped sections
+// ending in the restart offer. Skip sits on every step and swipe-down skips too: picks already
+// made stay, nothing else changes. Shown once; an install that had the old tour never sees it
+// (Onboarding.x marks it seen), and Mod > Replay setup brings it back.
+@interface SGOnboardingController : UIViewController <UIAdaptivePresentationControllerDelegate>
 @end
 
 // A symbol and a line of small gray text, the note under a card.
@@ -344,32 +353,146 @@ static BOOL adFree(void) {
     return YES;
 }
 
+static UIColor *setupPink(void) { return SGColorRGB(0xFF5C8A); }
+
+static UILabel *setupLabel(NSString *text, CGFloat size, UIFontWeight weight, UIColor *color) {
+    UILabel *label = [UILabel new];
+    label.text = text;
+    label.font = [UIFont systemFontOfSize:size weight:weight];
+    label.textColor = color;
+    label.numberOfLines = 0;
+    return label;
+}
+
+static UILabel *setupHeading(NSString *text) {
+    return setupLabel(text, 30, UIFontWeightBold, UIColor.whiteColor);
+}
+
+static UILabel *setupEyebrow(NSString *text) {
+    UILabel *label = setupLabel(text, 11, UIFontWeightBold, setupPink());
+    label.textAlignment = NSTextAlignmentCenter;
+    return label;
+}
+
+static UILabel *setupSectionTitle(NSString *text) {
+    return setupLabel(text, 11, UIFontWeightBold, [UIColor colorWithWhite:1 alpha:0.45]);
+}
+
+// A flat dark card holding a vertical stack, the shape of every grouped block in the setup.
+static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
+    UIView *card = [UIView new];
+    card.backgroundColor = [UIColor colorWithWhite:0.086 alpha:1];   // #161618
+    card.layer.cornerRadius = 20;
+    card.layer.cornerCurve = kCACornerCurveContinuous;
+    card.layer.borderWidth = 1;
+    card.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.08].CGColor;
+    UIStackView *column = [[UIStackView alloc] initWithArrangedSubviews:rows];
+    column.axis = UILayoutConstraintAxisVertical;
+    column.spacing = spacing;
+    column.translatesAutoresizingMaskIntoConstraints = NO;
+    [card addSubview:column];
+    [NSLayoutConstraint activateConstraints:@[
+        [column.leadingAnchor constraintEqualToAnchor:card.leadingAnchor constant:16],
+        [column.trailingAnchor constraintEqualToAnchor:card.trailingAnchor constant:-16],
+        [column.topAnchor constraintEqualToAnchor:card.topAnchor constant:16],
+        [column.bottomAnchor constraintEqualToAnchor:card.bottomAnchor constant:-16],
+    ]];
+    return card;
+}
+
 @implementation SGOnboardingController {
+    NSInteger _step;
+    UIStackView *_column;
+    UIScrollView *_scroll;
+    UIButton *_primary, *_secondary, *_skip, *_back;
+    UILabel *_footer;
+    NSArray<UIView *> *_dots;
+    NSArray<NSLayoutConstraint *> *_dotWidths;
+    // Pick your look
     SGTourLogo *_logo;
     SGLookCard *_redesigned, *_legacy, *_adsCard;
     UISwitch *_ads;
-    UIStackView *_column;
-    UIView *_splitTip;   // the redesign's; the lyrics tip's line changes with the look too
+    UIView *_splitTip;
     UILabel *_lyricsTip;
     UIView *_note;
     UIImageView *_noteIcon;
     UILabel *_noteText;
     UIButton *_report;
-    UIButton *_primary;
-    NSArray<UIView *> *_page;   // what comes in under the logo, in order
     BOOL _landed;
+    // Make it yours
+    NSInteger _themeIndex;          // -1: no preset picked this run
+    NSInteger _accent;              // 0xRRGGBB in effect, for the preview
+    BOOL _lookChanged;              // theme or accent picked, so the full look waits for a restart
+    NSArray<UIButton *> *_themeChips, *_accentDots, *_styleChips, *_designChips;
+    UIView *_previewCover, *_previewProgress, *_previewPlay;
+    UILabel *_previewLyric;
+    // Lock screen & player
+    NSInteger _design;
+    UISwitch *_shuffle;
+    BOOL _shuffleWas;
+    UIView *_lockCover;
+    UILabel *_lockLyric, *_lockStyle;
+    // Done
+    UIStackView *_summary;
 }
 
 - (instancetype)init {
     if (!(self = [super initWithNibName:nil bundle:nil])) return nil;
-    self.modalPresentationStyle = UIModalPresentationOverFullScreen;
-    self.modalTransitionStyle = UIModalTransitionStyleCrossDissolve;
-    // Its text is white, and the glass under it would take the system's appearance, light in light mode.
+    // A sheet, so swipe-down skips the way the Skip button does.
+    self.modalPresentationStyle = UIModalPresentationPageSheet;
+    if (@available(iOS 15.0, *)) {
+        self.sheetPresentationController.detents = @[UISheetPresentationControllerDetent.largeDetent];
+        self.sheetPresentationController.prefersGrabberVisible = YES;
+    }
     SGPresentDark(self);
+    _themeIndex = -1;
+    _accent = SGInt(SGRKeyAccent, SGRDefaultAccent);
+    if (_accent < 0) _accent = SGSpotifyGreen;
+    _design = SGInt(SGKeyLockScreenLyricsDesign, 0);
+    _shuffleWas = SGFlag(SGRKeyPlayerBackgroundShuffle, NO);
     return self;
 }
 
-// Under the cards: what the picked look leaves out, or below iOS 26 what the redesign risks there.
+#pragma mark pieces
+
+- (UIButton *)chip:(NSString *)title tag:(NSInteger)tag action:(SEL)action {
+    UIButton *chip = [UIButton buttonWithType:UIButtonTypeCustom];
+    chip.tag = tag;
+    chip.layer.cornerRadius = 999;
+    chip.layer.borderWidth = 1;
+    chip.contentEdgeInsets = UIEdgeInsetsMake(9, 14, 9, 14);
+    [chip setTitle:title forState:UIControlStateNormal];
+    chip.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+    [chip addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+    chip.accessibilityLabel = title;
+    return chip;
+}
+
+- (void)styleChips:(NSArray<UIButton *> *)chips selected:(NSInteger)selected {
+    for (UIButton *chip in chips) {
+        BOOL on = chip.tag == selected;
+        chip.backgroundColor = on ? setupPink() : [UIColor colorWithWhite:0.11 alpha:1];
+        chip.layer.borderColor = (on ? setupPink() : [UIColor colorWithWhite:1 alpha:0.14]).CGColor;
+        [chip setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+        chip.accessibilityTraits = on ? (UIAccessibilityTraitButton | UIAccessibilityTraitSelected) : UIAccessibilityTraitButton;
+    }
+}
+
+// Chips wrapped in rows of three, left aligned, the way the mockup lays its pickers out.
+- (UIStackView *)chipRows:(NSArray<UIButton *> *)chips {
+    UIStackView *rows = [UIStackView new];
+    rows.axis = UILayoutConstraintAxisVertical;
+    rows.alignment = UIStackViewAlignmentLeading;
+    rows.spacing = 8;
+    for (NSUInteger i = 0; i < chips.count; i += 3) {
+        NSUInteger end = MIN(i + 3, chips.count);
+        UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:[chips subarrayWithRange:NSMakeRange(i, end - i)]];
+        row.spacing = 8;
+        [rows addArrangedSubview:row];
+    }
+    return rows;
+}
+
 - (UIView *)noteView {
     _noteIcon = SGSymbolView(@"info.circle.fill", 15, UIImageSymbolWeightSemibold, 22);
     _noteText = [UILabel new];
@@ -393,8 +516,6 @@ static BOOL adFree(void) {
     return note;
 }
 
-// The redesign is the look Flytify is built around, so picking it needs no note on iOS 26. Legacy is
-// told what it goes without; below 26 the redesign is told it is untested, with the way to report it.
 - (void)updateNote {
     BOOL untested = _redesigned.selected && !SGRedesignAvailable();
     if (untested) {
@@ -408,22 +529,17 @@ static BOOL adFree(void) {
     }
     _report.hidden = !untested || !SGRepoURL;
     _note.hidden = _redesigned.selected && !untested;
-    // The ads card stands apart from the look's cards and its note, whichever of those comes last.
-    [_column setCustomSpacing:_note.hidden ? 32 : 12 afterView:_legacy];
-    // The tips of the picked look: Split Tabs is the redesign's bar's, and the lyrics preview the redesign's page's.
     _splitTip.hidden = !_redesigned.selected;
     _lyricsTip.text = [(_redesigned.selected ? @"A live preview of the look, the sources in order, and lyrics even where Spotify has none."
                                              : @"The sources in order, and lyrics even where Spotify has none.")
                        stringByAppendingString:@"\nMod Settings > Lyrics"];
 }
 
-// What people miss in Mod Settings, as pointers only: the tour has no way into a page but holding Home.
 - (UIView *)tipsView {
     UIStackView *split = cardRow(@"rectangle.split.2x1", @"Split Tabs",
                                  @"Any tab, Queue for one, on a bar of its own at the trailing end.\nMod Settings > Tab bar > Split Tabs", nil);
     _splitTip = split;
     UIStackView *lyrics = cardRow(@"quote.bubble", @"Lyrics", @"", nil);
-    // The row's text stack is its last arranged view, the gray line that stack's; updateNote writes the look's.
     _lyricsTip = (UILabel *)((UIStackView *)lyrics.arrangedSubviews.lastObject).arrangedSubviews.lastObject;
     BOOL liveActivity = NO;
     if (@available(iOS 17.0, *)) liveActivity = YES;
@@ -435,40 +551,50 @@ static BOOL adFree(void) {
     return tipsCard(@[split, lyrics, airPods]);
 }
 
-- (void)viewDidLoad {
-    [super viewDidLoad];
-    self.view.backgroundColor = [UIColor colorWithWhite:0 alpha:0.85];
+#pragma mark steps
 
+- (NSArray<UIView *> *)welcomeStep {
     _logo = [SGTourLogo new];
     _logo.translatesAutoresizingMaskIntoConstraints = NO;
-    // The column stretches its children to its width; the logo keeps its square inside a strip.
-    UIView *strip = [UIView new];
-    [strip addSubview:_logo];
+    [_logo.widthAnchor constraintEqualToConstant:88].active = YES;
+    [_logo.heightAnchor constraintEqualToConstant:88].active = YES;
+    UIStackView *strip = [[UIStackView alloc] initWithArrangedSubviews:@[_logo]];
+    strip.alignment = UIStackViewAlignmentCenter;
 
+    UILabel *heading = setupHeading(@"Spotify,\nin glass.");
+    heading.textAlignment = NSTextAlignmentCenter;
+    UILabel *sub = setupLabel(@"Word-by-word lyrics, a player that moves, and your plan badge finally says Flytify.",
+                              14, UIFontWeightRegular, SGGrey());
+    sub.textAlignment = NSTextAlignmentCenter;
+
+    UIView *account = setupCard(@[cardRow(@"person.crop.circle", @"Your account stays yours",
+                                          @"Same songs, same plan. Flytify changes the look, not your subscription.", nil)], 0);
+    UIView *features = setupCard(@[
+        cardRow(@"quote.bubble", @"Lyrics, word by word", @"Each word lights up as it is sung. Tap a line to jump there.", nil),
+        cardRow(@"lock.iphone", @"Lyrics on the lock screen", @"The line being sung becomes the artwork, in a look you pick.", nil),
+        cardRow(@"chart.bar", @"Listening stats", @"What you played this month, kept on the phone.", nil),
+    ], 16);
+    return @[strip, setupEyebrow(@"FLYTIFY"), heading, sub, account, features];
+}
+
+- (NSArray<UIView *> *)lookStep {
     BOOL glass = SGRedesignAvailable();
-    UILabel *heading = [UILabel new];
-    heading.text = @"Pick your look.";
-    heading.font = [UIFont systemFontOfSize:30 weight:UIFontWeightBold];
-    heading.textColor = UIColor.whiteColor;
-    heading.numberOfLines = 0;
-
-    NSString *redesign = glass ? @"Looks like Apple Music. Better lyrics, Live Activity."
-                               : [NSString stringWithFormat:@"Looks like Apple Music. Untested on iOS %@.", UIDevice.currentDevice.systemVersion];
+    BOOL pickedBefore = _redesigned != nil, wasRedesigned = _redesigned.selected;
+    NSString *redesign = glass ? @"Liquid Glass everywhere. New player, lyrics page, tab bar and artist pages."
+                               : [NSString stringWithFormat:@"Liquid Glass everywhere. Untested on iOS %@.", UIDevice.currentDevice.systemVersion];
     _redesigned = [[SGLookCard alloc] initWithSymbol:@"sparkles" title:@"Redesigned" subtitle:redesign];
-    _legacy = [[SGLookCard alloc] initWithSymbol:@"slider.horizontal.3" title:@"Legacy" subtitle:@"More options, still looks like Spotify."];
+    _legacy = [[SGLookCard alloc] initWithSymbol:@"slider.horizontal.3" title:@"Native" subtitle:@"Spotify's own screens, with Flytify extras on top."];
     for (SGLookCard *card in @[_redesigned, _legacy]) [card addTarget:self action:@selector(picked:) forControlEvents:UIControlEventTouchUpInside];
-    // The first launch offers the redesign where it is at home; below iOS 26 it waits to be asked for.
-    // The tour again from the Mod page shows the stored look.
-    BOOL redesigned = SGFlag(SGKeyOnboardingSeen, NO) ? SGRedesignedUIStored() : glass;
+    BOOL redesigned = pickedBefore ? wasRedesigned
+                      : SGFlag(SGKeySetupSeen, NO) ? SGRedesignedUIStored() : glass;
     _redesigned.selected = redesigned;
     _legacy.selected = !redesigned;
     _note = [self noteView];
 
-    // Spotify without its ads: one switch for Hide ads, Hide upsells and Spoof Premium. Off leaves each as it
-    // is; the tour again shows on only while all three are. They are read at launch, so on ends in a restart.
+    BOOL adsWas = _ads ? _ads.on : adFree();
     _ads = [UISwitch new];
     _ads.onTintColor = SGGreen();
-    _ads.on = adFree();
+    _ads.on = adsWas;
     _adsCard = [[SGLookCard alloc] initWithSymbol:@"speaker.slash" title:@"No ads"
                                          subtitle:@"No ads, no Premium upsells, and Premium spoofed." accessory:_ads];
     [_adsCard addTarget:self action:@selector(toggleAds) forControlEvents:UIControlEventTouchUpInside];
@@ -479,102 +605,471 @@ static BOOL adFree(void) {
     if (@available(iOS 17.0, *)) _adsCard.accessibilityTraits = UIAccessibilityTraitToggleButton;
     else _adsCard.accessibilityTraits = UIAccessibilityTraitButton;
     UILabel *adsText = [UILabel new];
-    adsText.text = @"Three switches of Premium, ads & privacy, applied at the restart; off leaves each as it is. Spoof Premium is "
-                   @"on in this build: a free account plays on demand like a Premium one. Offline, audio quality and "
-                   @"sessions stay the server's.";
+    adsText.text = @"Three switches of Premium, ads & privacy, applied at the restart; off leaves each as it is.";
     UIStackView *adsNote = noteLine(SGSymbolView(@"info.circle.fill", 15, UIImageSymbolWeightSemibold, 22), adsText);
     adsNote.arrangedSubviews.firstObject.tintColor = SGGrey();
     adsNote.layoutMargins = UIEdgeInsetsMake(4, 4, 0, 4);
     adsNote.layoutMarginsRelativeArrangement = YES;
 
-    UILabel *tipsHeading = [UILabel new];
-    tipsHeading.text = @"Easy to miss";
-    tipsHeading.font = [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold];
-    tipsHeading.textColor = UIColor.whiteColor;
-    UIView *tips = [self tipsView];
-
-    _column = [[UIStackView alloc] initWithArrangedSubviews:@[strip, heading, _redesigned, _legacy, _note, _adsCard, adsNote, tipsHeading, tips]];
-    UIStackView *column = _column;
-    column.axis = UILayoutConstraintAxisVertical;
-    column.spacing = 12;
-    [column setCustomSpacing:28 afterView:strip];
-    [column setCustomSpacing:24 afterView:heading];
-    [column setCustomSpacing:32 afterView:_note];
-    [column setCustomSpacing:32 afterView:adsNote];
-    column.translatesAutoresizingMaskIntoConstraints = NO;
+    UILabel *sub = setupLabel(@"You can switch anytime in Mod Settings.", 14, UIFontWeightRegular, SGGrey());
     [self updateNote];
+    return @[setupEyebrow(@"STEP 1"), setupHeading(@"Pick your look"), sub, _redesigned, _legacy, _note, _adsCard, adsNote];
+}
 
-    UIScrollView *scroll = [UIScrollView new];
-    scroll.alwaysBounceVertical = YES;
-    scroll.showsVerticalScrollIndicator = NO;
-    scroll.translatesAutoresizingMaskIntoConstraints = NO;
-    [scroll addSubview:column];
-    [self.view addSubview:scroll];
+// The live preview pinned over Make it yours: cover, song, progress and the sung line, all
+// following the theme, accent and text style as they are picked.
+- (UIView *)previewCard {
+    _previewCover = [UIView new];
+    _previewCover.layer.cornerRadius = 12;
+    _previewCover.layer.cornerCurve = kCACornerCurveContinuous;
+    UIImageView *glyph = SGSymbolView(@"play.fill", 13, UIImageSymbolWeightBold, 34);
+    glyph.tintColor = UIColor.whiteColor;
+    glyph.frame = CGRectMake(1, 0, 34, 34);
+    _previewPlay = [UIView new];
+    _previewPlay.layer.cornerRadius = 17;
+    [_previewPlay addSubview:glyph];
+    UILabel *title = setupLabel(@"No One Noticed", 16, UIFontWeightSemibold, UIColor.whiteColor);
+    UILabel *artist = setupLabel(@"The Marías", 13, UIFontWeightRegular, SGGrey());
+    UIStackView *text = [[UIStackView alloc] initWithArrangedSubviews:@[title, artist]];
+    text.axis = UILayoutConstraintAxisVertical;
+    text.spacing = 2;
+    [text setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
+    UIStackView *top = [[UIStackView alloc] initWithArrangedSubviews:@[_previewCover, text, _previewPlay]];
+    top.alignment = UIStackViewAlignmentCenter;
+    top.spacing = 12;
+    [_previewCover.widthAnchor constraintEqualToConstant:56].active = YES;
+    [_previewCover.heightAnchor constraintEqualToConstant:56].active = YES;
+    [_previewPlay.widthAnchor constraintEqualToConstant:34].active = YES;
+    [_previewPlay.heightAnchor constraintEqualToConstant:34].active = YES;
+
+    UIView *bar = [UIView new];
+    bar.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16];
+    bar.layer.cornerRadius = 2;
+    _previewProgress = [UIView new];
+    _previewProgress.layer.cornerRadius = 2;
+    _previewProgress.translatesAutoresizingMaskIntoConstraints = NO;
+    [bar addSubview:_previewProgress];
+    [bar.heightAnchor constraintEqualToConstant:4].active = YES;
+    [NSLayoutConstraint activateConstraints:@[
+        [_previewProgress.topAnchor constraintEqualToAnchor:bar.topAnchor],
+        [_previewProgress.bottomAnchor constraintEqualToAnchor:bar.bottomAnchor],
+        [_previewProgress.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor],
+        [_previewProgress.widthAnchor constraintEqualToAnchor:bar.widthAnchor multiplier:0.38],
+    ]];
+    _previewLyric = setupLabel(@"No one noticed the way you look", 17, UIFontWeightBold, UIColor.whiteColor);
+    _previewLyric.textAlignment = NSTextAlignmentCenter;
+    return setupCard(@[top, bar, _previewLyric], 14);
+}
+
+- (void)refreshPreview {
+    UIColor *accent = SGColorRGB(_accent);
+    _previewCover.backgroundColor = [accent colorWithAlphaComponent:0.55];
+    _previewPlay.backgroundColor = accent;
+    _previewProgress.backgroundColor = accent;
+    // The sung line in the picked style's color; the gradient itself is the Lyrics page's.
+    static const NSInteger styleColors[] = {0xFFFFFF, 0xFF5C8A, 0xC7CCD4, 0x9FD8FF, 0xE8B93E, 0xB18CFF, 0x5B8DEF};
+    NSInteger style = SGRLyricsTextStyleNow();
+    _previewLyric.textColor = SGColorRGB(styleColors[MAX(0, MIN(style, 6))]);
+    [self styleChips:_themeChips selected:_themeIndex];
+    [self styleChips:_styleChips selected:style];
+    for (UIButton *dot in _accentDots) {
+        BOOL on = dot.tag == _accent;
+        dot.layer.borderColor = (on ? UIColor.whiteColor : [UIColor colorWithWhite:1 alpha:0.2]).CGColor;
+        dot.layer.borderWidth = on ? 3 : 1;
+        dot.accessibilityTraits = on ? (UIAccessibilityTraitButton | UIAccessibilityTraitSelected) : UIAccessibilityTraitButton;
+    }
+}
+
+- (NSArray<UIView *> *)yoursStep {
+    NSMutableArray<UIButton *> *themes = [NSMutableArray array];
+    NSArray<NSString *> *names = SGRThemePresetNames();
+    for (NSUInteger i = 0; i < names.count; i++)
+        [themes addObject:[self chip:names[i] tag:(NSInteger)i action:@selector(themePicked:)]];
+    _themeChips = themes;
+
+    static const NSInteger accents[] = {0xFF5C8A, 0x1ED760, 0x8B5CF6, 0x38BDF8, 0xFBBF24, 0xFFFFFF, 0xFB7185, 0x2DD4BF};
+    static NSString *const accentNames[] = {@"Pink", @"Green", @"Purple", @"Blue", @"Amber", @"Mono", @"Red", @"Teal"};
+    NSMutableArray<UIButton *> *dots = [NSMutableArray array];
+    UIStackView *dotRow = [UIStackView new];
+    dotRow.spacing = 12;
+    dotRow.alignment = UIStackViewAlignmentCenter;
+    for (NSUInteger i = 0; i < 8; i++) {
+        UIButton *dot = [UIButton buttonWithType:UIButtonTypeCustom];
+        dot.tag = accents[i];
+        dot.backgroundColor = SGColorRGB(accents[i]);
+        dot.layer.cornerRadius = 17;
+        dot.accessibilityLabel = [accentNames[i] stringByAppendingString:@" accent"];
+        [dot addTarget:self action:@selector(accentPicked:) forControlEvents:UIControlEventTouchUpInside];
+        [dot.widthAnchor constraintEqualToConstant:34].active = YES;
+        [dot.heightAnchor constraintEqualToConstant:34].active = YES;
+        [dots addObject:dot];
+        [dotRow addArrangedSubview:dot];
+    }
+    [dotRow addArrangedSubview:[UIView new]];
+    _accentDots = dots;
+
+    NSMutableArray<UIButton *> *styles = [NSMutableArray array];
+    NSArray<NSString *> *styleNames = SGRLyricsTextStyleNames();
+    for (NSUInteger i = 0; i < styleNames.count; i++)
+        [styles addObject:[self chip:styleNames[i] tag:(NSInteger)i action:@selector(stylePicked:)]];
+    _styleChips = styles;
+
+    UILabel *sub = setupLabel(@"Theme, accent and lyrics style. The preview follows as you pick; the full look lands after a restart.",
+                              14, UIFontWeightRegular, SGGrey());
+    NSArray<UIView *> *step = @[setupEyebrow(@"STEP 2"), setupHeading(@"Make it yours"), sub, [self previewCard],
+                                setupSectionTitle(@"THEME"), [self chipRows:_themeChips],
+                                setupSectionTitle(@"ACCENT"), dotRow,
+                                setupSectionTitle(@"LYRICS TEXT STYLE"), [self chipRows:_styleChips]];
+    [self refreshPreview];
+    return step;
+}
+
+- (void)refreshLockPreview {
+    static NSString *const names[] = {@"Classic", @"Vinyl", @"Poster", @"Polaroid", @"Messages"};
+    _lockStyle.text = names[MAX(0, MIN(_design, 4))];
+    _lockCover.layer.cornerRadius = _design == 1 ? 44 : 12;   // Vinyl is the record's label
+    _lockCover.backgroundColor = _design == 3 ? UIColor.whiteColor : [setupPink() colorWithAlphaComponent:0.55];
+    _lockLyric.font = [UIFont systemFontOfSize:_design == 2 ? 22 : 16 weight:UIFontWeightBold];
+    [self styleChips:_designChips selected:_design];
+}
+
+- (NSArray<UIView *> *)lockStep {
+    UILabel *time = setupLabel(@"9:41", 34, UIFontWeightBold, UIColor.whiteColor);
+    time.textAlignment = NSTextAlignmentCenter;
+    _lockCover = [UIView new];
+    _lockCover.layer.cornerCurve = kCACornerCurveContinuous;
+    [_lockCover.widthAnchor constraintEqualToConstant:88].active = YES;
+    [_lockCover.heightAnchor constraintEqualToConstant:88].active = YES;
+    UIStackView *coverStrip = [[UIStackView alloc] initWithArrangedSubviews:@[_lockCover]];
+    coverStrip.alignment = UIStackViewAlignmentCenter;
+    _lockLyric = setupLabel(@"No one noticed the way you look", 16, UIFontWeightBold, UIColor.whiteColor);
+    _lockLyric.textAlignment = NSTextAlignmentCenter;
+    _lockStyle = setupLabel(@"Classic", 12, UIFontWeightSemibold, SGGrey());
+    _lockStyle.textAlignment = NSTextAlignmentCenter;
+    UIView *lockCard = setupCard(@[time, coverStrip, _lockLyric, _lockStyle], 12);
+
+    NSMutableArray<UIButton *> *designs = [NSMutableArray array];
+    NSArray<NSString *> *names = @[@"Classic", @"Vinyl", @"Poster", @"Polaroid", @"Messages"];
+    for (NSUInteger i = 0; i < names.count; i++)
+        [designs addObject:[self chip:names[i] tag:(NSInteger)i action:@selector(designPicked:)]];
+    _designChips = designs;
+
+    _shuffle = [UISwitch new];
+    _shuffle.onTintColor = setupPink();
+    _shuffle.on = SGFlag(SGRKeyPlayerBackgroundShuffle, NO);
+    [_shuffle addTarget:self action:@selector(shuffleChanged) forControlEvents:UIControlEventValueChanged];
+    UIView *shuffleCard = setupCard(@[cardRow(@"shuffle", @"New background each song",
+                                              @"Still, Colors, Fluid, Animated and Visualizer take turns. Your own pick stays saved underneath.",
+                                              _shuffle)], 0);
+
+    UILabel *sub = setupLabel(@"How the sung line is set over the cover, and what plays behind the player.",
+                              14, UIFontWeightRegular, SGGrey());
+    NSMutableArray<UIView *> *step = [NSMutableArray arrayWithObjects:setupEyebrow(@"STEP 3"),
+                                      setupHeading(@"Lock screen & player"), sub, lockCard,
+                                      setupSectionTitle(@"ARTWORK LOOK"), [self chipRows:_designChips], nil];
+    if (@available(iOS 26.0, *)) {
+    } else {
+        [step addObject:setupLabel(@"Full-screen lock screen artwork needs iOS 26; the look is saved for then.",
+                                   13, UIFontWeightRegular, SGGrey())];
+    }
+    [step addObjectsFromArray:@[setupSectionTitle(@"PLAYER"), shuffleCard]];
+    [self refreshLockPreview];
+    return step;
+}
+
+- (UIView *)summaryRow:(NSString *)symbol color:(UIColor *)color title:(NSString *)title value:(NSString *)value {
+    UIImageView *icon = SGSymbolView(symbol, 15, UIImageSymbolWeightSemibold, 30);
+    icon.tintColor = UIColor.whiteColor;
+    icon.backgroundColor = color;
+    icon.layer.cornerRadius = 8;
+    icon.layer.cornerCurve = kCACornerCurveContinuous;
+    [icon.widthAnchor constraintEqualToConstant:30].active = YES;
+    [icon.heightAnchor constraintEqualToConstant:30].active = YES;
+    UILabel *name = setupLabel(title, 15, UIFontWeightRegular, UIColor.whiteColor);
+    [name setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
+    UILabel *read = setupLabel(value, 15, UIFontWeightRegular, SGGrey());
+    read.textAlignment = NSTextAlignmentRight;
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[icon, name, read]];
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 12;
+    return row;
+}
+
+- (NSArray<UIView *> *)doneStep {
+    UIImageView *check = SGSymbolView(@"checkmark", 30, UIImageSymbolWeightBold, 76);
+    check.tintColor = UIColor.whiteColor;
+    check.backgroundColor = setupPink();
+    check.layer.cornerRadius = 38;
+    [check.widthAnchor constraintEqualToConstant:76].active = YES;
+    [check.heightAnchor constraintEqualToConstant:76].active = YES;
+    UIStackView *strip = [[UIStackView alloc] initWithArrangedSubviews:@[check]];
+    strip.alignment = UIStackViewAlignmentCenter;
+
+    UILabel *heading = setupHeading(@"You're in.");
+    heading.textAlignment = NSTextAlignmentCenter;
+    UILabel *sub = setupLabel(self.needsRestart ? @"Restart Spotify once and it all applies."
+                                                : @"Everything is set. Hold Home to open settings anytime.",
+                              14, UIFontWeightRegular, SGGrey());
+    sub.textAlignment = NSTextAlignmentCenter;
+
+    NSString *theme = [NSUserDefaults.standardUserDefaults stringForKey:SGRKeyThemeName] ?: @"Custom";
+    static NSString *const designs[] = {@"Classic", @"Vinyl", @"Poster", @"Polaroid", @"Messages"};
+    _summary = [UIStackView new];
+    _summary.axis = UILayoutConstraintAxisVertical;
+    _summary.spacing = 12;
+    [_summary addArrangedSubview:setupSectionTitle(@"LOOK")];
+    [_summary addArrangedSubview:setupCard(@[
+        [self summaryRow:@"sparkles" color:UIColor.systemIndigoColor title:@"Redesigned UI" value:_redesigned.selected ? @"On" : @"Off"],
+        [self summaryRow:@"paintpalette" color:setupPink() title:@"Theme" value:theme],
+        [self summaryRow:@"quote.bubble" color:UIColor.systemPurpleColor title:@"Lyrics Text style"
+                   value:SGRLyricsTextStyleNames()[(NSUInteger)MAX(0, MIN(SGRLyricsTextStyleNow(), 6))]],
+    ], 14)];
+    [_summary addArrangedSubview:setupSectionTitle(@"SCREENS")];
+    [_summary addArrangedSubview:setupCard(@[
+        [self summaryRow:@"lock.iphone" color:UIColor.systemBlueColor title:@"Artwork look" value:designs[MAX(0, MIN(_design, 4))]],
+        [self summaryRow:@"shuffle" color:UIColor.systemTealColor title:@"New background each song" value:_shuffle.on ? @"On" : @"Off"],
+        [self summaryRow:@"speaker.slash" color:UIColor.systemRedColor title:@"No ads" value:_ads.on ? @"On" : @"Off"],
+    ], 14)];
+
+    UILabel *tipsHeading = setupLabel(@"Easy to miss", 17, UIFontWeightSemibold, UIColor.whiteColor);
+    [self updateNote];
+    return @[strip, heading, sub, _summary, tipsHeading, [self tipsView]];
+}
+
+#pragma mark flow
+
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = UIColor.blackColor;
+    self.presentationController.delegate = self;
+
+    _back = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_back setImage:[UIImage systemImageNamed:@"chevron.left"] forState:UIControlStateNormal];
+    _back.tintColor = UIColor.whiteColor;
+    _back.accessibilityLabel = @"Back";
+    [_back addTarget:self action:@selector(backTapped) forControlEvents:UIControlEventTouchUpInside];
+    _skip = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_skip setTitle:@"Skip" forState:UIControlStateNormal];
+    [_skip setTitleColor:SGGrey() forState:UIControlStateNormal];
+    _skip.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    _skip.accessibilityLabel = @"Skip setup";
+    [_skip addTarget:self action:@selector(skipTapped) forControlEvents:UIControlEventTouchUpInside];
+
+    NSMutableArray<UIView *> *dots = [NSMutableArray array];
+    NSMutableArray<NSLayoutConstraint *> *widths = [NSMutableArray array];
+    UIStackView *dotRow = [UIStackView new];
+    dotRow.spacing = 6;
+    dotRow.alignment = UIStackViewAlignmentCenter;
+    for (NSInteger i = 0; i < 5; i++) {
+        UIView *dot = [UIView new];
+        dot.layer.cornerRadius = 3.5;
+        [dot.heightAnchor constraintEqualToConstant:7].active = YES;
+        NSLayoutConstraint *width = [dot.widthAnchor constraintEqualToConstant:7];
+        width.active = YES;
+        [widths addObject:width];
+        [dots addObject:dot];
+        [dotRow addArrangedSubview:dot];
+    }
+    _dots = dots;
+    _dotWidths = widths;
+    UIStackView *topBar = [[UIStackView alloc] initWithArrangedSubviews:@[_back, dotRow, _skip]];
+    topBar.alignment = UIStackViewAlignmentCenter;
+    topBar.distribution = UIStackViewDistributionEqualSpacing;
+    topBar.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:topBar];
+
+    _column = [UIStackView new];
+    _column.axis = UILayoutConstraintAxisVertical;
+    _column.spacing = 14;
+    _column.translatesAutoresizingMaskIntoConstraints = NO;
+    _scroll = [UIScrollView new];
+    _scroll.alwaysBounceVertical = YES;
+    _scroll.showsVerticalScrollIndicator = NO;
+    _scroll.translatesAutoresizingMaskIntoConstraints = NO;
+    [_scroll addSubview:_column];
+    [self.view addSubview:_scroll];
 
     _primary = SGOnboardingButton(@"Start listening");
-    [_primary addTarget:self action:@selector(finish) forControlEvents:UIControlEventTouchUpInside];
-    UILabel *footer = [UILabel new];
-    footer.text = @"Hold Home to open settings.";
-    footer.font = [UIFont systemFontOfSize:13];
-    footer.textColor = SGGrey();
-    footer.textAlignment = NSTextAlignmentCenter;
-    footer.translatesAutoresizingMaskIntoConstraints = NO;
+    [_primary addTarget:self action:@selector(primaryTapped) forControlEvents:UIControlEventTouchUpInside];
+    _secondary = [UIButton buttonWithType:UIButtonTypeSystem];
+    [_secondary setTitle:@"Later" forState:UIControlStateNormal];
+    [_secondary setTitleColor:SGGrey() forState:UIControlStateNormal];
+    _secondary.titleLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    _secondary.translatesAutoresizingMaskIntoConstraints = NO;
+    [_secondary addTarget:self action:@selector(laterTapped) forControlEvents:UIControlEventTouchUpInside];
+    _footer = setupLabel(@"Hold Home to open settings.", 13, UIFontWeightRegular, SGGrey());
+    _footer.textAlignment = NSTextAlignmentCenter;
+    _footer.translatesAutoresizingMaskIntoConstraints = NO;
     [self.view addSubview:_primary];
-    [self.view addSubview:footer];
+    [self.view addSubview:_secondary];
+    [self.view addSubview:_footer];
 
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
-    UILayoutGuide *frame = scroll.frameLayoutGuide, *content = scroll.contentLayoutGuide;
+    UILayoutGuide *frame = _scroll.frameLayoutGuide, *content = _scroll.contentLayoutGuide;
     [NSLayoutConstraint activateConstraints:@[
-        [scroll.topAnchor constraintEqualToAnchor:safe.topAnchor],
-        [scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
-        [scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
-        [scroll.bottomAnchor constraintEqualToAnchor:_primary.topAnchor constant:-12],
-        [column.topAnchor constraintEqualToAnchor:content.topAnchor constant:48],
-        [column.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-24],
-        [column.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:kMargin],
-        [column.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-kMargin],
-        [column.widthAnchor constraintEqualToAnchor:frame.widthAnchor constant:-2 * kMargin],
-        [_logo.leadingAnchor constraintEqualToAnchor:strip.leadingAnchor],
-        [_logo.topAnchor constraintEqualToAnchor:strip.topAnchor],
-        [_logo.bottomAnchor constraintEqualToAnchor:strip.bottomAnchor],
-        [_logo.widthAnchor constraintEqualToConstant:88],
-        [_logo.heightAnchor constraintEqualToConstant:88],
+        [topBar.topAnchor constraintEqualToAnchor:safe.topAnchor constant:8],
+        [topBar.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:kMargin],
+        [topBar.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-kMargin],
+        [topBar.heightAnchor constraintEqualToConstant:36],
+        [_scroll.topAnchor constraintEqualToAnchor:topBar.bottomAnchor constant:8],
+        [_scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+        [_scroll.bottomAnchor constraintEqualToAnchor:_primary.topAnchor constant:-12],
+        [_column.topAnchor constraintEqualToAnchor:content.topAnchor constant:16],
+        [_column.bottomAnchor constraintEqualToAnchor:content.bottomAnchor constant:-24],
+        [_column.leadingAnchor constraintEqualToAnchor:content.leadingAnchor constant:kMargin],
+        [_column.trailingAnchor constraintEqualToAnchor:content.trailingAnchor constant:-kMargin],
+        [_column.widthAnchor constraintEqualToAnchor:frame.widthAnchor constant:-2 * kMargin],
         [_primary.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:kMargin],
         [_primary.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-kMargin],
-        [_primary.bottomAnchor constraintEqualToAnchor:footer.topAnchor constant:-12],
-        [footer.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:kMargin],
-        [footer.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-kMargin],
-        [footer.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],
+        [_primary.bottomAnchor constraintEqualToAnchor:_secondary.topAnchor constant:-6],
+        [_secondary.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:kMargin],
+        [_secondary.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-kMargin],
+        [_secondary.bottomAnchor constraintEqualToAnchor:_footer.topAnchor constant:-4],
+        [_footer.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:kMargin],
+        [_footer.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-kMargin],
+        [_footer.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],
     ]];
-    [self refresh];
-
-    // The tour opens on the logo alone; the page waits under it until the reeds land.
-    _page = @[heading, _redesigned, _legacy, _note, _adsCard, adsNote, tipsHeading, tips, _primary, footer];
-    [_logo prepare];
-    BOOL reduce = UIAccessibilityIsReduceMotionEnabled();
-    for (UIView *view in _page) {
-        view.alpha = 0;
-        if (!reduce) view.transform = CGAffineTransformMakeTranslation(0, 16);
-    }
+    [self showStep:0 animated:NO];
 }
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
-    if (_landed) return;
+    if (_landed || !_logo) return;
     _landed = YES;
-    NSArray<UIView *> *page = _page;
-    [_logo landThen:^{
-        // A strong ease out, critically damped, 40 ms between the parts. Under Reduce Motion the page
-        // only fades, as nothing was moved out of place.
-        for (NSUInteger i = 0; i < page.count; i++) {
-            UIViewPropertyAnimator *animator = [[UIViewPropertyAnimator alloc] initWithDuration:0.45 dampingRatio:1 animations:^{
-                page[i].alpha = 1;
-                page[i].transform = CGAffineTransformIdentity;
-            }];
-            [animator startAnimationAfterDelay:i * 0.04];
-        }
-    }];
+    [_logo prepare];
+    [_logo landThen:nil];
 }
+
+- (NSArray<UIView *> *)stepViews:(NSInteger)step {
+    switch (step) {
+        case 0: return [self welcomeStep];
+        case 1: return [self lookStep];
+        case 2: return [self yoursStep];
+        case 3: return [self lockStep];
+        default: return [self doneStep];
+    }
+}
+
+- (void)showStep:(NSInteger)step animated:(BOOL)animated {
+    _step = step;
+    for (UIView *view in _column.arrangedSubviews.copy) {
+        [_column removeArrangedSubview:view];
+        [view removeFromSuperview];
+    }
+    NSArray<UIView *> *views = [self stepViews:step];
+    for (UIView *view in views) [_column addArrangedSubview:view];
+    [_scroll setContentOffset:CGPointMake(0, -_scroll.adjustedContentInset.top) animated:NO];
+
+    for (NSInteger i = 0; i < (NSInteger)_dots.count; i++) {
+        UIView *dot = _dots[(NSUInteger)i];
+        dot.backgroundColor = i == step ? setupPink() : [UIColor colorWithWhite:1 alpha:0.2];
+        _dotWidths[(NSUInteger)i].constant = i == step ? 22 : 7;
+    }
+    _back.hidden = step == 0;
+    _skip.hidden = step == 0 || step == 4;   // Welcome's Skip sits below Start listening instead
+    _secondary.hidden = !(step == 0 || (step == 4 && self.needsRestart));
+    [_secondary setTitle:step == 0 ? @"Skip" : @"Later" forState:UIControlStateNormal];
+    _secondary.accessibilityLabel = step == 0 ? @"Skip setup" : @"Later";
+    _footer.hidden = step != 0 && step != 4;
+    NSString *title = step == 0 ? @"Start listening"
+                    : step < 4 ? @"Continue"
+                    : self.needsRestart ? @"Restart now" : @"Start listening";
+    UIButtonConfiguration *config = _primary.configuration;
+    config.attributedTitle = [[NSAttributedString alloc] initWithString:title
+        attributes:@{NSFontAttributeName: [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]}];
+    _primary.configuration = config;
+    [self.view layoutIfNeeded];
+
+    if (!animated) return;
+    BOOL reduce = UIAccessibilityIsReduceMotionEnabled();
+    for (NSUInteger i = 0; i < views.count; i++) {
+        UIView *view = views[i];
+        view.alpha = 0;
+        if (!reduce) view.transform = CGAffineTransformMakeTranslation(0, 18);
+        UIViewPropertyAnimator *animator = [[UIViewPropertyAnimator alloc] initWithDuration:0.45 dampingRatio:0.9 animations:^{
+            view.alpha = 1;
+            view.transform = CGAffineTransformIdentity;
+        }];
+        [animator startAnimationAfterDelay:i * 0.04];
+    }
+}
+
+- (BOOL)needsRestart {
+    return (_redesigned && _redesigned.selected != SGRedesignedUI())
+        || (_ads && _ads.on && !adFree())
+        || _lookChanged
+        || (_shuffle && _shuffle.on != _shuffleWas);
+}
+
+// The look and the ad switches are stored when the setup ends or is skipped past their step,
+// so a pick made and then skipped still counts, and one never reached changes nothing.
+- (void)applyLookPicks {
+    if (!_redesigned) return;
+    SGSetRedesignedUI(_redesigned.selected);
+    if (_ads.on) for (NSString *key in adKeys()) SGSetEnabled(key, YES);
+}
+
+- (void)markSeen {
+    SGSetEnabled(SGKeyOnboardingSeen, YES);
+    SGSetEnabled(SGKeySetupSeen, YES);
+}
+
+- (void)dismissSetup {
+    [self dismissViewControllerAnimated:YES completion:^{ SGShowSigningFixIfPending(); }];
+}
+
+- (void)primaryTapped {
+    if (_step < 4) {
+        [self showStep:_step + 1 animated:YES];
+        return;
+    }
+    [self applyLookPicks];
+    [self markSeen];
+    if (self.needsRestart) {
+        SGRestartSpotify();
+        return;
+    }
+    [self dismissSetup];
+}
+
+- (void)laterTapped {
+    if (_step == 0) {   // the secondary button is Welcome's Skip, below Start listening
+        [self skipTapped];
+        return;
+    }
+    [self applyLookPicks];
+    [self markSeen];
+    [self dismissSetup];
+}
+
+// Skipping asks first: only the confirmation marks setup seen and dismisses. Picks already
+// made stay; nothing else changes, and Mod > Replay setup brings it back.
+- (void)skipTapped {
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Skip setup?"
+        message:@"You can replay it anytime in Mod Settings."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Keep going" style:UIAlertActionStyleCancel handler:nil]];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Skip" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+        [self applyLookPicks];
+        [self markSeen];
+        [self dismissSetup];
+    }]];
+    [self presentViewController:alert animated:YES completion:nil];
+}
+
+- (void)backTapped {
+    if (_step > 0) [self showStep:_step - 1 animated:YES];
+}
+
+// Swipe-down is a skip: seen, picks kept, nothing else touched.
+- (void)presentationControllerDidDismiss:(UIPresentationController *)presentationController {
+    [self applyLookPicks];
+    [self markSeen];
+    SGShowSigningFixIfPending();
+}
+
+#pragma mark picks
 
 - (void)picked:(SGLookCard *)card {
     _redesigned.selected = card == _redesigned;
@@ -584,42 +1079,51 @@ static BOOL adFree(void) {
         self->_note.alpha = self->_note.hidden ? 0 : 1;
         [self.view layoutIfNeeded];
     }];
-    [self refresh];
 }
 
 - (void)toggleAds {
     [_ads setOn:!_ads.on animated:YES];
     _adsCard.accessibilityValue = _ads.on ? @"On" : @"Off";
-    [self refresh];
 }
 
-// The look and the ad switches are read at launch, so a choice that differs from the running one ends the
-// tour in a restart.
-- (BOOL)needsRestart {
-    return _redesigned.selected != SGRedesignedUI() || (_ads.on && !adFree());
+- (void)themePicked:(UIButton *)sender {
+    _themeIndex = sender.tag;
+    SGRApplyThemePreset((NSUInteger)sender.tag);
+    _accent = SGRThemePresetAccent((NSUInteger)sender.tag);
+    if (_accent < 0) _accent = SGSpotifyGreen;
+    _lookChanged = YES;
+    [self refreshPreview];
 }
 
-- (void)refresh {
-    UIButtonConfiguration *config = _primary.configuration;
-    NSString *title = self.needsRestart ? @"Restart Spotify" : @"Start listening";
-    config.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{NSFontAttributeName: [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]}];
-    _primary.configuration = config;
+- (void)accentPicked:(UIButton *)sender {
+    _accent = sender.tag;
+    _themeIndex = -1;
+    SGRSetAccentRGB(_accent);
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:SGRKeyThemeName];
+    _lookChanged = YES;
+    [self refreshPreview];
 }
 
-// Below iOS 26 the note above the button has said what the redesign risks there, so picking it and
-// going on is the warning accepted (SGSetRedesignedUI stores that).
-- (void)finish {
-    SGSetEnabled(SGKeyOnboardingSeen, YES);
-    SGSetRedesignedUI(_redesigned.selected);
-    if (_ads.on) for (NSString *key in adKeys()) SGSetEnabled(key, YES);
-    if (self.needsRestart) {
-        SGRestartSpotify();
-        return;
-    }
-    [self dismissViewControllerAnimated:YES completion:^{ SGShowSigningFixIfPending(); }];
+- (void)stylePicked:(UIButton *)sender {
+    SGRSetLyricsTextStyle((SGRLyricsTextStyle)sender.tag);
+    [self refreshPreview];
+}
+
+- (void)designPicked:(UIButton *)sender {
+    _design = sender.tag;
+    SGSetInt(SGKeyLockScreenLyricsDesign, _design);
+    // Picking a look means the lyrics are the artwork; Classic leaves the artwork choice alone.
+    if (_design != 0 && !SGLockArtworkShowsLyrics(SGLockScreenArtwork()))
+        SGSetInt(SGKeyLockScreenArtwork, SGLockArtworkLyrics);
+    [self refreshLockPreview];
+}
+
+- (void)shuffleChanged {
+    SGSetEnabled(SGRKeyPlayerBackgroundShuffle, _shuffle.on);
 }
 
 @end
+
 
 #pragma mark - entry
 

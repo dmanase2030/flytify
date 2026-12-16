@@ -1,13 +1,17 @@
-// Onboarding: a welcome page over Home the first time this build runs, in glass: Vitrine's logo landing,
-// then a pick between the redesign (offered first on iOS 26) and Spotify's own look, a No ads switch that
-// turns Hide ads, Hide upsells and Spoof Premium on together (off leaves them alone), pointers to what people
-// miss in Mod Settings (Split Tabs, Lyrics, AirPods gestures and the Live Activity), and a line on holding
-// Home for Mod Settings. The look and those switches are read at launch, so a changed pick ends the
-// welcome in a restart. After an update instead, a What's new sheet lists what the version brought. The Mod page
-// offers both again.
+// Onboarding: the first-launch setup over Home, five skippable steps in flat black (Tour.m):
+// Welcome, Pick your look (the redesign, offered first on iOS 26, or Spotify's own look, and a No ads
+// switch that turns Hide ads, Hide upsells and Spoof Premium on together; off leaves them alone),
+// Make it yours (theme, accent and lyrics text style under a live preview), Lock screen & player
+// (artwork look, New background each song), and a Done summary ending in the restart offer. Skip on
+// every step and swipe-down both mark it seen and keep only the picks already made. An install that
+// already had the welcome tour never sees it. After an update instead, a What's new sheet lists what
+// the version brought. The Mod page offers Replay setup and What's new again.
 #import <UIKit/UIKit.h>
 
 #define SGKeyOnboardingSeen @"spotifyglass.onboarding.seen"
+// The first-launch setup flow (Tour.m) has been finished or skipped. An install that already
+// had the welcome tour gets this set silently, so setup never interrupts an existing user.
+#define SGKeySetupSeen @"spotifyglass.setup.seen"
 // The version whose What's new was last shown, or skipped because the tour came first.
 #define SGKeyWhatsNewSeen @"spotifyglass.whatsnew.seen"
 

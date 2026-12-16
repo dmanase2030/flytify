@@ -18,7 +18,12 @@ static BOOL newVersion(void) {
             BOOL fresh = newVersion();
             [NSUserDefaults.standardUserDefaults setObject:@(SG_VERSION) forKey:SGKeyWhatsNewSeen];
             if (!SGFlag(SGKeyOnboardingSeen, NO)) SGShowOnboarding();
-            else if (fresh) SGShowWhatsNew();
+            else {
+                // An existing user: setup is for a true first launch, so it counts as seen
+                // without ever showing, and What's new keeps its turn.
+                SGSetEnabled(SGKeySetupSeen, YES);
+                if (fresh) SGShowWhatsNew();
+            }
         });
     });
 }
@@ -26,6 +31,7 @@ static BOOL newVersion(void) {
 
 %ctor {
     SGCheckEnvironmentOnce();
+    if (SGFlag(SGKeyOnboardingSeen, NO)) SGSetEnabled(SGKeySetupSeen, YES);
     if (SGFlag(SGKeyOnboardingSeen, NO) && !newVersion()) return;
     %init;
     SGRequireClasses(@[@"_TtC19Home_FunkisPageImpl20FunkisViewController"]);

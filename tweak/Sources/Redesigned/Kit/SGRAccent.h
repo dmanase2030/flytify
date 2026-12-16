@@ -24,6 +24,14 @@ BOOL SGRPlainCheckOn(void);
 #define SGRKeyThemeBackground @"spotifyglass.redesign.theme.background"
 
 @class SGModRow;
+// The theme presets of SGRAppearanceSettings.m, for the first-launch setup: names in grid order,
+// each preset's accent (0xRRGGBB, -1 for Spotify's green), and applying one (accent, background,
+// font and name stored together, no restart offered; the caller decides).
+NSArray<NSString *> *SGRThemePresetNames(void);
+NSInteger SGRThemePresetAccent(NSUInteger index);
+void SGRApplyThemePreset(NSUInteger index);
+// Stores an accent color picked on its own, the way the Appearance builder's Save does.
+void SGRSetAccentRGB(NSInteger rgb);
 NSArray<SGModRow *> *SGRAppearanceRows(void);   // the accent color, for the Appearance page
 // The Appearance page's header: live preview, theme grid, the make-your-own builder and app icons.
 UIView *SGRAppearanceHeader(void);
