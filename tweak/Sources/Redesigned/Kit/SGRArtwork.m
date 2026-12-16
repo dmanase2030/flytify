@@ -1,11 +1,44 @@
 // Artwork at the size it is drawn (SGRArtwork.h).
 #import "Core/SGCore.h"
 #import "SGRArtwork.h"
+#import "SGRTokens.h"
 #import <CoreImage/CoreImage.h>
 #import <objc/message.h>
 #import <objc/runtime.h>
 
 static char kSourceKey, kUpgradedKey;
+
+NSInteger SGRArtworkQuality(void) { return MIN(2, MAX(0, SGInt(SGRKeyCoverQuality, 1))); }
+NSInteger SGRArtworkStyle(void) { return MIN(4, MAX(0, SGInt(SGRKeyCoverStyle, 0))); }
+
+void SGRApplyCoverStyle(UIView *cover, CGFloat baseRadius) {
+    if (!cover) return;
+    CGFloat side = MIN(cover.bounds.size.width, cover.bounds.size.height);
+    BOOL wasCircle = side > 1 && cover.layer.cornerRadius >= side / 2 - 0.5;
+    CGFloat radius = baseRadius;
+    BOOL border = SGInt(SGRKeyCoverBorder, 0) != 0;
+    BOOL shadow = SGInt(SGRKeyCoverShadow, 0) != 0;
+    switch (SGRArtworkStyle()) {
+        case 1: radius = 0; break;
+        case 2: radius = side > 1 ? side / 2 : baseRadius; break;
+        case 3: radius = baseRadius + 4; border = YES; shadow = YES; break;
+        case 4: radius = wasCircle && side > 1 ? side / 2 : baseRadius / 2; border = NO; shadow = NO; break;
+        default: if (wasCircle && side > 1) radius = side / 2; break;
+    }
+    CALayer *layer = cover.layer;
+    if (layer.cornerRadius != radius) layer.cornerRadius = radius;
+    if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
+    layer.borderWidth = border ? 1 : 0;
+    layer.borderColor = [UIColor colorWithWhite:1 alpha:0.14].CGColor;
+    layer.shadowColor = UIColor.blackColor.CGColor;
+    layer.shadowOpacity = shadow ? 0.35 : 0;
+    layer.shadowRadius = shadow ? 6 : 0;
+    layer.shadowOffset = shadow ? CGSizeMake(0, 2) : CGSizeZero;
+    // A shadow needs the layer unclipped; a circle needs the clip. Circle wins.
+    BOOL clip = !(shadow && SGRArtworkStyle() != 2);
+    if (layer.masksToBounds != clip) layer.masksToBounds = clip;
+    if ([cover isKindOfClass:UIImageView.class]) ((UIImageView *)cover).clipsToBounds = clip;
+}
 
 // Fetched and upscaled copies, by picture id or by the source bitmap they came from.
 static NSCache<NSString *, UIImage *> *sg_cache;
@@ -73,7 +106,8 @@ static NSString *imageIDInIvars(id object) {
 // The picture an object names through a plain getter, or in its ivars.
 static NSString *imageIDNamedBy(id object) {
     if (!object) return nil;
-    for (NSString *name in @[@"imageURL", @"artworkURL", @"imageUrl", @"url", @"imageID", @"imageId"]) {
+    for (NSString *name in @[@"imageURL", @"artworkURL", @"imageUrl", @"url", @"imageID", @"imageId",
+                             @"imageUrlString", @"artworkUrl", @"coverURL", @"thumbnailURL", @"uri"]) {
         SEL selector = NSSelectorFromString(name);
         if (![object respondsToSelector:selector]) continue;
         id value = nil;
@@ -92,7 +126,7 @@ static NSString *imageIDNamedBy(id object) {
 // object one of them carries is asked the same way, one level deep.
 static NSString *imageIDForSource(UIImageView *source) {
     UIView *view = source;
-    for (NSInteger level = 0; view && level < 5; level++, view = view.superview) {
+    for (NSInteger level = 0; view && level < 8; level++, view = view.superview) {
         NSString *found = imageIDNamedBy(view);
         if (found) return found;
         for (NSString *name in @[@"model", @"viewModel", @"component", @"artwork", @"image"]) {
@@ -262,12 +296,32 @@ void SGRUpgradeArtwork(UIImageView *source, UIImageView *target, CGFloat points)
     target.layer.magnificationFilter = kCAFilterLinear;
     target.layer.minificationFilter = kCAFilterTrilinear;
     CGFloat pixels = points * scale;
-    // Already at or past the drawing size: nothing to upgrade.
-    if (sourceImage.size.width * sourceImage.scale >= pixels * 0.9) {
+    // Already at or past the drawing size: nothing to upgrade, unless Max quality
+    // asks for the largest copy regardless. Standard only rescues a bitmap that is
+    // clearly too small for where it is drawn, saving the data.
+    CGFloat enough = SGRArtworkQuality() == 0 ? 0.55 : SGRArtworkQuality() == 2 ? 99 : 0.9;
+    if (sourceImage.size.width * sourceImage.scale >= pixels * enough) {
         objc_setAssociatedObject(target, &kUpgradedKey, sourceImage, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
     }
     NSString *identifier = imageIDForSource(source);
     if (identifier) fetch(identifier, sourceImage, pixels, target, YES);
-    else upscale(sourceImage, pixels, target);
+    else {
+        static BOOL logged;
+        if (!logged) {
+            logged = YES;
+            SGLog(@"redesign kit: artwork names no picture, upscaling %.0fpx bitmap for %.0fpx",
+                  sourceImage.size.width * sourceImage.scale, pixels);
+        }
+        upscale(sourceImage, pixels, target);
+    }
+}
+
+void SGRUpgradeArtworkInPlace(UIImageView *view) {
+    if (!view || !view.image) return;
+    CGFloat side = MAX(view.bounds.size.width, view.bounds.size.height);
+    if (side < 24) return;
+    // Already showing the upgraded copy of this very bitmap.
+    if (objc_getAssociatedObject(view, &kUpgradedKey) == view.image) return;
+    SGRUpgradeArtwork(view, view, side * MAX(1, SGRRowCoverScale()));
 }

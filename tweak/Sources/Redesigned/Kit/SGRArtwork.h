@@ -24,3 +24,23 @@ void SGRUpgradeArtwork(UIImageView *source, UIImageView *target, CGFloat points)
 // Whether `target` already shows the upgraded copy of `source`'s picture, so a caller
 // that is handed the same source again need not put the small copy back.
 BOOL SGRArtworkUpgradedFor(UIImageView *target, UIImageView *source);
+
+// Cover quality and style (Appearance -> Covers). Quality: 0 Standard (upgrade only a
+// clearly-too-small bitmap), 1 High (the shipped behavior), 2 Max (always the largest
+// copy Spotify serves, more data). Style: 0 Rounded, 1 Square, 2 Circle, 3 Card
+// (border and shadow), 4 Minimal (flat, small radius). Border and shadow are their own
+// switches on top of the style. Read on every call; rows take them up as they lay out.
+#define SGRKeyCoverQuality @"spotifyglass.redesign.coverQuality"
+#define SGRKeyCoverStyle @"spotifyglass.redesign.coverStyle"
+#define SGRKeyCoverBorder @"spotifyglass.redesign.coverBorder"
+#define SGRKeyCoverShadow @"spotifyglass.redesign.coverShadow"
+NSInteger SGRArtworkQuality(void);
+NSInteger SGRArtworkStyle(void);
+// The style applied to a cover view at the radius its screen shipped with. A cover
+// Spotify already made a circle (an artist) keeps its circle under Rounded and Minimal.
+void SGRApplyCoverStyle(UIView *cover, CGFloat baseRadius);
+// Upgrade a row's own cover in place: Spotify loaded a thumbnail for its shipped size,
+// then Row/Cover size drew it larger, which is the soft cover in Library lists and
+// track rows. Called from the layout pass that styles the row, so a small image Spotify
+// sets again on reuse is upgraded again; a cover already upgraded is left alone.
+void SGRUpgradeArtworkInPlace(UIImageView *view);

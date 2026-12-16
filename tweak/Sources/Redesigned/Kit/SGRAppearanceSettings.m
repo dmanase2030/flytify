@@ -9,6 +9,7 @@
 #import "SGRHaptics.h"
 #import "SGRBackground.h"
 #import "SGRAnimatedCover.h"
+#import "SGRArtwork.h"
 
 // The Appearance page: a live preview, one-tap themes, a make-your-own builder (name, accent,
 // background, font, saved together and shareable as a code) and the app icons, over the rows below
@@ -921,6 +922,24 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
                                   SGRKeyCoverSize, @[@"Small", @"Medium", @"Large"], 1);
     cover.choiceNotes = @[@"A step smaller than shipped", @"As shipped", @"A step larger than shipped"];
     cover.isNew = YES;
+    // Covers (SGRArtwork.h): quality is how large a copy is fetched for where a cover
+    // is drawn, style is its shape. Both read as rows lay out; restart offered for
+    // covers already standing.
+    SGModRow *coverQuality = SGChoiceRow(@"Cover quality", @"How sharp covers are in Library, Search and lists",
+                                         SGRKeyCoverQuality, @[@"Standard", @"High", @"Max"], 1);
+    coverQuality.choiceNotes = @[@"Only clearly-too-small covers upgraded, saves data",
+                                 @"Largest copy where a cover is drawn larger than loaded",
+                                 @"Always the largest copy Spotify serves, uses more data"];
+    coverQuality.isNew = YES;
+    SGModRow *coverStyle = SGChoiceRow(@"Cover style", @"The shape of covers in Library, Search and lists",
+                                       SGRKeyCoverStyle, @[@"Rounded", @"Square", @"Circle", @"Card", @"Minimal"], 0);
+    coverStyle.choiceNotes = @[@"Corner radius setting, as shipped", @"Sharp corners", @"Round like an artist picture",
+                               @"Border and shadow", @"Flat, small radius, no border"];
+    coverStyle.isNew = YES;
+    SGModRow *coverBorder = SGOptionRow(@"Cover border", @"A hairline edge around every cover", SGRKeyCoverBorder);
+    coverBorder.isNew = YES;
+    SGModRow *coverShadow = SGOptionRow(@"Cover shadow", @"A soft shadow under every cover", SGRKeyCoverShadow);
+    coverShadow.isNew = YES;
     // Row size scales a list row whole -- cover, title, subtitle, padding -- in the mod menus
     // and across the redesign's lists (Settings/SGPageStyle.h, Kit/SGRModMenuRows.x). 110 as
     // shipped now, a step bigger than the menus were. Read as rows lay out; restart offered
@@ -966,6 +985,10 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
         SGWithSymbol(colour, @"eyedropper"),
         SGWithTile(radius, @"rectangle.roundedtop", UIColor.systemPinkColor),
         SGWithTile(cover, @"photo.on.rectangle", UIColor.systemPinkColor),
+        SGWithTile(coverQuality, @"sparkles", UIColor.systemPinkColor),
+        SGWithTile(coverStyle, @"rectangle.on.rectangle.angled", UIColor.systemPinkColor),
+        SGWithTile(coverBorder, @"square.dashed", UIColor.systemPinkColor),
+        SGWithTile(coverShadow, @"shadow", UIColor.systemPinkColor),
         SGWithTile(rowSize, @"textformat.size", UIColor.systemPinkColor),
         SGWithTile(modRows, @"rectangle.stack.fill", UIColor.systemPinkColor),
         SGRBackgroundRow(),

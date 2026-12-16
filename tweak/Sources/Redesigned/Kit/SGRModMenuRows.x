@@ -84,6 +84,15 @@ static void styleRow(UIView *cell, UIView *content) {
                 coverView = v;
         }
     });
+    if (coverView) {
+        // The row's own cover at the size it is drawn: Spotify loaded a thumbnail for
+        // its shipped size, Row/Cover size drew it larger, and nothing upgraded it --
+        // the soft cover in Library lists and track rows. In place, every layout, so
+        // a small image set again on reuse is upgraded again.
+        if ([coverView isKindOfClass:UIImageView.class])
+            SGRUpgradeArtworkInPlace((UIImageView *)coverView);
+        SGRApplyCoverStyle(coverView, SGRRadiusThumbValue());
+    }
     if (coverView && firstLabel) {
         BOOL paused = NO;
         if (SGRRowIsPlaying(firstLabel.text, secondLabel.text, &paused)) SGRAnimateCover(coverView);
