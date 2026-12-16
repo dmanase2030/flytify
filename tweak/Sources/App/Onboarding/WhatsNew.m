@@ -28,7 +28,7 @@ static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
     return @[
         @{@"version": @"1.0.0-beta.13", @"rows": @[
             @[@"rectangle.on.rectangle.angled", @"Album, Playlist and Artist pages",
-              @"Full-bleed cover or photo headers, numbered tracks, sticky mini header."],
+              @"Full-bleed headers, cover track rows, sticky mini header."],
             @[@"house.fill", @"Home, Search and Library redesigns",
               @"Greeting header, cover-art browse tiles, grid or list library."],
             @[@"list.bullet.rectangle", @"Context menus and Queue",
@@ -45,6 +45,8 @@ static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
               @"Plain, Neon, Chrome, Frost, Liquid Gold, Hologram, Blueprint."],
             @[@"lock.fill", @"Lock screen Artwork looks",
               @"Classic, Vinyl, Poster, Polaroid and Messages."],
+            @[@"photo.fill", @"Sharper covers, smaller equalizer",
+              @"Library and header covers at full size, minimal playing chip, sticky header fixed."],
         ]},
     ];
 }
