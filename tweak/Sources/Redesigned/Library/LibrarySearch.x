@@ -38,6 +38,8 @@ static void capsule(UIView *shape) {
     %orig;
     UIView *header = childNamed((UIView *)self, @"YourLibrarySearchHeaderView");
     if (!header) return;
+    // The search's list takes the layout the Library's toggle picked, like a folder's does.
+    SGRLibraryLayoutPage((UIView *)self, header, NO);
     SGRLibraryClearScrim(header);
     UIView *field = SGRFindByIdentifier(header, @"Components.Header.UI.Toolbar.SearchField", &kFieldKey);
     UIView *cancel = SGRFindByIdentifier(header, @"Components.Header.UI.Toolbar.ButtonContainer", &kCancelKey);

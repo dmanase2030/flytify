@@ -6,12 +6,25 @@
 // id=Artwork.Row.Library 64x64 r=4 and, 12pt after it, the title over its kind and its owner -- or a
 // 112.67x161.33 card, id=Components.UI.CardLibrary, over id=Components.UI.CardLibrary.Artwork r=4.
 //
-// Two things are changed, both of them the Music app's library. The artwork takes the Kit's radius for its
-// size with continuous corners, Spotify's 4pt being the square corner of its own look; an artist's picture
-// already carries a radius half its side and is left the circle it is (r=32 in the trees, 2 of the 90 rows
-// recorded). And a hairline runs between the rows from the text's leading edge, which is where a library list
-// draws one -- a layer rather than a view, since the rows are reused as fast as the list scrolls, with its
-// actions off so a reused row does not slide its line into place.
+// The artwork takes the Kit's radius for its size with continuous corners, Spotify's 4pt being the square
+// corner of its own look; an artist's picture already carries a radius half its side and is left the circle
+// it is (r=32 in the trees, 2 of the 90 rows recorded). And a hairline runs between the rows from the text's
+// leading edge, which is where a library list draws one -- a layer rather than a view, since the rows are
+// reused as fast as the list scrolls, with its actions off so a reused row does not slide its line into place.
+//
+// While the Library redesign switch is on, the layout is the toggle's (LibraryGrid.x), and a cell can find
+// itself in the other shape from the one Spotify built it for: a row's cell in a grid column, or a card's
+// cell across a list row. Those are drawn the other way by an overlay of the redesign's own -- the cover
+// copied big with the title and its kind under it, or the cover small with them beside it -- the way Home's
+// large cards are drawn (Redesigned/Home/HomeTopPicks.x). Spotify's row or card goes transparent under it
+// (alpha, never hidden: what Spotify arranges traps its stack when it hides, Kit/SGRRestyle.h), and only
+// that root: a swipe's own views are another root and keep their alpha, so a swipe still shows what it
+// always showed. The overlay takes no touches and is hidden from accessibility, so the tap, the swipe, the
+// long press and what VoiceOver reads are Spotify's cell's own. What the overlay does not carry over is
+// whatever else the row drew -- a pin, an explicit badge, a download mark; the title and its kind are the
+// two labels it copies. A cover that has not landed yet is a symbol on an elevated fill, and takes the
+// picture when it arrives (SGRObserveImage). The first screenful of cards staggers in once, still under
+// Reduce Motion; a cell reused after that is simply there.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Library.h"
@@ -20,7 +33,25 @@
 // starts at 76), and where the hairline starts with it.
 static const CGFloat kTextGap = 12;
 
-static char kThumbKey, kCoverKey, kLineKey;
+static char kThumbKey, kCoverKey, kLineKey, kPartsKey;
+
+typedef NS_ENUM(NSInteger, SGRLibraryCellMode) {
+    SGRLibraryCellModeNone,   // Spotify's own shape in Spotify's own frame: no overlay
+    SGRLibraryCellModeCard,   // a row's cell in a grid column, drawn as a card
+    SGRLibraryCellModeRow,    // a card's cell across a list row, drawn as a row
+};
+
+@interface SGRLibraryCellParts : NSObject
+@property (nonatomic, strong) UIView *overlay;
+@property (nonatomic, strong) UIImageView *cover;
+@property (nonatomic, strong) UILabel *title;
+@property (nonatomic, strong) UILabel *subtitle;
+@property (nonatomic, weak) UIView *hiddenRoot;   // Spotify's row or card, transparent under the overlay
+@property (nonatomic) SGRLibraryCellMode mode;
+@property (nonatomic) BOOL staggered;
+@end
+@implementation SGRLibraryCellParts
+@end
 
 // Spotify gives a cover a square corner and an artist's picture a circle. Only the square becomes the Kit's.
 static void roundCorners(UIView *artwork, CGFloat radius) {
@@ -31,6 +62,11 @@ static void roundCorners(UIView *artwork, CGFloat radius) {
     if (layer.cornerRadius != radius) layer.cornerRadius = radius;
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
     if (!layer.masksToBounds) layer.masksToBounds = YES;
+}
+
+static BOOL isCircular(UIView *artwork) {
+    CGFloat side = MIN(artwork.bounds.size.width, artwork.bounds.size.height);
+    return side > 1 && artwork.layer.cornerRadius >= side / 2 - 0.5;
 }
 
 // The line under a row, from its text's leading edge to the trailing edge of the page. A cell holding a card
@@ -63,18 +99,207 @@ static void hairline(UIView *cell, UIView *thumb) {
     }
 }
 
+#pragma mark - the overlay
+
+static SGRLibraryCellParts *partsIn(UIView *cell) {
+    SGRLibraryCellParts *parts = objc_getAssociatedObject(cell, &kPartsKey);
+    if (!parts) {
+        parts = [SGRLibraryCellParts new];
+        parts.overlay = [UIView new];
+        parts.overlay.userInteractionEnabled = NO;
+        parts.overlay.accessibilityElementsHidden = YES;
+        parts.cover = [UIImageView new];
+        parts.cover.contentMode = UIViewContentModeScaleAspectFill;
+        parts.cover.clipsToBounds = YES;
+        parts.cover.backgroundColor = SGRElevated(UIColor.blackColor);
+        parts.cover.tintColor = SGRTertiary();
+        [parts.overlay addSubview:parts.cover];
+        parts.title = [UILabel new];
+        parts.title.font = SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryExtraLarge);
+        parts.title.textColor = SGRPrimary();
+        parts.title.lineBreakMode = NSLineBreakByTruncatingTail;
+        [parts.overlay addSubview:parts.title];
+        parts.subtitle = [UILabel new];
+        parts.subtitle.font = SGRFont(UIFontTextStyleCaption1, UIFontWeightRegular, UIContentSizeCategoryExtraLarge);
+        parts.subtitle.textColor = SGRSecondary();
+        parts.subtitle.lineBreakMode = NSLineBreakByTruncatingTail;
+        [parts.overlay addSubview:parts.subtitle];
+        objc_setAssociatedObject(cell, &kPartsKey, parts, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    return parts;
+}
+
+static void restore(UIView *cell, SGRLibraryCellParts *parts) {
+    if (parts.hiddenRoot && parts.hiddenRoot.alpha == 0) parts.hiddenRoot.alpha = 1;
+    parts.hiddenRoot = nil;
+    parts.mode = SGRLibraryCellModeNone;
+    [parts.overlay removeFromSuperview];
+    parts.overlay.alpha = 1;
+    parts.overlay.transform = CGAffineTransformIdentity;
+}
+
+// The picture inside an artwork holder, or the holder itself where it is one.
+static UIImageView *imageIn(UIView *artwork) {
+    if ([artwork isKindOfClass:UIImageView.class]) return (UIImageView *)artwork;
+    __block UIImageView *found = nil;
+    SGForEachView(artwork, ^(UIView *view) {
+        if (!found && [view isKindOfClass:UIImageView.class]) found = (UIImageView *)view;
+    });
+    return found;
+}
+
+// Spotify's labels with text, top to bottom then leading to trailing: the title, then its kind and owner.
+static NSArray<UILabel *> *labelsIn(UIView *cell, SGRLibraryCellParts *parts) {
+    NSMutableArray<UILabel *> *labels = [NSMutableArray array];
+    SGForEachView(cell, ^(UIView *view) {
+        if (![view isKindOfClass:UILabel.class] || view == parts.title || view == parts.subtitle) return;
+        if (((UILabel *)view).text.length && SGShownUnder(view, cell)) [labels addObject:(UILabel *)view];
+    });
+    return [labels sortedArrayUsingComparator:^NSComparisonResult(UILabel *a, UILabel *b) {
+        CGRect fa = SGFrameIn(a, cell), fb = SGFrameIn(b, cell);
+        if (fabs(fa.origin.y - fb.origin.y) > 4) return fa.origin.y < fb.origin.y ? NSOrderedAscending : NSOrderedDescending;
+        return fa.origin.x < fb.origin.x ? NSOrderedAscending : fa.origin.x > fb.origin.x ? NSOrderedDescending : NSOrderedSame;
+    }];
+}
+
+// The root Spotify built the row or card as: the artwork's ancestor that the cell itself holds. A swipe's
+// views are held apart from it and are not touched.
+static UIView *rootOf(UIView *artwork, UIView *cell) {
+    UIView *root = artwork;
+    while (root && root.superview && root.superview != cell) root = root.superview;
+    return root && root.superview == cell ? root : nil;
+}
+
+static void setCover(SGRLibraryCellParts *parts, UIImage *image, BOOL circular) {
+    if (image) {
+        if (parts.cover.image != image) parts.cover.image = image;
+        parts.cover.contentMode = UIViewContentModeScaleAspectFill;
+    } else {
+        UIImage *symbol = [UIImage systemImageNamed:circular ? @"person.fill" : @"music.note"
+                                  withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:28
+                                                                                                    weight:UIImageSymbolWeightRegular]];
+        if (parts.cover.image != symbol) parts.cover.image = symbol;
+        parts.cover.contentMode = UIViewContentModeCenter;
+    }
+}
+
+// The first screenful of cards staggers in, left to right and down; past it, and under Reduce Motion,
+// a card is simply there. Once per cell: a reused cell has already had its entrance.
+static void stagger(UIView *cell, SGRLibraryCellParts *parts) {
+    if (parts.staggered) return;
+    parts.staggered = YES;
+    if (SGRReduceMotion() || !cell.window) return;
+    UIView *list = cell.superview;
+    while (list && ![list isKindOfClass:UICollectionView.class]) list = list.superview;
+    if (list) {
+        CGRect frame = [cell convertRect:cell.bounds toView:list];
+        CGFloat top = frame.origin.y - ((UICollectionView *)list).contentOffset.y;
+        if (top > list.bounds.size.height * 1.5) return;
+    }
+    NSInteger item = -1;
+    if (list && [cell isKindOfClass:UICollectionViewCell.class]) {
+        NSIndexPath *path = [(UICollectionView *)list indexPathForCell:(UICollectionViewCell *)cell];
+        if (path) item = path.item;
+    }
+    NSTimeInterval delay = item >= 0 ? MIN(item, 8) * 0.04 : 0;
+    parts.overlay.alpha = 0;
+    parts.overlay.transform = CGAffineTransformMakeTranslation(0, 10);
+    __weak UIView *weakOverlay = parts.overlay;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        UIView *overlay = weakOverlay;
+        if (!overlay || !overlay.superview) return;
+        SGRAnimate(SGRMotionLayout, ^{
+            overlay.alpha = 1;
+            overlay.transform = CGAffineTransformIdentity;
+        }, nil);
+    });
+}
+
+static void overlay(UIView *cell, SGRLibraryCellParts *parts, SGRLibraryCellMode mode, UIView *artwork) {
+    NSArray<UILabel *> *labels = labelsIn(cell, parts);
+    if (!labels.count) {
+        restore(cell, parts);
+        return;
+    }
+    UIView *root = rootOf(artwork, cell);
+    if (parts.hiddenRoot && parts.hiddenRoot != root && parts.hiddenRoot.alpha == 0) parts.hiddenRoot.alpha = 1;
+    parts.hiddenRoot = root;
+    if (root && root.alpha != 0) root.alpha = 0;
+    parts.mode = mode;
+    if (parts.overlay.superview != cell) [cell addSubview:parts.overlay];
+    [cell bringSubviewToFront:parts.overlay];
+    parts.overlay.frame = cell.bounds;
+
+    BOOL circular = isCircular(artwork);
+    UIImageView *source = imageIn(artwork);
+    setCover(parts, source.image, circular);
+    if (source) {
+        __weak SGRLibraryCellParts *weakParts = parts;
+        SGRObserveImage(source, ^(UIImageView *view) {
+            if (weakParts && weakParts.mode != SGRLibraryCellModeNone) setCover(weakParts, view.image, circular);
+        });
+    }
+    NSString *title = labels.firstObject.text;
+    if (![parts.title.text isEqualToString:title]) parts.title.text = title;
+    NSString *subtitle = labels.count > 1 ? labels[1].text : nil;
+    if (![parts.subtitle.text isEqualToString:subtitle]) parts.subtitle.text = subtitle;
+    parts.subtitle.hidden = !subtitle.length;
+
+    CGSize size = cell.bounds.size;
+    CGFloat titleHeight = ceil(parts.title.font.lineHeight);
+    CGFloat subtitleHeight = subtitle.length ? ceil(parts.subtitle.font.lineHeight) : 0;
+    if (mode == SGRLibraryCellModeCard) {
+        CGFloat coverSide = circular ? floor(size.width * 0.72) : size.width;
+        parts.cover.frame = CGRectMake((size.width - coverSide) / 2, 0, coverSide, coverSide);
+        parts.cover.layer.cornerRadius = circular ? coverSide / 2 : SGRRadiusArtwork;
+        parts.cover.layer.cornerCurve = kCACornerCurveContinuous;
+        CGFloat textTop = coverSide + 8;
+        parts.title.frame = CGRectMake(2, textTop, size.width - 4, titleHeight);
+        parts.subtitle.frame = CGRectMake(2, textTop + titleHeight, size.width - 4, subtitleHeight);
+        stagger(cell, parts);
+    } else {
+        CGFloat thumb = 64;
+        parts.cover.frame = CGRectMake(SGRSideMargin, (size.height - thumb) / 2, thumb, thumb);
+        parts.cover.layer.cornerRadius = circular ? thumb / 2 : SGRRadiusThumb;
+        parts.cover.layer.cornerCurve = kCACornerCurveContinuous;
+        CGFloat textX = SGRSideMargin + thumb + kTextGap;
+        CGFloat textTop = (size.height - titleHeight - subtitleHeight) / 2;
+        parts.title.frame = CGRectMake(textX, textTop, MAX(0, size.width - textX - SGRSideMargin), titleHeight);
+        parts.subtitle.frame = CGRectMake(textX, textTop + titleHeight,
+                                          MAX(0, size.width - textX - SGRSideMargin), subtitleHeight);
+    }
+}
+
 static void style(UIView *cell) {
     UIView *thumb = SGRFindByIdentifier(cell, @"Artwork.Row.Library", &kThumbKey);
+    UIView *cardArtwork = thumb ? nil : SGRFindByIdentifier(cell, @"Components.UI.CardLibrary.Artwork", &kCoverKey);
     if (thumb) roundCorners(thumb, SGRRadiusThumb);
-    else roundCorners(SGRFindByIdentifier(cell, @"Components.UI.CardLibrary.Artwork", &kCoverKey), SGRRadiusCover);
-    hairline(cell, thumb);
+    // A card's cover at the player's radius while the redesign draws the grid, the cover radius before it.
+    else roundCorners(cardArtwork, SGRLibraryRedesignOn() ? SGRRadiusArtwork : SGRRadiusCover);
+
+    SGRLibraryCellParts *parts = objc_getAssociatedObject(cell, &kPartsKey);
+    CGSize size = cell.bounds.size;
+    SGRLibraryCellMode mode = SGRLibraryCellModeNone;
+    if (SGRLibraryRedesignOn() && size.width > 1 && size.height > 1) {
+        if (thumb && size.width < 300 && size.height > 120) mode = SGRLibraryCellModeCard;
+        else if (cardArtwork && size.width >= 300 && size.height <= 120) mode = SGRLibraryCellModeRow;
+    }
+    if (mode == SGRLibraryCellModeNone) {
+        if (parts) restore(cell, parts);
+        hairline(cell, thumb);
+    } else {
+        if (!parts) parts = partsIn(cell);
+        overlay(cell, parts, mode, thumb ?: cardArtwork);
+        hairline(cell, mode == SGRLibraryCellModeRow ? parts.cover : nil);
+    }
 
     // The first cell that held an artwork, so the line says what was found rather than what had not loaded yet.
     static BOOL logged;
     if (!logged && thumb && thumb.bounds.size.width > 1) {
         logged = YES;
-        SGLog(@"redesign library: rows styled, first cell %@, thumbnail %@ at r=%.1f",
-              NSStringFromCGSize(cell.bounds.size), NSStringFromCGSize(thumb.bounds.size), thumb.layer.cornerRadius);
+        SGLog(@"redesign library: rows styled, first cell %@, thumbnail %@ at r=%.1f, mode %ld",
+              NSStringFromCGSize(cell.bounds.size), NSStringFromCGSize(thumb.bounds.size), thumb.layer.cornerRadius,
+              (long)mode);
     }
 }
 

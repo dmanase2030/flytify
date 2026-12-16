@@ -3,12 +3,14 @@
 // that opens the side drawer at the trailing edge, and the scrim Spotify lays behind the header gone, the soft
 // scroll edge (Kit/SGREdgeEffect.x) being what keeps the header clear of the list scrolling under it.
 //
-// The filter chips under the row stay Spotify's, untouched. They were taken out when the redesign was first
-// built and the header closed up by the 49pt they left, and sorting a library turned out to be something the
-// page cannot do without (issue #20). Spotify already draws them on the system's own glass
-// (Reprise_LiquidGlassKit.LiquidGlass.ChipGlassView, trees/clean/library/03.txt:1210), so they belong here as
-// they are; with them back the header keeps the height Spotify gives it and the list keeps Spotify's own inset,
-// and there is nothing here to resize or to hold.
+// The filter chips under the row stay Spotify's. They were taken out when the redesign was first built and
+// the header closed up by the 49pt they left, and sorting a library turned out to be something the page
+// cannot do without (issue #20). Spotify already draws them on the system's own glass
+// (Reprise_LiquidGlassKit.LiquidGlass.ChipGlassView, trees/clean/library/03.txt:1210); with them back the
+// header keeps the height Spotify gives it and the list keeps Spotify's own inset, and there is nothing here
+// to resize or to hold. While the Library redesign switch is on, LibraryGrid.x lays a wash and a rim over
+// each chip and the accent on the chosen one, and the root header carries its grid/list toggle before the
+// trailing controls; the chips' taps and filtering stay Spotify's either way.
 //
 // Tree (trees/clean/library/03.txt:1159-1247): YourLibraryView holds YourLibraryContentView, the size of the
 // page, and after it -- so over it -- YourLibraryHeaderView 402x159.33: LiquidGlass.GradientView (the scrim), a
@@ -193,7 +195,8 @@ static NSArray<UIView *> *placeRoot(UIView *header) {
 
     CGFloat leading = placeTrailing(header, trailing);
     CGRect row = SGFrameIn(trailing.firstObject, header);
-    layoutTitle(header, spotifyTitle, SGRSideMargin, leading, CGRectGetMidY(row));
+    CGFloat titleTrailing = SGRLibraryPlaceToggle(header, leading, CGRectGetMidY(row));
+    layoutTitle(header, spotifyTitle, SGRSideMargin, titleTrailing, CGRectGetMidY(row));
     for (UIView *control in trailing) watchRow(control.superview, header, placeRoot);
     return trailing;
 }
@@ -227,6 +230,7 @@ static void layoutRoot(UIView *page) {
     SGRLibraryClearScrim(header);
 
     NSArray<UIView *> *trailing = placeRoot(header);
+    SGRLibraryLayoutPage(page, header, YES);
     if (!trailing.count) return;
 
     // The first pass that laid the header out, not the first pass at all: a page appearing lays out before
@@ -248,6 +252,7 @@ static void layoutFolder(UIView *page) {
     SGRLibraryClearScrim(header);
 
     NSArray<UIView *> *placed = placeFolder(header);
+    SGRLibraryLayoutPage(page, header, NO);
     if (!placed.count) return;
 
     UIView *back = SGRFindByIdentifier(header, @"YourLibraryFolderHeader.back", &kBackKey);
