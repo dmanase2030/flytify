@@ -10,6 +10,8 @@
 // and covers return to their shipped sizes. Paint only; every tap stays Spotify's.
 #import "Core/SGCore.h"
 #import "SGRKit.h"
+#import "SGRBackground.h"
+#import "SGRAnimatedCover.h"
 
 static char kCardKey, kBaseFontKey, kBusyKey;
 
@@ -42,12 +44,14 @@ static void styleRow(UIView *cell, UIView *content) {
         if (!card) {
             card = [UIView new];
             card.userInteractionEnabled = NO;
-            card.backgroundColor = [UIColor colorWithRed:0x1c / 255.0 green:0x1c / 255.0 blue:0x1e / 255.0 alpha:1];
             card.layer.cornerCurve = kCACornerCurveContinuous;
             objc_setAssociatedObject(cell, &kCardKey, card, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         if (card.superview != content) [content insertSubview:card atIndex:0];
         card.hidden = NO;
+        // Slightly translucent over a chosen background, so it shows through the rows.
+        card.backgroundColor = [UIColor colorWithRed:0x1c / 255.0 green:0x1c / 255.0 blue:0x1e / 255.0
+                                               alpha:SGRBackgroundOn() ? 0.82 : 1];
         card.layer.cornerRadius = SGRCornerRadius();
         CGRect frame = CGRectInset(content.bounds, 12, 3);
         if (!CGRectEqualToRect(card.frame, frame)) card.frame = frame;
@@ -56,6 +60,23 @@ static void styleRow(UIView *cell, UIView *content) {
     } else {
         UIView *card = objc_getAssociatedObject(cell, &kCardKey);
         card.hidden = YES;
+    }
+    __block UILabel *firstLabel = nil, *secondLabel = nil;
+    __block UIView *coverView = nil;
+    SGForEachView(content, ^(UIView *v) {
+        if ([v isKindOfClass:UILabel.class] && ((UILabel *)v).text.length) {
+            if (!firstLabel) firstLabel = (UILabel *)v;
+            else if (!secondLabel) secondLabel = (UILabel *)v;
+        } else if ([v isKindOfClass:UIImageView.class]) {
+            CGSize size = v.bounds.size;
+            if (!coverView && size.width >= 30 && size.width <= 120 && fabs(size.width - size.height) < 4)
+                coverView = v;
+        }
+    });
+    if (coverView && firstLabel) {
+        BOOL paused = NO;
+        if (SGRRowIsPlaying(firstLabel.text, secondLabel.text, &paused)) SGRAnimateCover(coverView);
+        else SGRStopAnimatedCover(coverView);
     }
     SGForEachView(content, ^(UIView *v) {
         if ([v isKindOfClass:UILabel.class]) {
@@ -69,7 +90,7 @@ static void styleRow(UIView *cell, UIView *content) {
                 base = @(label.font.pointSize);
                 objc_setAssociatedObject(label, &kBaseFontKey, base, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             }
-            CGFloat want = base.doubleValue * scale;
+            CGFloat want = base.doubleValue * SGRTextScale();
             if (fabs(label.font.pointSize - want) > 0.1)
                 label.font = [label.font fontWithSize:want];
         } else if ([v isKindOfClass:UIImageView.class]) {
@@ -84,9 +105,9 @@ static void styleRow(UIView *cell, UIView *content) {
 static void highlightRow(UIView *cell, BOOL highlighted) {
     UIView *card = objc_getAssociatedObject(cell, &kCardKey);
     if (!card || card.hidden) return;
-    UIColor *pink = [UIColor colorWithRed:1.0 green:0.36 blue:0.54 alpha:1.0];
-    card.backgroundColor = highlighted ? [pink colorWithAlphaComponent:0.22]
-        : [UIColor colorWithRed:0x1c / 255.0 green:0x1c / 255.0 blue:0x1e / 255.0 alpha:1];
+    card.backgroundColor = highlighted ? [SGRAccent() colorWithAlphaComponent:0.22]
+        : [UIColor colorWithRed:0x1c / 255.0 green:0x1c / 255.0 blue:0x1e / 255.0
+                           alpha:SGRBackgroundOn() ? 0.82 : 1];
 }
 
 %hook UICollectionViewCell

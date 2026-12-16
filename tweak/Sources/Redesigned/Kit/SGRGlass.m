@@ -20,9 +20,13 @@ static UIView *newShape(SGRGlassMode mode) {
         case SGRGlassModeGlass:
             shape = [[UIVisualEffectView alloc] initWithEffect:SGGlassEffect()];
             break;
-        case SGRGlassModeBlur:
-            shape = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThinMaterialDark]];
+        case SGRGlassModeBlur: {
+            UIBlurEffectStyle style = SGRGlassBlur() == 0 ? UIBlurEffectStyleSystemUltraThinMaterialDark
+                : SGRGlassBlur() == 2 ? UIBlurEffectStyleSystemThickMaterialDark
+                                      : UIBlurEffectStyleSystemThinMaterialDark;
+            shape = [[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:style]];
             break;
+        }
         case SGRGlassModeSolid:
             shape = [UIView new];
             shape.backgroundColor = SGRSolidGlassFill();
@@ -71,7 +75,7 @@ static UIView *glassInside(UIView *control, const void *key, CGSize size, BOOL c
     if (!control || !key) return nil;
     SGRGlassMode mode = glassMode();
     UIView *shape = objc_getAssociatedObject(control, key);
-    if (shape && [objc_getAssociatedObject(shape, &kInsideModeKey) integerValue] != mode) {
+    if (shape && [objc_getAssociatedObject(shape, &kInsideModeKey) integerValue] != mode * 10 + SGRGlassBlur()) {
         [shape removeFromSuperview];
         shape = nil;
     }
@@ -80,7 +84,7 @@ static UIView *glassInside(UIView *control, const void *key, CGSize size, BOOL c
         shape.accessibilityElementsHidden = YES;
         shape.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin
                                | UIViewAutoresizingFlexibleTopMargin | UIViewAutoresizingFlexibleBottomMargin;
-        objc_setAssociatedObject(shape, &kInsideModeKey, @(mode), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(shape, &kInsideModeKey, @(mode * 10 + SGRGlassBlur()), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(control, key, shape, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (shape.superview != control) [control addSubview:shape];

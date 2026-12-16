@@ -4,10 +4,30 @@
 // +effectWithStyle: is the only initializer UIGlassEffect has; a bare -init leaves the material
 // unresolved and the pane renders as a plain blur, while the capsule shape, which is the view's
 // own property, still comes out right. Spotify's own Reprise glass builds its effect the same way.
+// Glass blur strength (Appearance, Redesigned/Kit/SGRTokens.h owns the key; read by key here so
+// Core depends on no layer): 0 Light, 1 Medium as shipped, 2 Strong. On iOS 26 the glass takes a
+// dark tint of that strength where the effect offers one; before it, the blur material thickens.
+static NSInteger glassBlurStrength(void) {
+    NSInteger value = [NSUserDefaults.standardUserDefaults integerForKey:@"spotifyglass.redesign.glassBlur"];
+    if (![NSUserDefaults.standardUserDefaults objectForKey:@"spotifyglass.redesign.glassBlur"]) value = 1;
+    return MIN(2, MAX(0, value));
+}
+
 UIVisualEffect *SGGlassEffect(void) {
+    NSInteger strength = glassBlurStrength();
     Class glass = NSClassFromString(@"UIGlassEffect");
-    if ([glass respondsToSelector:@selector(effectWithStyle:)]) return [glass effectWithStyle:0];
-    return [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemChromeMaterialDark];
+    if ([glass respondsToSelector:@selector(effectWithStyle:)]) {
+        UIVisualEffect *effect = [glass effectWithStyle:0];
+        if ([effect respondsToSelector:@selector(setTintColor:)]) {
+            CGFloat alpha = strength == 0 ? 0 : strength == 2 ? 0.22 : 0.08;
+            [(id)effect setTintColor:[UIColor colorWithWhite:0 alpha:alpha]];
+        }
+        return effect;
+    }
+    UIBlurEffectStyle style = strength == 0 ? UIBlurEffectStyleSystemUltraThinMaterialDark
+        : strength == 2 ? UIBlurEffectStyleSystemThickMaterialDark
+                        : UIBlurEffectStyleSystemChromeMaterialDark;
+    return [UIBlurEffect effectWithStyle:style];
 }
 
 static UIVisualEffectView *newPane(void) {

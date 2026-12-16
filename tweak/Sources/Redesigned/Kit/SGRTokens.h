@@ -36,6 +36,14 @@ CGFloat SGRRowCoverScale(void);              // cover size and row size together
 // scaling a list row's cover, title, subtitle and padding together, mod menus included.
 CGFloat SGRRowSizeScale(void);
 BOOL SGRModMenuRowsOn(void);
+// Font size (Appearance, Settings/SGPageStyle.h owns the key): text scale, composed with Row
+// size and clamped; SGRFont applies it to every redesigned label.
+CGFloat SGRFontSizeScale(void);
+CGFloat SGRTextScale(void);
+// Glass blur (Appearance): 0 Light, 1 Medium (as shipped), 2 Strong, for the tab bar, the mini
+// player and sticky headers. Read as glass shapes are made and remade on the change notice.
+#define SGRKeyGlassBlur @"spotifyglass.redesign.glassBlur"
+NSInteger SGRGlassBlur(void);
 void SGRApplyRowCoverSize(UIView *cover);    // nil-safe; Medium is the identity
 extern const CGFloat SGRGlassCircleSize; // 44, a round glass behind a top bar button
 extern const CGFloat SGRActionHeight;    // 48, a button of the action row under a hero

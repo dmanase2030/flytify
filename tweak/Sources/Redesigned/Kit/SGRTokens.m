@@ -20,6 +20,9 @@ CGFloat SGRRadiusCoverValue(void) { return 8 * SGRRadiusScale(); }
 CGFloat SGRRadiusThumbValue(void) { return 6 * SGRRadiusScale(); }
 
 CGFloat SGRRowSizeScale(void) { return SGRowSizeScale(); }
+CGFloat SGRFontSizeScale(void) { return SGFontSizeScale(); }
+CGFloat SGRTextScale(void) { return SGTextScale(); }
+NSInteger SGRGlassBlur(void) { return MIN(2, MAX(0, SGInt(SGRKeyGlassBlur, 1))); }
 BOOL SGRModMenuRowsOn(void) { return SGModMenuRowsOn(); }
 
 CGFloat SGRRowCoverScale(void) {
@@ -98,7 +101,11 @@ UIColor *SGRElevated(UIColor *field) {
     if (![field getRed:&r green:&g blue:&b alpha:&a]) return [UIColor colorWithWhite:1 alpha:0.08];
     // 12% toward white keeps a card on a black field clear of the grays SGRAmoled.x turns black.
     CGFloat lift = 0.12;
-    return [UIColor colorWithRed:r + (1 - r) * lift green:g + (1 - g) * lift blue:b + (1 - b) * lift alpha:1];
+    // Over a chosen background a card lets a little of it through; text stays on the lift.
+    BOOL background = [NSUserDefaults.standardUserDefaults
+        integerForKey:@"spotifyglass.redesign.background.kind"] != 0;
+    return [UIColor colorWithRed:r + (1 - r) * lift green:g + (1 - g) * lift blue:b + (1 - b) * lift
+                           alpha:background ? 0.88 : 1];
 }
 
 UIFont *SGRFont(UIFontTextStyle style, UIFontWeight weight, UIContentSizeCategory largest) {
@@ -106,7 +113,7 @@ UIFont *SGRFont(UIFontTextStyle style, UIFontWeight weight, UIContentSizeCategor
     if (largest && UIContentSizeCategoryCompareToCategory(current, largest) == NSOrderedDescending) current = largest;
     UITraitCollection *traits = [UITraitCollection traitCollectionWithPreferredContentSizeCategory:current];
     CGFloat size = [UIFont preferredFontForTextStyle:style compatibleWithTraitCollection:traits].pointSize;
-    return [UIFont systemFontOfSize:size weight:weight];
+    return [UIFont systemFontOfSize:size * SGRTextScale() / SGRRowSizeScale() weight:weight];
 }
 
 UIFont *SGRMonospacedDigitsFont(UIFont *font) {

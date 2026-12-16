@@ -7,6 +7,8 @@
 #import "SGRAccent.h"
 #import "SGRTokens.h"
 #import "SGRHaptics.h"
+#import "SGRBackground.h"
+#import "SGRAnimatedCover.h"
 
 // The Appearance page: a live preview, one-tap themes, a make-your-own builder (name, accent,
 // background, font, saved together and shareable as a code) and the app icons, over the rows below
@@ -72,6 +74,7 @@ static NSURL *customIconURL(void) {
     BOOL _building;
     BOOL _restartPrompted;  // fallback once-per-visit flag when no SGModPage is above the header
     UIView *_preview;
+    SGRBackgroundView *_previewBackground;
     UIView *_cover;
     UIImageView *_coverImage;
     UIImageView *_coverPlaceholder;
@@ -130,6 +133,8 @@ static NSURL *customIconURL(void) {
     [self rebuildBuilder];
     [self rebuildIcons];
     [self refreshPreview];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(refreshPreview)
+                                               name:SGRBackgroundDidChangeNotification object:nil];
     SGAddPlayerStateObserver(self);
     [self reloadPreviewTrack];
     return self;
@@ -183,6 +188,10 @@ static NSURL *customIconURL(void) {
     _preview.backgroundColor = SGCardBackground();
     _preview.layer.borderWidth = 1;
     _preview.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.04].CGColor;
+    _preview.clipsToBounds = YES;
+    _previewBackground = [[SGRBackgroundView alloc] initWithFrame:CGRectMake(0, 0, 400, 200)];
+    _previewBackground.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [_preview addSubview:_previewBackground];
     _cover = [UIView new];
     _cover.layer.cornerRadius = 12;
     _cover.clipsToBounds = YES;
@@ -860,6 +869,10 @@ static NSURL *customIconURL(void) {
 
 - (void)refreshPreview {
     NSInteger accent = _accent < 0 ? SGSpotifyGreen : _accent;
+    // The chosen app background shows in the preview card itself, live.
+    _previewBackground.frame = _preview.bounds;
+    _previewBackground.hidden = !SGRBackgroundOn();
+    [_previewBackground refresh];
     _preview.backgroundColor = _background == 0 ? [UIColor colorWithWhite:0.05 alpha:1]
                                                   : darkened(accent, _background == 1 ? 0.16 : 0.3);
     _cover.backgroundColor = darkened(accent, 0.65);
@@ -920,6 +933,24 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
     rowSize.isNew = YES;
     SGModRow *modRows = SGSwitchRow(@"Mod menu rows", @"List rows as grouped cards, like the mod menus", SGKeyModMenuRows);
     modRows.isNew = YES;
+    // Font size: text only, composing with Row size under a clamp (SGTextScale), read as rows
+    // and menus lay out; the restart is offered for what is already standing.
+    SGModRow *fontSize = SGSliderRow(@"Font size", @"Text in menus and list rows, with Row size",
+                                     80, 130, 5,
+                                     ^double { return SGFontSizeScale() * 100; },
+                                     ^(double value) { SGSetInt(SGKeyFontSize, (NSInteger)value); },
+                                     ^NSString *(double value) { return [NSString stringWithFormat:@"%.0f%%", value]; });
+    fontSize.isNew = YES;
+    // Glass blur: tab bar, mini player and sticky headers; glass shapes remake as they lay out.
+    SGModRow *glassBlur = SGChoiceRow(@"Glass blur", @"The tab bar, mini player and sticky headers",
+                                      SGRKeyGlassBlur, @[@"Light", @"Medium", @"Strong"], 1);
+    glassBlur.choiceNotes = @[@"Clearer glass", @"As shipped", @"Frostier, text easier over art"];
+    glassBlur.isNew = YES;
+    SGModRow *animated = SGSwitchRow(@"Animated covers everywhere",
+                                     @"The playing song's cover moves in the mini player and lists",
+                                     SGRKeyAnimatedCoversEverywhere);
+    animated.appliesAtOnce = YES;
+    animated.isNew = YES;
     // Tap feedback on the redesign's buttons, rows and tab bar (SGRHaptics.h), read on every
     // tap: both rows apply at once, and a strength pick is felt as it is made.
     SGModRow *haptics = SGSwitchRow(@"Haptics", @"A tap on buttons, rows and the tab bar", SGRKeyHaptics);
@@ -937,6 +968,10 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
         SGWithTile(cover, @"photo.on.rectangle", UIColor.systemPinkColor),
         SGWithTile(rowSize, @"textformat.size", UIColor.systemPinkColor),
         SGWithTile(modRows, @"rectangle.stack.fill", UIColor.systemPinkColor),
+        SGRBackgroundRow(),
+        SGWithTile(fontSize, @"textformat", UIColor.systemPinkColor),
+        SGWithTile(glassBlur, @"circle.lefthalf.filled", UIColor.systemPinkColor),
+        SGWithTile(animated, @"play.rectangle.on.rectangle", UIColor.systemPinkColor),
         SGWithTile(haptics, @"hand.tap", UIColor.systemPinkColor),
         SGWithTile(strength, @"waveform", UIColor.systemPinkColor),
         SGWithSymbol(SGOptionRow(@"Plain checkmark", @"A saved song's tick without its circle, in the accent", SGRKeyPlainCheck), @"checkmark"),
