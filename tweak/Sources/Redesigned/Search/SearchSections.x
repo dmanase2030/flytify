@@ -227,6 +227,10 @@ void SGRSearchCloseGap(UICollectionView *list) {
 - (void)prepareForReuse {
     %orig;
     if (objc_getAssociatedObject(self, &kCollapsedKey)) expand((UICollectionViewCell *)self);
+    // The shift is Search's alone: this cell class is shared with Home/Library, and a
+    // reused cell carrying the -gap transform into another page offsets its row there.
+    UICollectionViewCell *cell = (UICollectionViewCell *)self;
+    if (!CGAffineTransformIsIdentity(cell.transform)) cell.transform = CGAffineTransformIdentity;
 }
 %end
 

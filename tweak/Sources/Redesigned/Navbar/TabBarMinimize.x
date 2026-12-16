@@ -24,6 +24,9 @@ static BOOL inContainer(UIView *view) {
 
 static void scrolled(UIScrollView *scrollView) {
     if ((!scrollView.isTracking && !scrollView.isDecelerating) || scrollView == sg_other) return;
+    // Name the scrolling page in the crash breadcrumb (throttled, class change writes at
+    // once): the last diagnostics left only a track change behind a scroll crash.
+    SGBreadcrumbThrottled([@"scroll.tabbarMinimize." stringByAppendingString:NSStringFromClass(scrollView.class)], 2);
     CGFloat offset = scrollView.contentOffset.y;
     if (scrollView != sg_page) {
         if (!inContainer(scrollView)) {
@@ -44,7 +47,12 @@ static void scrolled(UIScrollView *scrollView) {
     BOOL minimized = SGRMinimizeStep(&sg_track, offset, top, bottom);
     if (minimized == SGRTabBarMinimized() || (minimized && !SGEnabled(SGRKeyNavbarMinimize))) return;
     if (minimized && sg_waitForTouch) return;
-    SGRSetTabBarMinimized(minimized, YES);
+    // One runloop turn later, never synchronously inside setContentOffset: rebuilding
+    // the bar (layoutIfNeeded, safe-area write) re-enters scroll layout mid-tracking,
+    // and the safe-area change can move contentOffset back into this hook.
+    dispatch_async(dispatch_get_main_queue(), ^{
+        if (SGRTabBarMinimized() != minimized) SGRSetTabBarMinimized(minimized, YES);
+    });
 }
 
 %hook UIScrollView

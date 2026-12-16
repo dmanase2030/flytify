@@ -533,7 +533,7 @@ static void layoutStrip(UICollectionView *list, UIView *header) {
     CGRect frame = CGRectMake(0, top + (kStripHeight - kShortcutHeight) / 2, width, kShortcutHeight);
     if (!CGRectEqualToRect(strip.frame, frame)) strip.frame = frame;
     strip.hidden = NO;
-    [list bringSubviewToFront:strip];
+    if (list.subviews.lastObject != strip) [list bringSubviewToFront:strip];
 }
 
 #pragma mark - the filter chips

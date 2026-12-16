@@ -55,7 +55,10 @@ static CGFloat baseFontSize(UILabel *label) {
 }
 
 static void styleRow(UIView *cell, UIView *content) {
-    SGBreadcrumb(@"modMenuRows.styleRow");
+    // No breadcrumb here: this runs for every cell layout while scrolling, and the
+    // breadcrumb's dedupe only remembers the last hook, so any interleaved checkpoint
+    // (a track change) turned the next row into a defaults synchronize mid-scroll.
+    // The scroll checkpoints (TabBarMinimize, HomeHeader, sticky) name the scroll.
     if (!cell || !content) return;
     if ([objc_getAssociatedObject(cell, &kBusyKey) boolValue]) return;
     objc_setAssociatedObject(cell, &kBusyKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

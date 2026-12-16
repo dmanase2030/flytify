@@ -232,7 +232,7 @@ static void overlay(UIView *cell, SGRLibraryCellParts *parts, SGRLibraryCellMode
     if (root && root.alpha != 0) root.alpha = 0;
     parts.mode = mode;
     if (parts.overlay.superview != cell) [cell addSubview:parts.overlay];
-    [cell bringSubviewToFront:parts.overlay];
+    if (cell.subviews.lastObject != parts.overlay) [cell bringSubviewToFront:parts.overlay];
     parts.overlay.frame = cell.bounds;
 
     CGSize size = cell.bounds.size;
