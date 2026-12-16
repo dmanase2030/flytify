@@ -796,6 +796,7 @@ static UIButton *barButton(NSString *symbol, CGFloat size, id target, SEL action
     if (!self.shown.count) {
         UITableViewCell *cell = [table dequeueReusableCellWithIdentifier:@"empty"]
             ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault reuseIdentifier:@"empty"];
+        SGMarkModCell(cell);
         cell.backgroundColor = UIColor.clearColor;
         cell.selectionStyle = UITableViewCellSelectionStyleNone;
         UIListContentConfiguration *content = [UIListContentConfiguration cellConfiguration];
