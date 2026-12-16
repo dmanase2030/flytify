@@ -1278,8 +1278,16 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     [_ticker invalidate];
 }
 
+- (void)updateNavTitleAlpha {
+    if (_homeHeader || !self.navigationItem.titleView) return;
+    UIScrollView *scroll = self.tableView;
+    CGFloat alpha = MIN(1, MAX(0, (scroll.contentOffset.y + scroll.adjustedContentInset.top - 30) / 30));
+    self.navigationItem.titleView.alpha = alpha;
+}
+
 - (void)viewWillLayoutSubviews {
     [super viewWillLayoutSubviews];
+    [self updateNavTitleAlpha];
     if (_homeHeader) {
         CGFloat width = self.tableView.bounds.size.width;
         CGFloat height = [_homeHeader sizeThatFits:CGSizeMake(width, CGFLOAT_MAX)].height;
@@ -1300,12 +1308,10 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
 // and no layout pass is owed for it, so the banner is kept in front here too.
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
     if (_bannerShown && _restartBanner) [self.view bringSubviewToFront:_restartBanner];
-    // Mockup nav: centered title fades in once the big title scrolls away.
-    if (!_homeHeader) {
-        CGFloat alpha = MIN(1, MAX(0, (scrollView.contentOffset.y + scrollView.adjustedContentInset.top - 30) / 30));
-        if (fabs(self.navigationItem.titleView.alpha - alpha) > 0.01)
-            [UIView animateWithDuration:0.2 animations:^{ self.navigationItem.titleView.alpha = alpha; }];
-    }
+    // Mockup nav: centered title fades in once the big title scrolls away. Set straight
+    // from the offset (no animation block): animating on every scroll tick lagged the
+    // title behind the big one and the two read as a double title mid-transition.
+    [self updateNavTitleAlpha];
 }
 
 - (void)viewWillAppear:(BOOL)animated {

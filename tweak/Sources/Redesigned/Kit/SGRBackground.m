@@ -239,6 +239,9 @@ void SGRApplyBackground(UIViewController *controller, SGRBackgroundArea area) {
     SGRBackgroundView *background = objc_getAssociatedObject(controller, &kBackgroundViewKey);
     if (!SGRBackgroundAppliesTo(area)) {
         [background removeFromSuperview];
+        if ([controller.view isKindOfClass:UITableView.class]
+            && ((UITableView *)controller.view).backgroundView == background)
+            ((UITableView *)controller.view).backgroundView = nil;
         return;
     }
     if (!background) {
@@ -248,11 +251,18 @@ void SGRApplyBackground(UIViewController *controller, SGRBackgroundArea area) {
     }
     background.frame = controller.view.bounds;
     background.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-    if (background.superview != controller.view)
+    if ([controller.view isKindOfClass:UITableView.class]) {
+        // A table's subviews scroll with its rows; its backgroundView stays put behind them.
+        UITableView *table = (UITableView *)controller.view;
+        if (table.backgroundView != background) table.backgroundView = background;
+    } else if (background.superview != controller.view) {
         [controller.view insertSubview:background atIndex:0];
-    else if (controller.view.subviews.firstObject != background)
+    } else if (controller.view.subviews.firstObject != background) {
         [controller.view sendSubviewToBack:background];
-    controller.view.backgroundColor = UIColor.clearColor;
+    }
+    // Opaque black under the background view, so transitions never ghost the page beneath;
+    // the background view itself is opaque and covers it where a background applies.
+    controller.view.backgroundColor = UIColor.blackColor;
     clearScrollBackgrounds(controller.view, 0);
 }
 
