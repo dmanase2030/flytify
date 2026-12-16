@@ -350,6 +350,7 @@ CGFloat SGRLibraryPlaceToggle(UIView *header, CGFloat trailing, CGFloat middle) 
 }
 - (void)setHighlighted:(BOOL)highlighted {
     [super setHighlighted:highlighted];
+    if (highlighted) SGRTapHaptic();
     if (SGRReduceMotion()) return;
     SGRAnimate(SGRMotionPress, ^{
         self.transform = highlighted ? CGAffineTransformMakeScale(0.96, 0.96) : CGAffineTransformIdentity;

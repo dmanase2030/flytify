@@ -251,16 +251,16 @@ static void overlay(UIView *cell, SGRLibraryCellParts *parts, SGRLibraryCellMode
     if (mode == SGRLibraryCellModeCard) {
         CGFloat coverSide = circular ? floor(size.width * 0.72) : size.width;
         parts.cover.frame = CGRectMake((size.width - coverSide) / 2, 0, coverSide, coverSide);
-        parts.cover.layer.cornerRadius = circular ? coverSide / 2 : SGRRadiusArtwork;
+        parts.cover.layer.cornerRadius = circular ? coverSide / 2 : SGRRadiusArtworkValue();
         parts.cover.layer.cornerCurve = kCACornerCurveContinuous;
         CGFloat textTop = coverSide + 8;
         parts.title.frame = CGRectMake(2, textTop, size.width - 4, titleHeight);
         parts.subtitle.frame = CGRectMake(2, textTop + titleHeight, size.width - 4, subtitleHeight);
         stagger(cell, parts);
     } else {
-        CGFloat thumb = 64;
+        CGFloat thumb = round(64 * SGRRowCoverScale());
         parts.cover.frame = CGRectMake(SGRSideMargin, (size.height - thumb) / 2, thumb, thumb);
-        parts.cover.layer.cornerRadius = circular ? thumb / 2 : SGRRadiusThumb;
+        parts.cover.layer.cornerRadius = circular ? thumb / 2 : SGRRadiusThumbValue();
         parts.cover.layer.cornerCurve = kCACornerCurveContinuous;
         CGFloat textX = SGRSideMargin + thumb + kTextGap;
         CGFloat textTop = (size.height - titleHeight - subtitleHeight) / 2;
@@ -273,9 +273,12 @@ static void overlay(UIView *cell, SGRLibraryCellParts *parts, SGRLibraryCellMode
 static void style(UIView *cell) {
     UIView *thumb = SGRFindByIdentifier(cell, @"Artwork.Row.Library", &kThumbKey);
     UIView *cardArtwork = thumb ? nil : SGRFindByIdentifier(cell, @"Components.UI.CardLibrary.Artwork", &kCoverKey);
-    if (thumb) roundCorners(thumb, SGRRadiusThumb);
+    if (thumb) {
+        roundCorners(thumb, SGRRadiusThumbValue());
+        SGRApplyRowCoverSize(thumb);
+    }
     // A card's cover at the player's radius while the redesign draws the grid, the cover radius before it.
-    else roundCorners(cardArtwork, SGRLibraryRedesignOn() ? SGRRadiusArtwork : SGRRadiusCover);
+    else roundCorners(cardArtwork, SGRLibraryRedesignOn() ? SGRRadiusArtworkValue() : SGRRadiusCoverValue());
 
     SGRLibraryCellParts *parts = objc_getAssociatedObject(cell, &kPartsKey);
     CGSize size = cell.bounds.size;
@@ -307,6 +310,10 @@ static void style(UIView *cell) {
 - (void)layoutSubviews {
     %orig;
     style((UIView *)self);
+}
+- (void)setHighlighted:(BOOL)highlighted {
+    %orig;
+    if (highlighted && SGRLibraryRedesignOn()) SGRTapHaptic();
 }
 %end
 

@@ -169,7 +169,6 @@ static void styleRow(UIView *cell) {
         tile = [UIView new];
         tile.userInteractionEnabled = NO;
         tile.accessibilityElementsHidden = YES;
-        tile.layer.cornerRadius = 8;
         tile.layer.cornerCurve = kCACornerCurveContinuous;
         UIImageView *symbol = [UIImageView new];
         symbol.contentMode = UIViewContentModeCenter;
@@ -177,6 +176,7 @@ static void styleRow(UIView *cell) {
         [tile addSubview:symbol];
         objc_setAssociatedObject(cell, &kTileKey, tile, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    tile.layer.cornerRadius = SGRRadiusCoverValue();
     CGRect glyph = glyphFrame(cell);
     CGRect titleFrame = [cell convertRect:title.bounds fromView:title];
     CGFloat side = 32;
@@ -260,7 +260,7 @@ static void styleSheet(UIViewController *sheet) {
     backdrop.frame = view.bounds;
     // The card's top corners, where the sheet is a card and not the whole screen.
     if (view.bounds.size.height < view.window.bounds.size.height - 40) {
-        view.layer.cornerRadius = 24;
+        view.layer.cornerRadius = 24 * SGRRadiusScale();
         view.layer.cornerCurve = kCACornerCurveContinuous;
         view.layer.maskedCorners = kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner;
         view.layer.masksToBounds = YES;
@@ -301,10 +301,10 @@ static void styleSheet(UIViewController *sheet) {
         card = [UIView new];
         card.userInteractionEnabled = NO;
         card.accessibilityElementsHidden = YES;
-        card.layer.cornerRadius = SGRRadiusCard;
         card.layer.cornerCurve = kCACornerCurveContinuous;
         objc_setAssociatedObject(view, &kHeaderCardKey, card, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    card.layer.cornerRadius = SGRRadiusCardValue();
     card.backgroundColor = [UIColor colorWithWhite:1 alpha:SGRIncreaseContrast() ? 0.14 : 0.08];
     if (card.superview != view) [view insertSubview:card aboveSubview:backdrop];
     CGRect cardFrame = CGRectInset(header, -12, -8);
@@ -314,7 +314,7 @@ static void styleSheet(UIViewController *sheet) {
 
     for (UIImageView *cover in headerCovers) {
         if (cover.layer.cornerRadius < cover.bounds.size.width / 2 - 0.5) {
-            cover.layer.cornerRadius = SGRRadiusThumb;
+            cover.layer.cornerRadius = SGRRadiusThumbValue();
             cover.layer.cornerCurve = kCACornerCurveContinuous;
             cover.layer.masksToBounds = YES;
         }

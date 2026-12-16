@@ -119,7 +119,7 @@ static void tintShelf(UIView *heading, NSString *identity) {
         holder.accessibilityElementsHidden = YES;
         panel = [UIView new];
         panel.userInteractionEnabled = NO;
-        panel.layer.cornerRadius = SGRRadiusCard;
+        panel.layer.cornerRadius = SGRRadiusCardValue();
         panel.layer.cornerCurve = kCACornerCurveContinuous;
         panel.translatesAutoresizingMaskIntoConstraints = NO;
         [holder addSubview:panel];

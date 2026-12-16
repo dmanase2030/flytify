@@ -67,8 +67,8 @@ static void applyRow(UIView *cell) {
     CGFloat leading = SGRSideMargin + 48 + kHairlineGap;
     UIView *art = identified(row, @"Encore.ImageView", &kArtKey);
     if (art) {
-        if (art.layer.cornerRadius != SGRRadiusThumb) {
-            art.layer.cornerRadius = SGRRadiusThumb;
+        if (art.layer.cornerRadius != SGRRadiusThumbValue()) {
+            art.layer.cornerRadius = SGRRadiusThumbValue();
             art.layer.cornerCurve = kCACornerCurveContinuous;
             art.clipsToBounds = YES;
         }
@@ -116,6 +116,7 @@ static void applyRow(UIView *cell) {
 %hook _TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell
 - (void)setHighlighted:(BOOL)highlighted {
     %orig;
+    if (highlighted) SGRTapHaptic();
     if (SGRReduceMotion()) return;
     SGRAnimate(SGRMotionPress, ^{
         ((UIView *)self).transform = highlighted ? CGAffineTransformMakeScale(0.98, 0.98)

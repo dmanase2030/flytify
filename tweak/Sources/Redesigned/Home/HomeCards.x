@@ -28,7 +28,7 @@ static void roundCover(UIView *card) {
     if (holder.bounds.size.width < kCoverMinWidth) return;
     for (UIView *sub in holder.subviews) {
         if (![sub isKindOfClass:UIImageView.class]) continue;
-        roundCorners(sub, SGRRadiusCover);
+        roundCorners(sub, SGRRadiusCoverValue());
         if (!sub.layer.masksToBounds) sub.layer.masksToBounds = YES;
     }
 }
@@ -61,7 +61,7 @@ static void style(UIView *button) {
     if ([identifier isEqualToString:@"Shortcut.Card.Home"]) {
         settle(button);
         SGRHomeStyleLargeCard(button);
-        CGFloat radius = SGRHomeLook() ? SGRHomeTileRadius : SGRRadiusCover;
+        CGFloat radius = SGRHomeLook() ? SGRHomeTileRadiusValue() : SGRRadiusCoverValue();
         roundCorners(button, radius);
         if (button.superview.layer.cornerRadius > 0) roundCorners(button.superview, radius);
         SGRHomeStyleTile(button);
@@ -78,7 +78,7 @@ static void style(UIView *button) {
     static Class dj;
     if (!dj) dj = NSClassFromString(@"_TtC30Discovery_MediumDensityCardKit9DJMDCView");
     if (dj && [button.superview isKindOfClass:dj]) {
-        roundCorners(button, SGRRadiusCard);
+        roundCorners(button, SGRRadiusCardValue());
         calmDJ(button);
         static dispatch_once_t once;
         dispatch_once(&once, ^{ SGLog(@"redesign home: DJ card at the card radius, transcript gone"); });
