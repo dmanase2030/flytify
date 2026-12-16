@@ -296,6 +296,7 @@ UIViewController *SGRLyricsSettingsPage(NSString *title, NSString *intro, NSArra
                           @"White into blueprint blue"];
     style.choiceFooter = @"The preview at the top of the page sings in the style picked.";
     style.appliesAtOnce = YES;   // the preview and every lyrics view follow at once
+    style.isNew = YES;
     style.chosen = ^(NSInteger index) { SGRSetLyricsTextStyle((SGRLyricsTextStyle)index); };
     NSArray<SGModSection *> *all = [@[SGSection(nil, @[style])] arrayByAddingObjectsFromArray:sections];
     return [[SGRLyricsPage alloc] initWithTitle:title note:intro sections:all];

@@ -40,5 +40,6 @@ NSArray<SGModRow *> *SGNativeAppearanceRows(void) {
         SGWithSymbol(SGOptionRow(@"AMOLED background", nil, SGKeyAmoled), @"moon"),
         SGWithSymbol(menu, @"paintpalette"),
         SGWithSymbol(colour, @"eyedropper"),
+        SGTopEdgeRow(SGKeyTopEdge),
     ];
 }

@@ -14,6 +14,9 @@ NSInteger SGRAccentRGB(void);    // the color in effect, 0xRRGGBB, Spotify's gre
 // Plain checkmark (SGRPlainCheck.x): a saved song's circled tick as a plain checkmark in the accent. Off until switched
 // on, read at launch.
 #define SGRKeyPlainCheck @"spotifyglass.redesign.plainCheck"
+// Top edge (Kit/SGREdgeEffect.x): 0 Blur, the soft scroll edge always drawn; 1 Solid, the hard
+// flat band; 2 Off, no edge effect. The player's list keeps none either way. Read at launch.
+#define SGRKeyTopEdge @"spotifyglass.redesign.topEdge"
 BOOL SGRPlainCheckOn(void);
 // The plain checkmark's view, a template image: Follow the cover (Player/PlayerCoverAccent.x) sets its tint.
 #define SGRPlainCheckIdentifier @"spotifyglass.plainCheck"

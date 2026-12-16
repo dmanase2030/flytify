@@ -55,9 +55,11 @@ UIViewController *SGAboutPage(void) {
     betas.changed = ^(BOOL on) { SGCheckForUpdate(YES); };
     NSMutableArray<SGModRow *> *links = [NSMutableArray array];
     if (SGRepoURL) [links addObject:withSymbol(SGLinkRow(@"GitHub", nil, SGRepoURL), @"chevron.left.forwardslash.chevron.right")];
+    SGModRow *replay = withSymbol(SGActionRow(@"Replay setup", @"The first-launch setup, again", ^{ SGShowOnboarding(); }), @"map");
+    replay.isNew = YES;
     [links addObjectsFromArray:@[
         withSymbol(SGPageRow(@"Licenses", ^UIViewController *{ return SGLicensesPage(); }), @"doc.text"),
-        withSymbol(SGActionRow(@"Replay setup", @"The first-launch setup, again", ^{ SGShowOnboarding(); }), @"map"),
+        replay,
     ]];
     if (SGWhatsNewChanges().count) [links insertObject:withSymbol(SGActionRow(@"What's New", nil, ^{ SGShowWhatsNew(); }), @"sparkles") atIndex:links.count - 1];
     NSMutableArray<SGModRow *> *build = [NSMutableArray arrayWithObjects:updates, betas,

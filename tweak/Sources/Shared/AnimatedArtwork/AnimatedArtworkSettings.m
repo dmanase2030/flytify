@@ -30,6 +30,7 @@ NSArray *SGLockScreenMotionRows(void) {
                                @"The line set large and bold", @"The cover in a white frame, the line as its caption",
                                @"The line in a chat bubble"];
         design.visible = style.visible;
+        design.isNew = YES;
         SGModRow *lowData = SGOptionRow(@"Download in Low Data Mode", @"Moving artwork, up to about 7 MB a song", SGKeyMotionLowData);
         lowData.visible = ^BOOL {
             SGLockArtwork artwork = SGLockScreenArtwork();

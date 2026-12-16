@@ -350,6 +350,7 @@ UIViewController *SGRPlayerSettingsPage(NSArray *more) {
                                     @"Your choice above is kept for when this is off",
                                     SGRKeyPlayerBackgroundShuffle);
     shuffle.appliesAtOnce = YES;   // picked at once, then on every track change (PlayerField.x)
+    shuffle.isNew = YES;
     shuffle.changed = ^(BOOL on) { SGRPlayerBackgroundShuffleChanged(); };
     SGModRow *lowData = SGOptionRow(@"Download in Low Data Mode", @"Up to about 7 MB a song", SGKeyMotionLowData);
     lowData.appliesAtOnce = YES;   // read on each artwork request

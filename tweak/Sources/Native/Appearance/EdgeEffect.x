@@ -4,18 +4,37 @@
 // on arrival, in case UIKit resolves the style again after the page appears.
 #import <objc/runtime.h>
 #import "Core/SGCore.h"
+#import "Native/Appearance/Appearance.h"
+
+// The Top edge setting, read once at launch: 0 Blur, the soft style above; 1 Solid, the hard
+// flat band; 2 Off, the effect hidden so content runs to the top.
+static NSInteger topEdgeMode(void) {
+    static NSInteger mode = -1;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        mode = SGInt(SGKeyTopEdge, 0);
+        if (mode < 0 || mode > 2) mode = 0;
+    });
+    return mode;
+}
 
 static void soften(UIScrollView *scrollView) {
     if (@available(iOS 26.0, *)) {
-        // The style last set here, so a layout pass the setter itself causes does not set it again.
+        // The mode last applied here, so a layout pass the setters themselves cause does not
+        // apply it again, and UIKit resolving the style anew is still caught.
         static char setKey;
+        NSInteger mode = topEdgeMode();
         UIScrollEdgeEffect *top = scrollView.topEdgeEffect;
-        if (top.style == objc_getAssociatedObject(scrollView, &setKey)) return;
-        UIScrollEdgeEffectStyle *soft = UIScrollEdgeEffectStyle.softStyle;
-        top.style = soft;
-        objc_setAssociatedObject(scrollView, &setKey, top.style, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        NSNumber *applied = objc_getAssociatedObject(scrollView, &setKey);
+        UIScrollEdgeEffectStyle *style = mode == 1 ? UIScrollEdgeEffectStyle.hardStyle
+                                                   : UIScrollEdgeEffectStyle.softStyle;
+        if (applied && applied.integerValue == mode && top.hidden == (mode == 2)
+            && (mode == 2 || top.style == style)) return;
+        top.hidden = mode == 2;
+        if (mode != 2) top.style = style;
+        objc_setAssociatedObject(scrollView, &setKey, @(mode), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         static dispatch_once_t once;
-        dispatch_once(&once, ^{ SGLog(@"soft top edge: first scroll view %@", NSStringFromClass(scrollView.class)); });
+        dispatch_once(&once, ^{ SGLog(@"top edge %ld: first scroll view %@", (long)mode, NSStringFromClass(scrollView.class)); });
     }
 }
 
