@@ -17,12 +17,18 @@ void SGPresentRestartPrompt(UIViewController *presenter, NSString *title) {
     [alert addAction:[UIAlertAction actionWithTitle:@"Restart now" style:UIAlertActionStyleDefault
                                             handler:^(UIAlertAction *action) { SGRestartSpotify(); }]];
     // A beat for the switch to finish sliding, the page to reload, or a picker to finish
-    // dismissing, so the alert never lands under another presentation.
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        UIViewController *top = SGTopController();
-        UIViewController *host = presenter.view.window && !presenter.presentedViewController ? presenter : top;
-        if (host && !host.presentedViewController) [host presentViewController:alert animated:YES completion:nil];
-    });
+    // dismissing, so the alert never lands under another presentation. If something is still
+    // presented when the beat ends, wait and try again rather than dropping the offer: the
+    // caller has already counted this visit as prompted, so a dropped alert never shows.
+    __block void (^attempt)(NSInteger) = ^(NSInteger triesLeft) {
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+            UIViewController *top = SGTopController();
+            UIViewController *host = presenter.view.window && !presenter.presentedViewController ? presenter : top;
+            if (host && !host.presentedViewController) [host presentViewController:alert animated:YES completion:nil];
+            else if (triesLeft > 0) attempt(triesLeft - 1);
+        });
+    };
+    attempt(8);
 }
 
 @implementation SGModRow

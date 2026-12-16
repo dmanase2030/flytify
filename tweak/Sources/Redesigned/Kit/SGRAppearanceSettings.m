@@ -41,6 +41,7 @@ static NSURL *customIconURL(void) {
     NSInteger _background;  // 0 black, 1 tinted, 2 cover color
     NSInteger _font;        // SGAppFont
     BOOL _building;
+    BOOL _restartPrompted;  // fallback once-per-visit flag when no SGModPage is above the header
     UIView *_preview;
     UIView *_cover;
     UIView *_play;
@@ -154,12 +155,10 @@ static NSURL *customIconURL(void) {
     _previewArtist.textColor = [UIColor colorWithWhite:1 alpha:0.6];
     _play = [UIView new];
     _play.layer.cornerRadius = 17;
-    UILabel *glyph = [UILabel new];
-    glyph.text = @"▶";
-    glyph.font = [UIFont systemFontOfSize:13 weight:UIFontWeightBold];
-    glyph.textColor = UIColor.blackColor;
-    glyph.textAlignment = NSTextAlignmentCenter;
-    glyph.frame = CGRectMake(0, 0, 34, 34);
+    // A real SF Symbol, never a text glyph: a glyph triangle renders as an emoji on iOS.
+    UIImageView *glyph = SGSymbolView(@"play.fill", 13, UIImageSymbolWeightBold, 34);
+    glyph.tintColor = UIColor.whiteColor;
+    glyph.frame = CGRectMake(1, 0, 34, 34);   // a point right, where a play triangle sits optically
     [_play addSubview:glyph];
 
     UIView *bar = [UIView new];
@@ -296,14 +295,19 @@ static NSURL *customIconURL(void) {
         own.layer.borderWidth = 2;
         own.layer.borderColor = SGColorRGB(_accent < 0 ? SGSpotifyGreen : _accent).CGColor;
     }
-    UILabel *plus = [UILabel new];
-    plus.text = @"+\nMake your own";
-    plus.numberOfLines = 2;
-    plus.textAlignment = NSTextAlignmentCenter;
-    plus.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
-    plus.textColor = UIColor.whiteColor;
+    UIStackView *plus = [UIStackView new];
+    plus.axis = UILayoutConstraintAxisVertical;
+    plus.spacing = 4;
+    plus.alignment = UIStackViewAlignmentCenter;
     plus.userInteractionEnabled = NO;
     plus.translatesAutoresizingMaskIntoConstraints = NO;
+    [plus addArrangedSubview:SGSymbolView(@"plus", 14, UIImageSymbolWeightSemibold, 18)];
+    UILabel *makeOwn = [UILabel new];
+    makeOwn.text = @"Make your own";
+    makeOwn.textAlignment = NSTextAlignmentCenter;
+    makeOwn.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
+    makeOwn.textColor = UIColor.whiteColor;
+    [plus addArrangedSubview:makeOwn];
     [own addSubview:plus];
     [NSLayoutConstraint activateConstraints:@[
         [plus.centerXAnchor constraintEqualToAnchor:own.centerXAnchor],
@@ -493,9 +497,10 @@ static NSURL *customIconURL(void) {
     if (image) [button setImage:image forState:UIControlStateNormal];
     button.imageView.contentMode = UIViewContentModeScaleAspectFill;
     if (dashed) {
-        [button setTitle:@"+" forState:UIControlStateNormal];
-        [button setTitleColor:SGColorRGB(_accent < 0 ? SGSpotifyGreen : _accent) forState:UIControlStateNormal];
-        button.titleLabel.font = [UIFont systemFontOfSize:24];
+        UIImageSymbolConfiguration *plus = [UIImageSymbolConfiguration configurationWithPointSize:20
+                                                                                           weight:UIImageSymbolWeightRegular];
+        [button setImage:[UIImage systemImageNamed:@"plus" withConfiguration:plus] forState:UIControlStateNormal];
+        button.tintColor = SGColorRGB(_accent < 0 ? SGSpotifyGreen : _accent);
         button.layer.borderWidth = 1.5;
         button.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.3].CGColor;
     } else if (selected) {
@@ -550,6 +555,22 @@ static NSURL *customIconURL(void) {
     SGSetInt(SGKeyAppFont, _font);
 }
 
+// A preset applies its keys at once, but the full look lands after a restart (the note under
+// the preview says so), so picking one offers the restart like every other such change: through
+// the page's own once-per-visit offer where the header sits on one, so a row flip and a theme
+// pick on the same visit do not nag twice.
+- (void)offerRestartFor:(NSString *)title {
+    for (UIResponder *responder = self; responder; responder = responder.nextResponder) {
+        if ([responder isKindOfClass:SGModPage.class]) {
+            [(SGModPage *)responder noteRestartChange:title];
+            return;
+        }
+    }
+    if (_restartPrompted) return;
+    _restartPrompted = YES;
+    SGPresentRestartPrompt(SGTopController(), title);
+}
+
 - (void)themeTapped:(UIButton *)sender {
     if (sender.tag < 0) {
         _building = !_building;
@@ -559,6 +580,10 @@ static NSURL *customIconURL(void) {
         return;
     }
     NSDictionary *theme = themes()[(NSUInteger)sender.tag];
+    // Against what is stored, not the builder's preview: the preview moves the ivars alone.
+    BOOL changed = [theme[@"accent"] integerValue] != SGInt(SGRKeyAccent, SGRDefaultAccent)
+        || [theme[@"background"] integerValue] != SGInt(SGRKeyThemeBackground, 0)
+        || [theme[@"font"] integerValue] != SGAppFontChosen();
     _accent = [theme[@"accent"] integerValue];
     _background = [theme[@"background"] integerValue];
     _font = [theme[@"font"] integerValue];
@@ -569,6 +594,7 @@ static NSURL *customIconURL(void) {
     _nameField.text = theme[@"name"];
     [self refreshAll];
     [self relayout];
+    if (changed) [self offerRestartFor:theme[@"name"]];
 }
 
 - (void)swatchTapped:(UIButton *)sender {
@@ -600,6 +626,7 @@ static NSURL *customIconURL(void) {
 }
 
 - (void)saveTheme {
+    _restartPrompted = YES;   // its own alert below is this visit's restart offer
     [self endEditing:YES];
     [self apply];
     NSString *name = _nameField.text.length ? _nameField.text : @"My theme";
