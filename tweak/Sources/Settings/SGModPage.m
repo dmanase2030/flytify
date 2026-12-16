@@ -203,7 +203,7 @@ SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     if (path.row == SGInt(_key, _fallback)) {
         UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
-        tick.tintColor = SGGreen();
+        tick.tintColor = SGPink();
         cell.accessoryView = tick;
     }
     return cell;
@@ -713,7 +713,7 @@ static const CGFloat kSliderTop = 12, kSliderGap = 6, kSliderHeight = 28, kSlide
     _title.text = row.title;
     _subtitle.text = row.subtitle;
     _subtitle.hidden = !row.subtitle;
-    _slider.minimumTrackTintColor = SGGreen();
+    _slider.minimumTrackTintColor = SGPink();
     _slider.minimumValue = (float)row.minimum;
     _slider.maximumValue = (float)row.maximum;
     _slider.spokenStep = (float)(count > 0 && count <= 40 ? row.step : snapped(row, row.minimum + (row.maximum - row.minimum) / 20) - row.minimum);
@@ -1464,7 +1464,7 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
             toggle = glow;
         } else {
             UISwitch *plain = [UISwitch new];
-            plain.onTintColor = SGGreen();
+            plain.onTintColor = SGPink();
             plain.on = on;
             toggle = plain;
         }
@@ -1490,7 +1490,7 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
         BOOL checked = row.checked();
         // SGChoicePage's checkmark.
         UIImageView *tick = checked ? SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16) : nil;
-        tick.tintColor = SGGreen();
+        tick.tintColor = SGPink();
         cell.accessoryView = tick;
         cell.accessibilityTraits = UIAccessibilityTraitButton | (checked ? UIAccessibilityTraitSelected : 0);
     }

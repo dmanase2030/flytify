@@ -1,4 +1,4 @@
-// The look of every page of the mod's, in the dark appearance: cards of #161618 on black, titles over gray
+// The look of every page of the mod's, in the dark appearance: grouped cards of #1c1c1e on black, titles over gray
 // subtitles in Spotify's typeface, uppercase section headers and notes, a white SF Symbol on a monochrome
 // rounded tile leading every row, gray chevrons, switches in the look's accent color. No emoji anywhere in
 // the settings UI: rows carry icons, not pictures in their titles. The text follows Dynamic Type through
@@ -11,6 +11,15 @@ UIColor *SGOnAccent(void); // black or white text on the accent
 UIColor *SGAccentMark(void); // a visible accent mark on a dark card
 UIColor *SGRed(void);
 UIColor *SGPageBackground(void);
+UIColor *SGPink(void);   // #ff5c8a, the mod menus' accent: switches, ticks, tap highlight
+// Row size (Appearance): 80 to 140, stored as a percent, 110 as shipped now. Scales the mod
+// menus' icon tile, title, subtitle and row padding, and list rows across the redesign.
+#define SGKeyRowSize @"spotifyglass.redesign.rowSize"
+CGFloat SGRowSizeScale(void);
+// Mod menu rows (Appearance): list rows across the redesign wear the mod menus' grouped card
+// look. On until switched off.
+#define SGKeyModMenuRows @"spotifyglass.redesign.modMenuRows"
+BOOL SGModMenuRowsOn(void);
 UIColor *SGCardBackground(void);
 UIFont *SGTitleFont(void);      // a row's title and value, 13pt
 UIFont *SGSubtitleFont(void);   // subtitles, section headers, footers and notes, 11pt
