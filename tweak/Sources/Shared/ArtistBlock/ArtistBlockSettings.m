@@ -68,7 +68,7 @@ typedef NS_ENUM(NSInteger, SGArtistSection) {
         case SGArtistSectionSwitch: {
             SGFillCell(cell, @"Skip blocked artists", nil, nil, nil);
             UISwitch *toggle = [UISwitch new];
-            toggle.onTintColor = SGGreen();
+            toggle.onTintColor = SGPink();
             toggle.on = SGFlag(SGKeyArtistBlock, NO);
             [toggle addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView = toggle;
@@ -81,7 +81,7 @@ typedef NS_ENUM(NSInteger, SGArtistSection) {
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
             if (featured == SGFlag(SGKeyArtistBlockFeatured, NO)) {
                 UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
-                tick.tintColor = SGGreen();
+                tick.tintColor = SGPink();
                 cell.accessoryView = tick;
             }
             break;

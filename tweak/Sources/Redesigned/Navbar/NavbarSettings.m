@@ -120,7 +120,7 @@ static void appendTab(NSDictionary *tab) {
     NSString *where = [entry[SGRNavbarHidden] boolValue] ? @"Hidden" : apart ? @"Apart, on the right" : @"With the others";
     SGFillCell(cell, entry[SGRNavbarTitle], where, nil, nil);
     UISwitch *toggle = [UISwitch new];
-    toggle.onTintColor = SGGreen();
+    toggle.onTintColor = SGPink();
     toggle.on = apart;
     toggle.tag = path.row;
     [toggle addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
@@ -587,7 +587,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
         case SGRNavbarSectionSwitch: {
             SGFillCell(cell, @"Custom tab bar", @"Your order, hidden tabs and tabs you add", nil, nil);
             UISwitch *toggle = [UISwitch new];
-            toggle.onTintColor = SGGreen();
+            toggle.onTintColor = SGPink();
             toggle.on = SGEnabled(SGRKeyNavbar);
             [toggle addTarget:self action:@selector(customToggled:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView = toggle;
@@ -597,6 +597,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
             SGFillCell(cell, @"Icon size", @"Applies at once", nil, @"arrow.up.left.and.arrow.down.right");
             SGMarkCellNew(cell, @"Icon size", nil);
             UISegmentedControl *sizes = [[UISegmentedControl alloc] initWithItems:@[@"Small", @"Medium", @"Large"]];
+            SGStyleSegmented(sizes);
             sizes.selectedSegmentIndex = MIN(2, MAX(0, SGInt(SGRKeyNavbarIconSize, 1)));
             sizes.frame = CGRectMake(0, 0, 198, 32);
             [sizes addTarget:self action:@selector(iconSizePicked:) forControlEvents:UIControlEventValueChanged];

@@ -341,6 +341,7 @@ static SGModRow *fluidSlider(NSString *title, SGRFluidSetting setting, NSString 
 UIViewController *SGRPlayerSettingsPage(NSArray *more) {
     SGRPlayerShowcase *showcase = [[SGRPlayerShowcase alloc] initWithFrame:CGRectMake(0, 0, 320, kCardMinHeight)];
     UISegmentedControl *backgrounds = [[UISegmentedControl alloc] initWithItems:SGRPlayerBackgroundNames()];
+    SGStyleSegmented(backgrounds);
     backgrounds.selectedSegmentIndex = SGRPlayerBackgroundStored();
     backgrounds.accessibilityLabel = @"Background";
     backgrounds.apportionsSegmentWidthsByContent = YES;
