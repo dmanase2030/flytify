@@ -795,5 +795,6 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
     return @[
         SGWithSymbol(colour, @"eyedropper"),
         SGWithSymbol(SGOptionRow(@"Plain checkmark", @"A saved song's tick without its circle, in the accent", SGRKeyPlainCheck), @"checkmark"),
+        SGTopEdgeRow(SGRKeyTopEdge),
     ];
 }
