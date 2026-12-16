@@ -39,6 +39,8 @@ static NSString *const kScroll = @"sg.marquee";
     _label.text = text;
     self.accessibilityLabel = text;
     _scrolled = -1;   // starts over from its start
+    [_label.layer removeAnimationForKey:kScroll];
+    _label.transform = CGAffineTransformIdentity;
     [self setNeedsLayout];
 }
 
@@ -64,7 +66,9 @@ static NSString *const kScroll = @"sg.marquee";
     CGSize size = self.bounds.size;
     CGFloat textWidth = ceil([_label sizeThatFits:CGSizeMake(CGFLOAT_MAX, size.height)].width);
     CGFloat overflow = textWidth - size.width;
-    BOOL scrolls = overflow > 0.5 && !UIAccessibilityIsReduceMotionEnabled() && self.window;
+    // A few points of overflow truncates instead: gliding for them left the title
+    // parked with its start clipped off, reading as a glitch (device, 2026-12-15).
+    BOOL scrolls = overflow > 24 && !UIAccessibilityIsReduceMotionEnabled() && self.window;
     _label.lineBreakMode = scrolls ? NSLineBreakByClipping : NSLineBreakByTruncatingTail;
     CGRect frame = CGRectMake(0, 0, scrolls ? textWidth : size.width, size.height);
     if (!CGRectEqualToRect(_label.frame, frame)) _label.frame = frame;
@@ -78,15 +82,17 @@ static NSString *const kScroll = @"sg.marquee";
         _fade.locations = @[@0, @(1 - edge), @1];
     }
 
-    CGFloat travel = scrolls ? overflow + kFade : 0;
+    CGFloat travel = scrolls ? overflow : 0;
     if (travel == _scrolled && [_label.layer animationForKey:kScroll]) return;
     _scrolled = travel;
     [_label.layer removeAnimationForKey:kScroll];
     if (!scrolls) return;
-    CFTimeInterval glide = travel / kSpeed, total = 2 * (kRest + glide);
+    // Long rest at the start, brief at the end: the title reads from its beginning
+    // most of the time, never parked with the first letters off the edge.
+    CFTimeInterval glide = travel / kSpeed, endRest = 0.8, total = kRest + glide + endRest + glide;
     CAKeyframeAnimation *scroll = [CAKeyframeAnimation animationWithKeyPath:@"transform.translation.x"];
     scroll.values = @[@0, @0, @(-travel), @(-travel), @0];
-    scroll.keyTimes = @[@0, @(kRest / total), @((kRest + glide) / total), @((2 * kRest + glide) / total), @1];
+    scroll.keyTimes = @[@0, @(kRest / total), @((kRest + glide) / total), @((kRest + glide + endRest) / total), @1];
     scroll.timingFunctions = @[
         [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionLinear],
         [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut],

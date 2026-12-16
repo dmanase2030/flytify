@@ -39,6 +39,11 @@ static void styleRow(UIView *cell, UIView *content) {
     if (!rowShaped(cell)) {
         UIView *card = objc_getAssociatedObject(cell, &kCardKey);
         card.hidden = YES;
+        // A reused cell that no longer reads as a row must not keep the playing
+        // track's animated cover running on whatever it shows now.
+        SGForEachView(content, ^(UIView *v) {
+            if ([v isKindOfClass:UIImageView.class]) SGRStopAnimatedCover(v);
+        });
         return;
     }
     objc_setAssociatedObject(cell, &kBusyKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
@@ -105,6 +110,34 @@ static void styleRow(UIView *cell, UIView *content) {
                 SGRApplyRowCoverSize(v);
         }
     });
+    // Scaled text in a fixed-height row: title and subtitle frames Spotify measured
+    // for its own sizes collide once Row/Font size grow them (device, 2026-12-15:
+    // artist text under the title). Stacked labels are re-seated: each frame grows
+    // to its line height, the next starts below it, and if the pair still does not
+    // fit the row both shrink together until it does. Frames only, in cell space.
+    if (firstLabel && secondLabel && firstLabel.superview && secondLabel.superview) {
+        CGRect first = [cell convertRect:firstLabel.bounds fromView:firstLabel];
+        CGRect second = [cell convertRect:secondLabel.bounds fromView:secondLabel];
+        if (fabs(CGRectGetMinX(first) - CGRectGetMinX(second)) < 24
+            && CGRectGetMinY(second) > CGRectGetMinY(first) - 2) {
+            CGFloat room = cell.bounds.size.height - 8;
+            CGFloat need = ceil(firstLabel.font.lineHeight) + ceil(secondLabel.font.lineHeight);
+            if (need > room && need > 0) {
+                CGFloat shrink = room / need;
+                firstLabel.font = [firstLabel.font fontWithSize:MAX(11, firstLabel.font.pointSize * shrink)];
+                secondLabel.font = [secondLabel.font fontWithSize:MAX(10, secondLabel.font.pointSize * shrink)];
+                need = ceil(firstLabel.font.lineHeight) + ceil(secondLabel.font.lineHeight);
+            }
+            CGFloat top = MAX(4, (cell.bounds.size.height - need) / 2);
+            CGRect f1 = firstLabel.frame, f2 = secondLabel.frame;
+            CGFloat dy1 = (top - CGRectGetMinY(first));
+            CGFloat dy2 = (top + ceil(firstLabel.font.lineHeight) - CGRectGetMinY(second));
+            f1.origin.y += dy1; f1.size.height = ceil(firstLabel.font.lineHeight);
+            f2.origin.y += dy2; f2.size.height = ceil(secondLabel.font.lineHeight);
+            if (!CGRectEqualToRect(firstLabel.frame, f1)) firstLabel.frame = f1;
+            if (!CGRectEqualToRect(secondLabel.frame, f2)) secondLabel.frame = f2;
+        }
+    }
     objc_setAssociatedObject(cell, &kBusyKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }
 
