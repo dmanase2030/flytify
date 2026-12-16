@@ -13,7 +13,8 @@
 static BOOL isSetting(NSString *key) {
     if (![key hasPrefix:@"spotifyglass."]) return NO;
     for (NSString *local in @[@"spotifyglass.adblock.counts", @"spotifyglass.privacy.counts", @"spotifyglass.update.",
-                              @"spotifyglass.signing.", @"spotifyglass.onboarding.", @"spotifyglass.navbar.stock",
+                              @"spotifyglass.signing.", @"spotifyglass.onboarding.", @"spotifyglass.diagnostics.",
+                              @"spotifyglass.navbar.stock",
                               @"spotifyglass.redesign.navbar.stock", @"spotifyglass.automix.saved",
                               @"spotifyglass.lossless.savedQuality", @"spotifyglass.liveActivity.startedAt"]) {
         if ([key hasPrefix:local]) return NO;
@@ -52,6 +53,16 @@ void SGExportSettings(void) {
     [top presentViewController:sheet animated:YES completion:nil];
 }
 
+// One breadcrumb line: the checkpoint and when it was written, or that there is none.
+static NSString *breadcrumbLine(NSString *label, NSString *hook, NSString *atKey) {
+    if (!hook.length) return [NSString stringWithFormat:@"%@: (none)\n", label];
+    id at = [NSUserDefaults.standardUserDefaults objectForKey:atKey];
+    NSDate *when = [at isKindOfClass:NSNumber.class] && isfinite([(NSNumber *)at doubleValue])
+        ? [NSDate dateWithTimeIntervalSince1970:[(NSNumber *)at doubleValue]] : nil;
+    return when ? [NSString stringWithFormat:@"%@: %@ at %@\n", label, hook, when]
+                : [NSString stringWithFormat:@"%@: %@\n", label, hook];
+}
+
 void SGShareDiagnostics(void) {
     NSMutableString *text = [NSMutableString string];
     struct utsname machine;
@@ -59,10 +70,16 @@ void SGShareDiagnostics(void) {
     [text appendFormat:@"Flytify %s, Spotify %@, iOS %@, %s\n", SG_VERSION,
         [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"unknown",
         UIDevice.currentDevice.systemVersion, machine.machine];
-    [text appendFormat:@"look %@, hide ads %d, hide upsells %d, spoof premium %d, EeveeSpotify %d\n\n",
+    [text appendFormat:@"look %@, hide ads %d, hide upsells %d, spoof premium %d, EeveeSpotify %d\n",
         SGRedesignedUIStored() ? @"redesign" : @"native", SGHidden(SGKeyHideAds), SGHidden(SGKeyHideUpsells),
         SGFakePremiumOn(), SGEeveeSpotifyInjected()];
-    [text appendString:@"== ads blocked (stopped of checked)\n"];
+    // Right after the header, where a crash report is read first: the last checkpoint reached,
+    // and the previous launch's, which is where a crash on that launch left off.
+    [text appendString:breadcrumbLine(@"breadcrumb last", SGBreadcrumbLast(),
+                                       @"spotifyglass.diagnostics.lastHookAt")];
+    [text appendString:breadcrumbLine(@"breadcrumb previous", SGBreadcrumbPrevious(),
+                                       @"spotifyglass.diagnostics.previousHookAt")];
+    [text appendString:@"\n== ads blocked (stopped of checked)\n"];
     for (NSString *label in SGAdBlockLabels()) {
         NSUInteger checked = SGAdBlockChecked(label);
         [text appendFormat:@"%@: %lu%@\n", label, (unsigned long)SGAdBlockCount(label),
@@ -75,13 +92,18 @@ void SGShareDiagnostics(void) {
     // FLEX builds dump the screen's views into the log, page after page; the report keeps the lines.
     NSPredicate *ours = [NSPredicate predicateWithFormat:
         @"composedMessage BEGINSWITH '[spotifyglass]' AND NOT composedMessage BEGINSWITH '[spotifyglass] screen dump'"];
+    // ponytail: the last 1500 lines only, kept as a rolling buffer while enumerating so a whole
+    // day's launch (tens of thousands of lines) is never held in memory at once.
     NSMutableArray<NSString *> *lines = [NSMutableArray array];
     for (OSLogEntry *entry in [store entriesEnumeratorWithOptions:0 position:nil predicate:ours error:&error]) {
-        [lines addObject:[NSString stringWithFormat:@"%@ %@", entry.date, [entry.composedMessage substringFromIndex:15]]];
+        NSString *message = entry.composedMessage ?: @"";
+        // "[spotifyglass] " is 15 characters; a bare prefix with nothing after it has no
+        // substring to take and must not throw here.
+        NSString *body = message.length > 15 ? [message substringFromIndex:15] : @"";
+        [lines addObject:[NSString stringWithFormat:@"%@ %@", entry.date, body]];
+        if (lines.count > 1500) [lines removeObjectAtIndex:0];
     }
-    // ponytail: the last 1500 lines only; a whole day's launch can hold tens of thousands.
-    NSUInteger keep = MIN(lines.count, 1500);
-    [text appendString:[[lines subarrayWithRange:NSMakeRange(lines.count - keep, keep)] componentsJoinedByString:@"\n"]];
+    [text appendString:[lines componentsJoinedByString:@"\n"]];
     if (!lines.count) [text appendFormat:@"(none: %@)", error.localizedDescription ?: @"the log is empty"];
     NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory inDomains:NSUserDomainMask].firstObject;
     NSString *config = [NSString stringWithContentsOfURL:[caches URLByAppendingPathComponent:@"Vitrine/live-config.txt"]

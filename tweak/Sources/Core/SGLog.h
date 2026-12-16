@@ -18,6 +18,17 @@ uint64_t SGLogLastSeq(void);
 #define SGLog(fmt, ...) os_log_with_type(OS_LOG_DEFAULT, OS_LOG_TYPE_DEFAULT, "[spotifyglass] %{public}s", [NSString stringWithFormat:(fmt), ##__VA_ARGS__].UTF8String)
 #endif
 
+// Crash breadcrumb: the last coarse checkpoint this launch reached, kept in defaults
+// (spotifyglass.diagnostics.lastHook, with its time in .lastHookAt) and synchronized at once, so a
+// crash leaves it behind. The first write of a launch first copies the previous launch's last
+// checkpoint to .previousHook (.previousHookAt). Callers keep it coarse: a track change, a sheet
+// about to present, never per-frame or per-report work.
+void SGBreadcrumb(NSString *hook);
+// This launch's last checkpoint, or nil if none was written yet.
+NSString *SGBreadcrumbLast(void);
+// The previous launch's last checkpoint, or nil on a first launch.
+NSString *SGBreadcrumbPrevious(void);
+
 // Long dumps, split into numbered parts under the unified log's size cap.
 void SGLogLong(NSString *tag, NSString *text);
 // Logs every class of the list that this Spotify does not have; a feature calls it from its %ctor.

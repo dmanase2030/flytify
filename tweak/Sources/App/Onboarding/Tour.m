@@ -1128,20 +1128,64 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
 #pragma mark - entry
 
 static __weak SGOnboardingController *sg_tour;
+static BOOL sg_tourPending = NO;
 
 BOOL SGOnboardingShowing(void) {
     return sg_tour != nil || SGWhatsNewShowing();
 }
 
-void SGShowOnboarding(void) {
-    if (sg_tour) return;
+// The controller the tour can present from right now, or nil to wait: the app must be active,
+// the top controller in a foreground window and settled (not an alert, not mid-transition, not
+// on its way in or out), and What's new must not hold the screen.
+static UIViewController *sg_onboardingPresenter(void) {
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return nil;
+    if (SGWhatsNewShowing()) return nil;
     UIViewController *top = SGTopController();
-    // Presenting from an alert lands nowhere; the tour waits for it to go.
-    if (!top || [top isKindOfClass:UIAlertController.class]) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ SGShowOnboarding(); });
+    if (!top || [top isKindOfClass:UIAlertController.class]) return nil;
+    if (!top.isViewLoaded || !top.view.window) return nil;
+    if (top.view.window.windowScene.activationState != UISceneActivationStateForegroundActive) return nil;
+    if (top.isBeingPresented || top.isBeingDismissed || top.transitionCoordinator) return nil;
+    return top;
+}
+
+static void sg_showOnboardingAttempt(NSUInteger attempt) {
+    if (sg_tour) {
+        sg_tourPending = NO;
         return;
     }
+    UIViewController *top = sg_onboardingPresenter();
+    if (!top) {
+        // Bounded: a screen that never settles (an alert that stays, the app backgrounded)
+        // gives up instead of retrying for the whole launch. Setup stays unseen, so it gets
+        // its turn again next launch.
+        if (attempt >= 20) {
+            sg_tourPending = NO;
+            SGLog(@"onboarding: no settled presenter after %lu retries, waiting for next launch",
+                  (unsigned long)attempt);
+            return;
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{ sg_showOnboardingAttempt(attempt + 1); });
+        return;
+    }
+    sg_tourPending = NO;
     SGOnboardingController *tour = [SGOnboardingController new];
     sg_tour = tour;
-    [top presentViewController:tour animated:YES completion:nil];
+    SGBreadcrumb(@"onboarding.present");
+    @try {
+        [top presentViewController:tour animated:YES completion:nil];
+    } @catch (NSException *exception) {
+        sg_tour = nil;
+        SGLog(@"onboarding: presenting threw (%@)", exception.name);
+    }
+}
+
+void SGShowOnboarding(void) {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ SGShowOnboarding(); });
+        return;
+    }
+    if (sg_tour || sg_tourPending) return;
+    sg_tourPending = YES;
+    sg_showOnboardingAttempt(0);
 }

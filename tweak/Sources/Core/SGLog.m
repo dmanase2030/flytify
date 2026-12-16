@@ -35,6 +35,48 @@ uint64_t SGLogLastSeq(void) {
 }
 #endif
 
+#pragma mark - breadcrumb
+
+static os_unfair_lock sg_breadcrumbLock = OS_UNFAIR_LOCK_INIT;
+static BOOL sg_breadcrumbRolledOver = NO;
+static NSString *sg_breadcrumbWritten;
+
+static NSString *breadcrumbString(NSString *key) {
+    id value = [NSUserDefaults.standardUserDefaults objectForKey:key];
+    return [value isKindOfClass:NSString.class] && [(NSString *)value length] ? value : nil;
+}
+
+void SGBreadcrumb(NSString *hook) {
+    if (![hook isKindOfClass:NSString.class] || !hook.length) return;
+    NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
+    os_unfair_lock_lock(&sg_breadcrumbLock);
+    if ([sg_breadcrumbWritten isEqualToString:hook]) { os_unfair_lock_unlock(&sg_breadcrumbLock); return; }
+    sg_breadcrumbWritten = [hook copy];
+    if (!sg_breadcrumbRolledOver) {
+        sg_breadcrumbRolledOver = YES;
+        NSString *previous = breadcrumbString(@"spotifyglass.diagnostics.lastHook");
+        id previousAt = [defaults objectForKey:@"spotifyglass.diagnostics.lastHookAt"];
+        if (previous) [defaults setObject:previous forKey:@"spotifyglass.diagnostics.previousHook"];
+        else [defaults removeObjectForKey:@"spotifyglass.diagnostics.previousHook"];
+        if ([previousAt isKindOfClass:NSNumber.class])
+            [defaults setObject:previousAt forKey:@"spotifyglass.diagnostics.previousHookAt"];
+        else [defaults removeObjectForKey:@"spotifyglass.diagnostics.previousHookAt"];
+    }
+    [defaults setObject:hook forKey:@"spotifyglass.diagnostics.lastHook"];
+    [defaults setObject:@(NSDate.date.timeIntervalSince1970) forKey:@"spotifyglass.diagnostics.lastHookAt"];
+    // The whole point is surviving a crash a moment later, so flush now; callers stay coarse.
+    [defaults synchronize];
+    os_unfair_lock_unlock(&sg_breadcrumbLock);
+}
+
+NSString *SGBreadcrumbLast(void) {
+    return breadcrumbString(@"spotifyglass.diagnostics.lastHook");
+}
+
+NSString *SGBreadcrumbPrevious(void) {
+    return breadcrumbString(@"spotifyglass.diagnostics.previousHook");
+}
+
 // The unified log cuts a message at about 1 KB, so long dumps go out as numbered parts.
 void SGLogLong(NSString *tag, NSString *text) {
     NSMutableArray<NSString *> *parts = [NSMutableArray array];

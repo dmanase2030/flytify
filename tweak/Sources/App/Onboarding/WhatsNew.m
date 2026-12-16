@@ -235,21 +235,68 @@ static UILabel *label(NSString *text, UIFontTextStyle style, UIFontWeight weight
 #pragma mark - entry
 
 static __weak SGWhatsNewController *sg_sheet;
+static BOOL sg_sheetPending = NO;
 
 BOOL SGWhatsNewShowing(void) {
     return sg_sheet != nil;
 }
 
-void SGShowWhatsNew(void) {
-    if (sg_sheet) return;
-    if (!SGWhatsNewRows().count && !SGWhatsNewChanges().count) return;
+// The controller the sheet can present from right now, or nil to wait: the app must be active,
+// the top controller in a foreground window and settled (not an alert, not mid-transition, not
+// on its way in or out), and the onboarding tour must not hold the screen.
+static UIViewController *sg_whatsNewPresenter(void) {
+    if (UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return nil;
+    if (SGOnboardingShowing() && !SGWhatsNewShowing()) return nil;
     UIViewController *top = SGTopController();
-    // Presenting from an alert lands nowhere; the sheet waits for it to go.
-    if (!top || [top isKindOfClass:UIAlertController.class]) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ SGShowWhatsNew(); });
+    if (!top || [top isKindOfClass:UIAlertController.class]) return nil;
+    if (!top.isViewLoaded || !top.view.window) return nil;
+    if (top.view.window.windowScene.activationState != UISceneActivationStateForegroundActive) return nil;
+    if (top.isBeingPresented || top.isBeingDismissed || top.transitionCoordinator) return nil;
+    return top;
+}
+
+static void sg_showWhatsNewAttempt(NSUInteger attempt) {
+    if (sg_sheet) {
+        sg_sheetPending = NO;
         return;
     }
+    if (!SGWhatsNewRows().count && !SGWhatsNewChanges().count) {
+        sg_sheetPending = NO;
+        return;
+    }
+    UIViewController *top = sg_whatsNewPresenter();
+    if (!top) {
+        // Bounded: a screen that never settles (an alert that stays, the app backgrounded)
+        // gives up instead of retrying for the whole launch. The version stays unseen, so the
+        // sheet gets its turn again next launch.
+        if (attempt >= 20) {
+            sg_sheetPending = NO;
+            SGLog(@"whats new: no settled presenter after %lu retries, waiting for next launch",
+                  (unsigned long)attempt);
+            return;
+        }
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{ sg_showWhatsNewAttempt(attempt + 1); });
+        return;
+    }
+    sg_sheetPending = NO;
     SGWhatsNewController *sheet = [SGWhatsNewController new];
     sg_sheet = sheet;
-    [top presentViewController:sheet animated:YES completion:nil];
+    SGBreadcrumb(@"whatsnew.present");
+    @try {
+        [top presentViewController:sheet animated:YES completion:nil];
+    } @catch (NSException *exception) {
+        sg_sheet = nil;
+        SGLog(@"whats new: presenting threw (%@)", exception.name);
+    }
+}
+
+void SGShowWhatsNew(void) {
+    if (!NSThread.isMainThread) {
+        dispatch_async(dispatch_get_main_queue(), ^{ SGShowWhatsNew(); });
+        return;
+    }
+    if (sg_sheet || sg_sheetPending) return;
+    sg_sheetPending = YES;
+    sg_showWhatsNewAttempt(0);
 }
