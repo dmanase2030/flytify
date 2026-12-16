@@ -7,6 +7,11 @@
 #define SGRKeyNavbar @"spotifyglass.redesign.navbar"
 // Icons only on the glass bar. Off unless set; applies as soon as the bar lays out again.
 #define SGRKeyNavbarHideLabels @"spotifyglass.redesign.navbar.hideLabels"
+// The glass bar's glyph size: 0 Small, 1 Medium (as shipped), 2 Large. Read as the bar fills,
+// so a pick on the Tab bar page applies at once, preview included.
+#define SGRKeyNavbarIconSize @"spotifyglass.redesign.navbar.iconSize"
+CGFloat SGRTabIconScale(void);                 // 0.85, 1 or 1.18
+UIImage *SGRScaledTabGlyph(UIImage *glyph);    // the glyph at that scale, template kept
 
 extern NSString *const SGRNavbarID;      // NSString, the entry's identity
 extern NSString *const SGRNavbarTitle;   // NSString, the name in the settings list and under the icon

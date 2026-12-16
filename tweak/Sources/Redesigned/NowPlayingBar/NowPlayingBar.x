@@ -25,7 +25,9 @@
 #import "NowPlayingBar.h"
 #import "Redesigned/Navbar/Navbar.h"
 
+// The card's radius at the default corner radius; Appearance's Corner radius scales it.
 static const CGFloat kCardRadius = 24;
+static CGFloat cardRadius(void) { return kCardRadius * SGRRadiusScale(); }
 // The strip's pane is this much smaller than the strip at each end, so a gap parts it from the card's glass.
 static const CGFloat kStripInset = 4;
 static char kGlassKey, kStripGlassKey;
@@ -41,7 +43,7 @@ static __weak UIView *sg_inline;
 CGRect SGRNowPlayingCardFrameIn(UIView *host, CGFloat *radius) {
     UIVisualEffectView *glass = sg_cardGlass;
     if (!glass.superview || !glass.window || !host) return CGRectNull;
-    if (radius) *radius = MIN(kCardRadius, glass.bounds.size.height / 2);
+    if (radius) *radius = MIN(cardRadius(), glass.bounds.size.height / 2);
     return [host convertRect:glass.bounds fromView:glass];
 }
 
@@ -180,7 +182,7 @@ static void placeStripGlass(UIView *host, UIView *strip, CGRect card, BOOL above
     CGFloat height = strip.bounds.size.height;
     CGRect frame = CGRectMake(card.origin.x, above ? CGRectGetMinY(card) - height : CGRectGetMaxY(card), card.size.width, height);
     pane.frame = CGRectInset(frame, 0, kStripInset);
-    SGShapeGlass(pane, MIN(kCardRadius, pane.bounds.size.height / 2), NO);
+    SGShapeGlass(pane, MIN(cardRadius(), pane.bounds.size.height / 2), NO);
     if (!pane.effect) SGRAnimate(SGRMotionRespond, ^{ SGRShowGlass(pane, YES); }, nil);
 }
 
@@ -493,7 +495,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     frame.size.height = MIN(frame.size.height, 80);
     if (frame.size.height < 30 || frame.size.width < 100) return;
 
-    CGFloat radius = MIN(kCardRadius, frame.size.height / 2);
+    CGFloat radius = MIN(cardRadius(), frame.size.height / 2);
     if (card) {
         roundView(card, radius);
         restyleCardContent(card);

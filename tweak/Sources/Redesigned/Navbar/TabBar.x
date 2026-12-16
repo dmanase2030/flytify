@@ -14,13 +14,14 @@
 #import "Core/SGCore.h"
 #import "Navbar.h"
 #import "Redesigned/Kit/SGRTokens.h"
+#import "Redesigned/Kit/SGRHaptics.h"
 #import "Redesigned/NowPlayingBar/NowPlayingBar.h"
 #import "Settings/SGPage.h"
 #import "Headers/SPTEncoreIconView.h"
 #import "Shared/Navigation/TabIcons.h"
 #import <objc/message.h>
 
-static char kBarKey, kApartBarKey, kHostKey, kFadeKey;
+static char kBarKey, kApartBarKey, kHostKey, kFadeKey, kIconScaleKey;
 static __weak UIView *sg_stockBar;
 static CGFloat sg_room, sg_glassHeight;   // see "room for the glass bar"
 // See "minimized". sg_keepApart holds the second bar on screen while the main one grows back under it.
@@ -162,6 +163,26 @@ UIImage *SGRNavbarGlyph(NSDictionary *entry, BOOL active) {
     return nil;
 }
 
+CGFloat SGRTabIconScale(void) {
+    switch (SGInt(SGRKeyNavbarIconSize, 1)) {
+        case 0: return 0.85;
+        case 2: return 1.18;
+        default: return 1;
+    }
+}
+
+UIImage *SGRScaledTabGlyph(UIImage *glyph) {
+    CGFloat scale = SGRTabIconScale();
+    if (!glyph || scale == 1) return glyph;
+    CGSize size = CGSizeMake(round(glyph.size.width * scale), round(glyph.size.height * scale));
+    if (size.width < 1 || size.height < 1) return glyph;
+    UIGraphicsImageRenderer *renderer = [[UIGraphicsImageRenderer alloc] initWithSize:size];
+    UIImage *scaled = [renderer imageWithActions:^(UIGraphicsImageRendererContext *context) {
+        [glyph drawInRect:(CGRect){CGPointZero, size}];
+    }];
+    return [scaled imageWithRenderingMode:glyph.renderingMode];
+}
+
 #pragma mark - passing a tap on
 
 // NavigationUI_TabBarImpl's TabBarItemElementUI answers a tap recognizer (-handleTap), so the tap is
@@ -230,6 +251,7 @@ void SGRShrinkTabTitles(UIView *bar) {
 - (void)tabBar:(UITabBar *)tabBar didSelectItem:(UITabBarItem *)item {
     NSUInteger index = [self.items indexOfObject:item];
     if (index == NSNotFound || index >= self.sources.count) return;
+    SGRTapHaptic();
     BOOL again = item == self.shown;
     self.shown = item;
     // On the minimized bar the leading circle brings the whole bar back, as the Music app's does; passed on,
@@ -466,11 +488,18 @@ static BOOL fillBar(SGRSystemTabBar *bar, NSArray<UIView *> *sources, BOOL hideL
         SGLogLong(@"navbar", out);
     }
 
+    // A new icon size redraws every glyph at it; the size each bar last filled at is kept on it.
+    CGFloat iconScale = SGRTabIconScale();
+    if ([objc_getAssociatedObject(bar, &kIconScaleKey) doubleValue] != iconScale) {
+        objc_setAssociatedObject(bar, &kIconScaleKey, @(iconScale), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        for (UITabBarItem *item in bar.items) item.image = item.selectedImage = nil;
+    }
     BOOL missing = NO;
     for (NSUInteger i = 0; i < sources.count; i++) {
         UITabBarItem *item = bar.items[i];
-        if (!item.image) item.image = glyphOf(sources[i], NO);
-        if (!item.selectedImage || item.selectedImage == item.image) item.selectedImage = glyphOf(sources[i], YES);
+        if (!item.image) item.image = SGRScaledTabGlyph(glyphOf(sources[i], NO));
+        if (!item.selectedImage || item.selectedImage == item.image)
+            item.selectedImage = SGRScaledTabGlyph(glyphOf(sources[i], YES));
         missing |= !item.image || !item.selectedImage;
         item.accessibilityLabel = labelIn(sources[i]).text;
         item.largeContentSizeImage = item.image;
