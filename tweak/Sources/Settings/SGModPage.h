@@ -60,6 +60,9 @@
 @property (nonatomic) BOOL appliesAtOnce;
 @property (nonatomic) BOOL offersOwnRestart;
 @property (nonatomic) BOOL needsRestart;
+// A small pink "New" pill after the title, for the newest rows. Set where the row is built;
+// clearing the flags there removes every badge next release.
+@property (nonatomic) BOOL isNew;
 @end
 
 @interface SGModSection : NSObject
@@ -136,6 +139,11 @@ SGModRow *SGMenuRow(NSString *title, NSArray<NSString *> *choices, NSString *(^v
 void SGPickColor(NSString *title, NSInteger initial, void (^picked)(NSInteger rgb));
 UIColor *SGColorRGB(NSInteger rgb);   // 0xRRGGBB, opaque
 SGModRow *SGLinkRow(NSString *title, NSString *subtitle, NSString *url);
+// The Top edge row of the Appearance page: opens a visual picker (Blur / Solid / Off mini
+// previews) storing 0/1/2 under `key`, each look's own key; Blur (0, unset) is the soft edge
+// both looks have always drawn. Read at launch, so a pick offers the restart. Carries the
+// New pill.
+SGModRow *SGTopEdgeRow(NSString *key);
 SGModRow *SGStatActionRow(NSString *title, NSString *subtitle, NSString *(^value)(void), void (^action)(void));
 SGModSection *SGSection(NSString *title, NSArray<SGModRow *> *rows);
 SGModSection *SGNotedSection(NSString *title, NSArray<SGModRow *> *rows, NSString *footer);

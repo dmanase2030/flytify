@@ -56,6 +56,9 @@ extern const CGFloat SGSectionGap;   // above a section with no header, so its c
 // title. A nil symbolName picks the row's icon from its title (SGSymbolForTitle); an empty one draws
 // no tile, for the rows that already carry their own picture (a tab icon's preview, a text field).
 void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UIColor *color, NSString *symbolName);
+// Adds the pink "New" pill after a filled cell's title (SGModRow.isNew). The pill is a text
+// attachment, so it wraps and scales with the title and never crowds the accessory.
+void SGMarkCellNew(UITableViewCell *cell, NSString *title, UIColor *color);
 UIView *SGSectionHeader(UITableView *table, NSString *title);
 UIView *SGSectionFooter(UITableView *table, NSString *text);
 CGFloat SGSectionFooterHeight(UITableView *table, NSString *text);

@@ -533,6 +533,40 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
     cell.separatorInset = UIEdgeInsetsMake(0, tiled ? SGTileRowInset : 16, 0, 0);
 }
 
+// The "New" pill as a drawn attachment: pink rounded rect, white word, sized off the subtitle
+// font (capped, so an accessibility title keeps its room) and sitting on the title's baseline.
+static UIImage *newPillImage(void) {
+    UIFont *font = [UIFont systemFontOfSize:MIN(SGSubtitleFont().pointSize, 12) weight:UIFontWeightBold];
+    NSString *word = @"New";
+    CGSize text = [word sizeWithAttributes:@{NSFontAttributeName: font}];
+    CGSize size = CGSizeMake(ceil(text.width) + 12, ceil(text.height) + 4);
+    UIColor *pink = [UIColor colorWithRed:0xFF / 255.0 green:0x5C / 255.0 blue:0x8A / 255.0 alpha:1];
+    return [[[UIGraphicsImageRenderer alloc] initWithSize:size] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        [pink setFill];
+        [[UIBezierPath bezierPathWithRoundedRect:CGRectMake(0, 0, size.width, size.height)
+                                    cornerRadius:size.height / 2] fill];
+        [word drawAtPoint:CGPointMake((size.width - text.width) / 2, (size.height - text.height) / 2)
+           withAttributes:@{NSFontAttributeName: font, NSForegroundColorAttributeName: UIColor.whiteColor}];
+    }];
+}
+
+void SGMarkCellNew(UITableViewCell *cell, NSString *title, UIColor *color) {
+    if (![cell.contentConfiguration isKindOfClass:UIListContentConfiguration.class] || !title.length) return;
+    UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
+    NSMutableAttributedString *text = [[NSMutableAttributedString alloc] initWithString:title attributes:@{
+        NSFontAttributeName: SGTitleFont(), NSForegroundColorAttributeName: color ?: UIColor.whiteColor}];
+    [text appendAttributedString:[[NSAttributedString alloc] initWithString:@"  "]];
+    NSTextAttachment *pill = [NSTextAttachment new];
+    pill.image = newPillImage();
+    // Center the pill on the title's cap height rather than its baseline.
+    pill.bounds = CGRectMake(0, (SGTitleFont().capHeight - pill.image.size.height) / 2,
+                             pill.image.size.width, pill.image.size.height);
+    [text appendAttributedString:[NSAttributedString attributedStringWithAttachment:pill]];
+    content.attributedText = text;
+    cell.contentConfiguration = content;
+    cell.accessibilityLabel = [title stringByAppendingString:@", new"];
+}
+
 UIView *SGSectionHeader(UITableView *table, NSString *title) {
     UILabel *label = [UILabel new];
     label.attributedText = [[NSAttributedString alloc] initWithString:title.uppercaseString
