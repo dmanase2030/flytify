@@ -36,7 +36,7 @@ static NSString *const kPageIdentifier = @"CreativeWorkPlatform.CreativeWorkTemp
 // Above for the bounce at the top of the list, below for the one at the end of it.
 static const UIEdgeInsets kBleed = {600, 0, 600, 0};
 
-static char kFieldKey;
+static char kFieldKey, kArtworkKey;
 
 #pragma mark - the page
 
@@ -74,7 +74,23 @@ UIColor *SGRAlbumFieldColor(UIView *view) {
 }
 
 void SGRAlbumSetArtwork(UIView *view, UIImage *image) {
-    if (image) [fieldOn(view) setArtwork:image identity:nil animated:YES];
+    if (!image) return;
+    SGRArtworkField *field = fieldOn(view);
+    [field setArtwork:image identity:nil animated:YES];
+    // Kept for the track rows' covers; a new one lays the page's rows out again so the
+    // covers land with the header's, not as each row happens to scroll back in.
+    if (field && objc_getAssociatedObject(field, &kArtworkKey) != image) {
+        objc_setAssociatedObject(field, &kArtworkKey, image, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        UIView *page = SGRAlbumPageOf(view) ?: field.superview;
+        SGForEachView(page, ^(UIView *v) {
+            if ([v isKindOfClass:UICollectionViewCell.class]) [v setNeedsLayout];
+        });
+    }
+}
+
+UIImage *SGRAlbumArtwork(UIView *view) {
+    SGRArtworkField *field = fieldOn(view);
+    return field ? objc_getAssociatedObject(field, &kArtworkKey) : nil;
 }
 
 void SGRAlbumSetSpotifyColor(UIView *view, UIColor *color) {

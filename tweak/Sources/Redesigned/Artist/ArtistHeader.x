@@ -115,7 +115,7 @@ static UIView *containerOf(UIView *header) {
 @end
 
 @implementation SGRArtistHero {
-    CAGradientLayer *_scrim, *_dissolve;
+    CAGradientLayer *_scrim, *_bottomScrim, *_dissolve;
     __weak UIImageView *_artwork;
     UILabel *_initialLabel;
 }
@@ -129,7 +129,6 @@ static UIView *containerOf(UIView *header) {
     _picture = [[UIImageView alloc] initWithFrame:self.bounds];
     _picture.contentMode = UIViewContentModeScaleAspectFill;
     _picture.clipsToBounds = YES;
-    _picture.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [self addSubview:_picture];
 
     _initialLabel = [UILabel new];
@@ -142,6 +141,15 @@ static UIView *containerOf(UIView *header) {
     _scrim.zPosition = 1;
     _scrim.colors = @[(id)[UIColor colorWithWhite:0 alpha:kTopScrimAlpha].CGColor, (id)UIColor.clearColor.CGColor];
     [self.layer addSublayer:_scrim];
+
+    // A second scrim at the bottom, where the title sits on the picture: busy art and a
+    // pale field washed the title out (device, 2026-12-15), so the picture darkens
+    // under the text before it dissolves into the field.
+    _bottomScrim = [CAGradientLayer layer];
+    _bottomScrim.zPosition = 1.5;
+    _bottomScrim.colors = @[(id)UIColor.clearColor.CGColor,
+                            (id)[UIColor colorWithWhite:0 alpha:0.38].CGColor];
+    [self.layer addSublayer:_bottomScrim];
 
     _dissolve = [CAGradientLayer layer];
     _dissolve.zPosition = 2;
@@ -185,6 +193,10 @@ static UIView *containerOf(UIView *header) {
     _initialLabel.frame = CGRectMake(0, bounds.size.height * 0.16, bounds.size.width, 140);
     _initialLabel.hidden = _picture.image != nil || !_initial.length;
     _scrim.frame = CGRectMake(0, 0, bounds.size.width, MIN(kTopScrim, bounds.size.height));
+    // Square at the top, centered crop, rather than filled into the taller hero.
+    _picture.frame = CGRectMake(0, 0, bounds.size.width, MIN(bounds.size.width, bounds.size.height));
+    CGFloat scrimHeight = round(bounds.size.height * 0.55);
+    _bottomScrim.frame = CGRectMake(0, bounds.size.height - scrimHeight, bounds.size.width, scrimHeight);
     CGFloat fade = round(bounds.size.height * kDissolve);
     _dissolve.frame = CGRectMake(0, bounds.size.height - fade, bounds.size.width, fade);
     [CATransaction commit];
@@ -211,8 +223,9 @@ static UIView *containerOf(UIView *header) {
 
 - (void)takeArtwork:(UIImageView *)source late:(BOOL)late {
     UIImage *image = source.image;
-    if (!image || _picture.image == image) return;
+    if (!image || _picture.image == image || SGRArtworkUpgradedFor(_picture, source)) return;
     _picture.image = image;
+    SGRUpgradeArtwork(source, _picture, MAX(self.bounds.size.width, 320));
     [self setNeedsLayout];
     // The page's field takes its color from the same picture.
     SGRArtistSetArtwork(self, image);

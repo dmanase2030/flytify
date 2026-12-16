@@ -126,7 +126,7 @@ static void watch(UIView *view, const void *key, void (^laidOut)(UIView *view)) 
 @end
 
 @implementation SGRAlbumHero {
-    CAGradientLayer *_scrim, *_dissolve;
+    CAGradientLayer *_scrim, *_bottomScrim, *_dissolve;
     __weak UIImageView *_cover;
     UIView *_extension;   // iOS 26's UIBackgroundExtensionView around the picture, nil before it
     NSString *_motionAlbum;
@@ -164,6 +164,15 @@ static void *kReadyContext = &kReadyContext;
     _scrim.zPosition = 1;
     _scrim.colors = @[(id)[UIColor colorWithWhite:0 alpha:kTopScrimAlpha].CGColor, (id)UIColor.clearColor.CGColor];
     [self.layer addSublayer:_scrim];
+
+    // A second scrim at the bottom, where the title sits on the picture: busy art and a
+    // pale field washed the title out (device, 2026-12-15), so the picture darkens
+    // under the text before it dissolves into the field.
+    _bottomScrim = [CAGradientLayer layer];
+    _bottomScrim.zPosition = 1.5;
+    _bottomScrim.colors = @[(id)UIColor.clearColor.CGColor,
+                            (id)[UIColor colorWithWhite:0 alpha:0.38].CGColor];
+    [self.layer addSublayer:_bottomScrim];
 
     _dissolve = [CAGradientLayer layer];
     _dissolve.zPosition = 2;
@@ -216,7 +225,13 @@ static void *kReadyContext = &kReadyContext;
         _extension.frame = bounds;
         CGFloat side = MIN(bounds.size.width, bounds.size.height);
         _picture.frame = CGRectMake(0, 0, bounds.size.width, side);
+    } else {
+        // Square at the top, whole, as with the extension: filled into the taller
+        // hero, a square cover lost its sides.
+        _picture.frame = CGRectMake(0, 0, bounds.size.width, MIN(bounds.size.width, bounds.size.height));
     }
+    CGFloat scrimHeight = round(bounds.size.height * 0.55);
+    _bottomScrim.frame = CGRectMake(0, bounds.size.height - scrimHeight, bounds.size.width, scrimHeight);
     _motion.frame = bounds;
     _scrim.frame = CGRectMake(0, 0, bounds.size.width, MIN(kTopScrim, bounds.size.height));
     CGFloat fade = round(bounds.size.height * kDissolve);
@@ -330,8 +345,10 @@ static void *kReadyContext = &kReadyContext;
 // and not one of the header's passes, is what filled the hero.
 - (void)takeCover:(UIImageView *)source late:(BOOL)late {
     UIImage *image = source.image;
-    if (!image || source.bounds.size.width < kMinCover || _picture.image == image) return;
+    if (!image || source.bounds.size.width < kMinCover || _picture.image == image
+        || SGRArtworkUpgradedFor(_picture, source)) return;
     _picture.image = image;
+    SGRUpgradeArtwork(source, _picture, MAX(self.bounds.size.width, 320));
     // The page's field takes its color from the same picture.
     SGRAlbumSetArtwork(self, image);
     static BOOL logged;

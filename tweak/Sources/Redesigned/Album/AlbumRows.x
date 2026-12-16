@@ -4,9 +4,10 @@
 // Tree (trees/clean/album/03.txt:524-575): every row of the page is an Element_List.CollectionViewCell
 // holding an Encore.ListRow, id=Components.UI.RetrievalRowElementUI, with the title
 // (EncoreConsumerMobile.View.Granular.Title), the artists under it (…Granular.Subtitle) and, at the
-// trailing edge, Components.UI.ContextMenuButton. An album row carries no artwork -- every track on the
-// page shares the cover the header is already showing -- so the hairline runs from the page's own margin,
-// where the text starts.
+// trailing edge, Components.UI.ContextMenuButton. An album row carries no artwork of its own, so the
+// redesign draws the album's cover (the header's, AlbumField.x) at the leading edge of every row --
+// Dieu, 2026-12-15, the Favorite Songs layout: cover, title and artist, no number -- and the hairline
+// runs from the text's edge.
 //
 // The row's paint is cleared here rather than left to the Kit's repaint hook, which only hears about a
 // color when Spotify sets it and not when a reused cell already carries one.
@@ -36,14 +37,14 @@ static const CGFloat kHairline = 0.5;
 // Between the end of the title's text and the badge drawn after it.
 static const CGFloat kBadgeGap = 4;
 
-static char kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kArtistKey, kChangeKey, kDecorKey, kShiftKey;
+static char kRowKey, kSubtitleKey, kLineKey, kTitleKey, kBadgeKey, kArtistKey, kChangeKey, kDecorKey, kShiftKey, kCoverKey;
 
 static void clearSurface(UIView *view) {
     UIColor *color = view.backgroundColor;
     if (color && SGIsBaseSurface(color.CGColor)) view.backgroundColor = UIColor.clearColor;
 }
 
-static void applyHairline(UIView *row) {
+static void applyHairline(UIView *row, CGFloat leading) {
     CALayer *line = objc_getAssociatedObject(row, &kLineKey);
     if (!line) {
         line = [CALayer layer];
@@ -53,8 +54,8 @@ static void applyHairline(UIView *row) {
     line.backgroundColor = SGRHairline().CGColor;
     if (line.superlayer != row.layer) [row.layer addSublayer:line];
     CGRect bounds = row.bounds;
-    CGRect frame = CGRectMake(SGRSideMargin + 36, bounds.size.height - kHairline,
-                              MAX(0, bounds.size.width - SGRSideMargin - 36 - SGRSideMargin), kHairline);
+    CGRect frame = CGRectMake(leading, bounds.size.height - kHairline,
+                              MAX(0, bounds.size.width - leading - SGRSideMargin), kHairline);
     if (CGRectEqualToRect(line.frame, frame)) return;
     [CATransaction begin];
     [CATransaction setDisableActions:YES];
@@ -207,12 +208,12 @@ static void applyCredit(UIView *cell, UIView *row, UIView *page) {
 
 #pragma mark - the rows
 
-// The number gutter: the title and subtitle wrappers move right by its width, their frames kept to
-// put back before the next pass, as the credit change keeps its own.
-static const CGFloat kGutter = 36;
+// The cover's room: the title and subtitle wrappers move right by the cover and its gap, their
+// frames kept to put back before the next pass, as the credit change keeps its own.
 @interface SGRShift : NSObject
 @property (nonatomic, weak) UIView *title, *subtitle;
 @property (nonatomic) CGRect titleFrame, subtitleFrame;
+@property (nonatomic) CGFloat amount;
 @end
 @implementation SGRShift
 @end
@@ -221,10 +222,12 @@ static void restoreShift(UIView *cell) {
     SGRShift *shift = objc_getAssociatedObject(cell, &kShiftKey);
     if (!shift) return;
     objc_setAssociatedObject(cell, &kShiftKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    if (shift.title && shift.title.frame.origin.x == shift.titleFrame.origin.x + kGutter)
+    if (shift.title && shift.title.frame.origin.x == shift.titleFrame.origin.x + shift.amount)
         shift.title.frame = shift.titleFrame;
-    if (shift.subtitle && shift.subtitle.frame.origin.x == shift.subtitleFrame.origin.x + kGutter)
+    if (shift.subtitle && shift.subtitle.frame.origin.x == shift.subtitleFrame.origin.x + shift.amount)
         shift.subtitle.frame = shift.subtitleFrame;
+    UIImageView *cover = objc_getAssociatedObject(cell, &kCoverKey);
+    [cover removeFromSuperview];
 }
 
 static NSInteger trackNumber(UIView *cell) {
@@ -253,33 +256,65 @@ static void applyRow(UIView *cell, UIView *page) {
         if (![label.textColor isEqual:SGRSecondary()]) label.textColor = SGRSecondary();
     });
 
-    // Numbered rows, the screenshot's layout: number (or the playing equalizer) in a gutter the
-    // text moves right for, the playing title in the accent.
+    // Cover rows, the Favorite Songs layout: the album's cover at the leading edge at
+    // the cover-size setting's scale, the text moved right for it, the playing track's
+    // equalizer a small chip on the cover and its title in the accent.
     UIView *titleBox = SGRFindByIdentifier(row, @"EncoreConsumerMobile.View.Granular.Title", &kTitleKey);
     UILabel *title = onlyLabel(titleBox);
     UILabel *artist = onlyLabel(subtitle);
     NSInteger number = trackNumber(cell);
-    if (number > 0 && titleBox) {
+    CGFloat coverSide = MIN(MAX(0, row.bounds.size.height - 12), round(44 * SGRRowCoverScale()));
+    CGFloat leading = SGRSideMargin + coverSide + 12;
+    if (number > 0 && titleBox && coverSide > 1) {
+        CGFloat amount = coverSide + 12;
         SGRShift *shift = [SGRShift new];
+        shift.amount = amount;
         shift.title = titleBox;
         shift.titleFrame = titleBox.frame;
-        titleBox.frame = CGRectOffset(titleBox.frame, kGutter, 0);
+        titleBox.frame = CGRectOffset(titleBox.frame, amount, 0);
         titleBox.frame = CGRectMake(titleBox.frame.origin.x, titleBox.frame.origin.y,
-                                    MAX(0, titleBox.frame.size.width - kGutter), titleBox.frame.size.height);
+                                    MAX(0, titleBox.frame.size.width - amount), titleBox.frame.size.height);
         if (subtitle) {
             shift.subtitle = subtitle;
             shift.subtitleFrame = subtitle.frame;
-            subtitle.frame = CGRectMake(subtitle.frame.origin.x + kGutter, subtitle.frame.origin.y,
-                                        MAX(0, subtitle.frame.size.width - kGutter), subtitle.frame.size.height);
+            subtitle.frame = CGRectMake(subtitle.frame.origin.x + amount, subtitle.frame.origin.y,
+                                        MAX(0, subtitle.frame.size.width - amount), subtitle.frame.size.height);
         }
         objc_setAssociatedObject(cell, &kShiftKey, shift, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+
+        UIImageView *cover = objc_getAssociatedObject(cell, &kCoverKey);
+        if (!cover) {
+            cover = [UIImageView new];
+            cover.contentMode = UIViewContentModeScaleAspectFill;
+            cover.clipsToBounds = YES;
+            cover.userInteractionEnabled = NO;
+            cover.isAccessibilityElement = NO;
+            cover.backgroundColor = SGRElevated(UIColor.blackColor);
+            cover.tintColor = SGRTertiary();
+            objc_setAssociatedObject(cell, &kCoverKey, cover, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        if (cover.superview != row) [row addSubview:cover];
+        cover.frame = CGRectMake(SGRSideMargin, (row.bounds.size.height - coverSide) / 2, coverSide, coverSide);
+        cover.layer.cornerRadius = SGRRadiusThumbValue();
+        cover.layer.cornerCurve = kCACornerCurveContinuous;
+        cover.layer.contentsScale = row.window.screen.scale ?: UIScreen.mainScreen.scale;
+        UIImage *artwork = SGRAlbumArtwork(page);
+        if (artwork) {
+            if (cover.image != artwork) cover.image = artwork;
+            cover.contentMode = UIViewContentModeScaleAspectFill;
+        } else if (!cover.image) {
+            cover.image = [UIImage systemImageNamed:@"music.note"
+                                  withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:18
+                                                                                                    weight:UIImageSymbolWeightRegular]];
+            cover.contentMode = UIViewContentModeCenter;
+        }
+
         BOOL paused = NO;
         BOOL playing = SGRRowIsPlaying(title.text, artist.text, &paused);
-        CGRect gutter = CGRectMake(SGRSideMargin - 6, 0, 30, row.bounds.size.height);
-        SGRDecorateTrackRow(cell, &kDecorKey, row, gutter, number, playing, paused, title,
+        SGRDecorateTrackRow(cell, &kDecorKey, row, cover.frame, 0, playing, paused, title,
                             number <= 12 ? number - 1 : -1);
     }
-    applyHairline(row);
+    applyHairline(row, leading);
     if (hidesCredits()) applyCredit(cell, row, page);
 }
 

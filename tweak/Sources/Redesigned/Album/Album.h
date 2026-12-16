@@ -57,6 +57,8 @@ UIView *SGRAlbumPageOf(UIView *view);
 UIColor *SGRAlbumFieldColor(UIView *view);
 // The cover of the page `view` is on, for its field to take its color from. The same image again is a no-op.
 void SGRAlbumSetArtwork(UIView *view, UIImage *image);
+// That cover, for the track rows to draw at their leading edge; nil until the header has read it.
+UIImage *SGRAlbumArtwork(UIView *view);
 // The color Spotify picked for the album, read off the wash it paints behind the header: the field shows it
 // until the cover's own main color has been read, and not after.
 void SGRAlbumSetSpotifyColor(UIView *view, UIColor *color);
