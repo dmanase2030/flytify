@@ -14,8 +14,18 @@ static UIFont *scaled(UIFontTextStyle style, CGFloat size) {
     return [[UIFontMetrics metricsForTextStyle:style] scaledFontForFont:font];
 }
 
-UIFont *SGTitleFont(void) { return scaled(UIFontTextStyleBody, 15); }
-UIFont *SGSubtitleFont(void) { return scaled(UIFontTextStyleFootnote, 12); }
+CGFloat SGRowSizeScale(void) {
+    NSInteger percent = [NSUserDefaults.standardUserDefaults integerForKey:SGKeyRowSize];
+    if (!percent) percent = 110;
+    return MIN(1.4, MAX(0.8, percent / 100.0));
+}
+BOOL SGModMenuRowsOn(void) {
+    return [NSUserDefaults.standardUserDefaults objectForKey:SGKeyModMenuRows] == nil
+        || [NSUserDefaults.standardUserDefaults boolForKey:SGKeyModMenuRows];
+}
+UIColor *SGPink(void) { return [UIColor colorWithRed:1.0 green:0.36 blue:0.54 alpha:1.0]; }
+UIFont *SGTitleFont(void) { return scaled(UIFontTextStyleBody, 15 * SGRowSizeScale()); }
+UIFont *SGSubtitleFont(void) { return scaled(UIFontTextStyleFootnote, 12 * SGRowSizeScale()); }
 UIFont *SGCappedFont(UIFont *font, CGFloat largest) {
     return font.pointSize > largest ? [font fontWithSize:largest] : font;
 }
@@ -453,27 +463,28 @@ UIColor *SGAccentMark(void) {
 // The dark appearance's system red, and its grouped background and the cards on it, whichever look runs.
 UIColor *SGRed(void) { return [UIColor colorWithRed:0xFF / 255.0 green:0x45 / 255.0 blue:0x3A / 255.0 alpha:1]; }
 UIColor *SGPageBackground(void) { return UIColor.blackColor; }
-UIColor *SGCardBackground(void) { return [UIColor colorWithRed:0x16 / 255.0 green:0x16 / 255.0 blue:0x18 / 255.0 alpha:1]; }
+UIColor *SGCardBackground(void) { return [UIColor colorWithRed:0x1c / 255.0 green:0x1c / 255.0 blue:0x1e / 255.0 alpha:1]; }
 
 // 32pt with a 9pt continuous corner and the glyph at 17pt; a row's title starts 12pt after it,
 // so the separator under a card's rows lines up with the titles, not the tiles.
 const CGFloat SGTileRowInset = 16 + 32 + 12;
-static const CGFloat kTileSide = 32;
+static CGFloat tileSide(void) { return 32 * SGRowSizeScale(); }
 
 // One monochrome tile for every row: a white SF Symbol on a white-10% rounded square, whatever
 // color the row asked for, so every menu reads as one surface and not a rainbow of Settings
 // tiles. A row that carries a color of its own (a warning, a link, a source that is off) tints
 // its glyph and the tile under it instead, so the color still says what it said.
 static UIImage *tileImage(UIImage *glyph, UIColor *glyphColor, UIColor *tileColor) {
-    CGRect box = CGRectMake(0, 0, kTileSide, kTileSide);
+    CGRect box = CGRectMake(0, 0, tileSide(), tileSide());
     UIImage *tinted = [glyph imageWithTintColor:glyphColor ?: UIColor.whiteColor
                                   renderingMode:UIImageRenderingModeAlwaysOriginal];
     UIImage *tile = [[[UIGraphicsImageRenderer alloc] initWithSize:box.size] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
         [(tileColor ?: [UIColor colorWithWhite:1 alpha:0.10]) setFill];
-        [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:9] fill];
+        [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:9 * SGRowSizeScale()] fill];
         // A wide glyph is fitted inside the square's padding rather than over its edge.
         CGSize size = tinted.size;
-        CGFloat fit = size.width && size.height ? MIN(1, MIN(23 / size.width, 23 / size.height)) : 1;
+        CGFloat room = 23 * SGRowSizeScale();
+        CGFloat fit = size.width && size.height ? MIN(1, MIN(room / size.width, room / size.height)) : 1;
         size = CGSizeMake(size.width * fit, size.height * fit);
         [tinted drawInRect:CGRectMake((box.size.width - size.width) / 2, (box.size.height - size.height) / 2, size.width, size.height)];
     }];
@@ -482,7 +493,7 @@ static UIImage *tileImage(UIImage *glyph, UIColor *glyphColor, UIColor *tileColo
 
 UIImage *SGTileImageTinted(NSString *symbol, UIColor *color) {
     (void)color;   // monochrome on purpose, see above
-    return tileImage(symbolImage(symbol, 17, UIImageSymbolWeightMedium), nil, nil);
+    return tileImage(symbolImage(symbol, 17 * SGRowSizeScale(), UIImageSymbolWeightMedium), nil, nil);
 }
 
 UIImage *SGTileImage(NSString *symbol) {
@@ -490,7 +501,7 @@ UIImage *SGTileImage(NSString *symbol) {
 }
 
 UIImage *SGTileImageWithGlyph(UIImage *glyph, UIColor *glyphColor) {
-    return tileImage(glyph ?: symbolImage(nil, 17, UIImageSymbolWeightMedium), glyphColor, nil);
+    return tileImage(glyph ?: symbolImage(nil, 17 * SGRowSizeScale(), UIImageSymbolWeightMedium), glyphColor, nil);
 }
 
 UIImageView *SGChevronView(void) {
@@ -516,21 +527,26 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
     content.secondaryTextProperties.font = SGSubtitleFont();
     content.secondaryTextProperties.color = SGGrey();
     content.textToSecondaryTextVerticalPadding = 2;
-    content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(12, 16, 12, 16);
+    CGFloat pad = 12 * SGRowSizeScale();
+    content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(pad, 16, pad, 16);
     BOOL tiled = title.length && !(symbolName && !symbolName.length);
     if (tiled) {
         NSString *symbol = symbolName.length ? symbolName : SGSymbolForTitle(title);
-        content.image = tileImage(symbolImage(symbol, 17, UIImageSymbolWeightMedium), color,
+        content.image = tileImage(symbolImage(symbol, 17 * SGRowSizeScale(), UIImageSymbolWeightMedium), color,
                                   color ? [color colorWithAlphaComponent:0.14] : nil);
-        content.imageProperties.maximumSize = CGSizeMake(kTileSide, kTileSide);
-        content.imageProperties.reservedLayoutSize = CGSizeMake(kTileSide, kTileSide);
+        content.imageProperties.maximumSize = CGSizeMake(tileSide(), tileSide());
+        content.imageProperties.reservedLayoutSize = CGSizeMake(tileSide(), tileSide());
         content.imageToTextPadding = 12;
     }
     cell.contentConfiguration = content;
     cell.backgroundColor = SGCardBackground();
+    // Tap highlight: the mod menus' pink, briefly, the way the mockup's rows light up.
+    UIView *selected = [UIView new];
+    selected.backgroundColor = [SGPink() colorWithAlphaComponent:0.22];
+    cell.selectedBackgroundView = selected;
     cell.accessoryView = nil;
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
-    cell.separatorInset = UIEdgeInsetsMake(0, tiled ? SGTileRowInset : 16, 0, 0);
+    cell.separatorInset = UIEdgeInsetsMake(0, tiled ? 16 + tileSide() + 12 : 16, 0, 0);
 }
 
 // The "New" pill as a drawn attachment: pink rounded rect, white word, sized off the subtitle
