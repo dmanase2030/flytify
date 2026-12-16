@@ -37,7 +37,7 @@
 #import "Pages.h"
 
 static const CGFloat kRowHeight = 56;
-static char kRowKey, kInsetKey;
+static char kRowKey, kInsetKey, kPlanRowKey, kPlanStateKey, kExtraKey;
 
 // A page row with its SF Symbol icon and a line saying what the page does.
 static SGModRow *pageRow(NSString *title, NSString *subtitle, NSString *symbol, UIViewController *(^page)(void)) {
@@ -507,6 +507,91 @@ static UINavigationController *navigationIn(UIViewController *page) {
 
 @end
 
+// Flytify's own Your plan row, for Spotify versions whose drawer and settings no longer show
+// one to relabel (9.2.x): the drawer's row is an icon, "Your plan" and a gray Flytify pill, the
+// settings row an icon tile, "Flytify" over "Your plan" and a chevron, both drawn like the rows
+// around them. Display only: tapping says the account keeps its own plan, nothing is faked.
+@interface SGPlanRow : UIControl
+@property (nonatomic) BOOL drawer;
+@end
+
+@implementation SGPlanRow {
+    UIView *_tile;
+    UIImageView *_icon;
+    UILabel *_title;
+    UILabel *_subtitle;
+    UILabel *_pill;
+    UIImageView *_chevron;
+}
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    _tile = [UIView new];
+    _tile.backgroundColor = [UIColor colorWithWhite:0.16 alpha:1];
+    _tile.layer.cornerRadius = 8;
+    _icon = SGSymbolView(@"music.note", 20, UIImageSymbolWeightRegular, 24);
+    _title = [UILabel new];
+    _title.textColor = UIColor.whiteColor;
+    _subtitle = [UILabel new];
+    _subtitle.text = @"Your plan";
+    _subtitle.textColor = UIColor.systemGrayColor;
+    _subtitle.font = [UIFont systemFontOfSize:11];
+    _pill = [UILabel new];
+    _pill.text = @"Flytify";
+    _pill.textColor = UIColor.blackColor;
+    _pill.backgroundColor = [UIColor colorWithWhite:0.72 alpha:1];
+    _pill.textAlignment = NSTextAlignmentCenter;
+    _pill.layer.cornerRadius = 13;
+    _pill.layer.masksToBounds = YES;
+    _chevron = SGSymbolView(@"chevron.right", 11, UIImageSymbolWeightSemibold, 12);
+    for (UIView *v in @[_tile, _icon, _title, _subtitle, _pill, _chevron]) [self addSubview:v];
+    [self addTarget:self action:@selector(open) forControlEvents:UIControlEventTouchUpInside];
+    return self;
+}
+
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    _title.font = SGSpotifyListFont();
+    _pill.font = SGSpotifyListFont();
+    CGFloat width = self.bounds.size.width, height = self.bounds.size.height;
+    if (self.drawer) {
+        _title.text = @"Your plan";
+        _tile.hidden = _subtitle.hidden = _chevron.hidden = YES;
+        _pill.hidden = NO;
+        _icon.frame = CGRectMake(16, (height - 24) / 2, 24, 24);
+        _title.frame = CGRectMake(52, 0, width - 180, height);
+        _pill.frame = CGRectMake(width - 116, (height - 26) / 2, 92, 26);
+    } else {
+        _title.text = @"Flytify";
+        _tile.hidden = _subtitle.hidden = _chevron.hidden = NO;
+        _pill.hidden = YES;
+        _tile.frame = CGRectMake(12, (height - 40) / 2, 40, 40);
+        _icon.frame = CGRectMake(20, (height - 24) / 2, 24, 24);
+        _title.frame = CGRectMake(64, 8, width - 112, 22);
+        _subtitle.frame = CGRectMake(64, 30, width - 112, 16);
+        _chevron.frame = CGRectMake(width - 24, (height - 12) / 2, 12, 12);
+    }
+}
+
+- (void)setHighlighted:(BOOL)highlighted {
+    [super setHighlighted:highlighted];
+    self.alpha = highlighted ? 0.5 : 1;
+}
+
+- (void)open {
+    UIViewController *owner = nil;
+    for (UIResponder *r = self; r && !owner; r = r.nextResponder) {
+        if ([r isKindOfClass:UIViewController.class]) owner = (UIViewController *)r;
+    }
+    if (!owner) return;
+    UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Flytify"
+        message:@"Your Spotify account keeps its own plan." preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+    [owner presentViewController:alert animated:YES completion:nil];
+}
+
+@end
+
 // The tab bar's controller holds no stack itself; the selected tab's sits among its parent's children.
 void SGOpenModSettings(UIView *source) {
     UIViewController *owner = nil;
@@ -518,21 +603,81 @@ void SGOpenModSettings(UIView *source) {
     SGShowPage(nav.topViewController ?: SGTopController(), modSettingsPage());
 }
 
-// At the end of the settings list, or above the first row of the drawer's, with the inset for it
-// added again whenever Spotify resets the inset.
-static void placeRow(UICollectionView *list, SGModSettingsRow *row) {
-    SGAdoptFonts(list, row);
-    CGFloat bottom = list.contentSize.height;
-    row.hidden = !row.drawer && bottom <= 0;
-    row.frame = CGRectMake(0, row.drawer ? -kRowHeight : bottom, list.bounds.size.width, kRowHeight);
+// The Mod Settings row and, where Spotify shows no Your plan row of its own, Flytify's: above
+// the drawer's first row (Mod Settings, then Your plan), or at the top of the settings list with
+// Mod Settings at its end. Insets make room for both, added again whenever Spotify resets them,
+// and taken back when Spotify's own plan row turns up and ours goes away.
+static void placeRows(UICollectionView *list) {
+    SGModSettingsRow *row = objc_getAssociatedObject(list, &kRowKey);
+    SGPlanRow *plan = objc_getAssociatedObject(list, &kPlanRowKey);
+    if (!row && !plan) return;
+    BOOL drawer = row ? row.drawer : plan.drawer;
+    CGFloat width = list.bounds.size.width, bottom = list.contentSize.height;
+    if (row) {
+        SGAdoptFonts(list, row);
+        row.hidden = !drawer && bottom <= 0;
+        row.frame = CGRectMake(0, drawer ? -(plan ? 2 : 1) * kRowHeight : bottom, width, kRowHeight);
+    }
+    if (plan) {
+        SGAdoptFonts(list, plan);
+        plan.hidden = !drawer && bottom <= 0;
+        plan.frame = CGRectMake(0, -kRowHeight, width, kRowHeight);
+    }
 
+    CGFloat top = (drawer && row ? kRowHeight : 0) + (plan ? kRowHeight : 0);
+    CGFloat below = !drawer && row ? kRowHeight : 0;
     UIEdgeInsets inset = list.contentInset;
     NSValue *applied = objc_getAssociatedObject(list, &kInsetKey);
-    if (applied && UIEdgeInsetsEqualToEdgeInsets(inset, applied.UIEdgeInsetsValue)) return;
-    if (row.drawer) inset.top += kRowHeight;
-    else inset.bottom += kRowHeight;
+    NSValue *extra = objc_getAssociatedObject(list, &kExtraKey);
+    if (applied && extra && UIEdgeInsetsEqualToEdgeInsets(inset, applied.UIEdgeInsetsValue)) {
+        if (extra.CGPointValue.x == top && extra.CGPointValue.y == below) return;
+        inset.top -= extra.CGPointValue.x;
+        inset.bottom -= extra.CGPointValue.y;
+    }
+    inset.top += top;
+    inset.bottom += below;
     objc_setAssociatedObject(list, &kInsetKey, [NSValue valueWithUIEdgeInsets:inset], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    objc_setAssociatedObject(list, &kExtraKey, [NSValue valueWithCGPoint:CGPointMake(top, below)], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     list.contentInset = inset;
+}
+
+// Whether Spotify's own Your plan row is in this hierarchy, by its labels, ignoring the mod's
+// rows. "Flytify" counts: a badge the relabel already rewrote is Spotify's row still.
+static BOOL spotifyPlanRowIn(UIView *hierarchy) {
+    __block BOOL found = NO;
+    SGForEachView(hierarchy, ^(UIView *v) {
+        if (found || ![v isKindOfClass:UILabel.class]) return;
+        for (UIView *up = v; up; up = up.superview) {
+            if ([up isKindOfClass:SGPlanRow.class] || [up isKindOfClass:SGModSettingsRow.class]) return;
+        }
+        NSString *text = ((UILabel *)v).text;
+        found = [text isEqualToString:@"Your plan"] || [text isEqualToString:@"Spotify Free"] ||
+                [text isEqualToString:@"Spotify Premium"] || [text isEqualToString:@"Flytify"];
+    });
+    return found;
+}
+
+// Keeps exactly one Your plan row in a list: Spotify's where it renders one (relabeled Flytify),
+// Flytify's own where it does not. Cells fill and recycle, so this runs on every layout; once
+// Spotify's row has been seen the list keeps that verdict even when the cell scrolls away.
+static void syncPlanRow(UICollectionView *list, BOOL drawer) {
+    NSNumber *state = objc_getAssociatedObject(list, &kPlanStateKey);
+    if (state.intValue != 1 && spotifyPlanRowIn(list)) {
+        objc_setAssociatedObject(list, &kPlanStateKey, @1, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        SGPlanRow *plan = objc_getAssociatedObject(list, &kPlanRowKey);
+        [plan removeFromSuperview];
+        objc_setAssociatedObject(list, &kPlanRowKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
+    }
+    if (state.intValue == 1) return;
+    objc_setAssociatedObject(list, &kPlanStateKey, @2, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    SGPlanRow *plan = objc_getAssociatedObject(list, &kPlanRowKey);
+    if (!plan) {
+        plan = [[SGPlanRow alloc] initWithFrame:CGRectZero];
+        plan.drawer = drawer;
+        objc_setAssociatedObject(list, &kPlanRowKey, plan, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (plan.superview != list) [list addSubview:plan];
 }
 
 // Media quality, Playback, Account and most of the rest of settings are the same controller class
@@ -591,12 +736,17 @@ static void relabelPlanBadge(UIView *hierarchy) {
         if (!root) {
             [row removeFromSuperview];
             objc_setAssociatedObject(sub, &kRowKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            SGPlanRow *plan = objc_getAssociatedObject(sub, &kPlanRowKey);
+            [plan removeFromSuperview];
+            objc_setAssociatedObject(sub, &kPlanRowKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             continue;
         }
-        if (row) continue;
-        row = [[SGModSettingsRow alloc] initWithFrame:CGRectZero];
-        objc_setAssociatedObject(sub, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [sub addSubview:row];
+        if (!row) {
+            row = [[SGModSettingsRow alloc] initWithFrame:CGRectZero];
+            objc_setAssociatedObject(sub, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            [sub addSubview:row];
+        }
+        syncPlanRow((UICollectionView *)sub, NO);
     }
 }
 %end
@@ -619,6 +769,7 @@ static void attachDrawerRow(UICollectionView *list) {
         objc_setAssociatedObject(list, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (row.superview != list) [list addSubview:row];
+    syncPlanRow(list, YES);
 }
 
 %hook _TtC23SideDrawer_ListPageImpl18ListViewController
@@ -642,7 +793,8 @@ static void attachDrawerRow(UICollectionView *list) {
     SGModSettingsRow *row = objc_getAssociatedObject(self, &kRowKey);
     if (!row) return;
     if (row.superview != self) [self addSubview:row];
-    placeRow(self, row);
+    if (!row.drawer) syncPlanRow(self, NO);
+    placeRows(self);
 }
 %end
 
