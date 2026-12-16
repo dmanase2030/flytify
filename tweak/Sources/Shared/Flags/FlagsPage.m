@@ -110,7 +110,7 @@ static NSString *flagState(const SGFlagDef *flag, id value) {
     if (flag->type == SGFlagBool) {
         UISegmentedControl *control = [[UISegmentedControl alloc] initWithItems:@[@"Auto", @"Off", @"On"]];
         control.selectedSegmentIndex = value ? ([value boolValue] ? 2 : 1) : 0;
-        control.selectedSegmentTintColor = SGGreen();
+        SGStyleSegmented(control);
         // Capped, so the segments leave the flag's name its room at the accessibility sizes.
         UIFont *font = SGCappedFont(SGSubtitleFont(), 15);
         [control setTitleTextAttributes:@{NSForegroundColorAttributeName: UIColor.whiteColor, NSFontAttributeName: font} forState:UIControlStateNormal];

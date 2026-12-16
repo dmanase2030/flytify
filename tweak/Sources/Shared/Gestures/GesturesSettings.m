@@ -191,7 +191,7 @@ static NSString *cellLabel(SGGestureAction action) {
         case 0: {
             SGFillCell(cell, @"Double tap the player", @"Tap a cell to set it", nil, nil);
             UISwitch *toggle = [UISwitch new];
-            toggle.onTintColor = SGGreen();
+            toggle.onTintColor = SGPink();
             toggle.on = SGFlag(SGKeyGestures, NO);
             [toggle addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
             cell.accessoryView = toggle;
@@ -206,7 +206,7 @@ static NSString *cellLabel(SGGestureAction action) {
             cell.selectionStyle = UITableViewCellSelectionStyleDefault;
             if (path.row == (split ? SGGestureSplit() : SGGestureStepChoice())) {
                 UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
-                tick.tintColor = SGGreen();
+                tick.tintColor = SGPink();
                 cell.accessoryView = tick;
             }
             break;

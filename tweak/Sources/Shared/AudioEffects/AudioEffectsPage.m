@@ -264,7 +264,7 @@ static UIFont *tabular(UIFont *font) {
     _title.font = SGTitleFont();
     _value.font = tabular(SGTitleFont());
     _title.text = row.title;
-    _slider.minimumTrackTintColor = SGGreen();
+    _slider.minimumTrackTintColor = SGPink();
     _slider.minimumValue = (float)range.min;
     _slider.maximumValue = (float)range.max;
     _slider.spokenStep = (float)(count > 0 && count <= 40 ? range.step : snapped(row.key, range.min + (range.max - range.min) / 20) - range.min);
@@ -370,7 +370,7 @@ static UIFont *tabular(UIFont *font) {
     BOOL chosen = path.row == (NSInteger)lround(SGDSPNumber(_row.key));
     if (chosen) {
         UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
-        tick.tintColor = SGGreen();
+        tick.tintColor = SGPink();
         cell.accessoryView = tick;
     }
     cell.accessibilityTraits = chosen ? UIAccessibilityTraitButton | UIAccessibilityTraitSelected : UIAccessibilityTraitButton;
@@ -548,7 +548,7 @@ static UIFont *tabular(UIFont *font) {
 
 - (UISwitch *)switchOn:(BOOL)on action:(SEL)action tag:(NSInteger)tag {
     UISwitch *toggle = [UISwitch new];
-    toggle.onTintColor = SGGreen();
+    toggle.onTintColor = SGPink();
     toggle.on = on;
     toggle.tag = tag;
     [toggle addTarget:self action:action forControlEvents:UIControlEventValueChanged];

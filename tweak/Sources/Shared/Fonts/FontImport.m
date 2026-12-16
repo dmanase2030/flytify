@@ -333,7 +333,7 @@ static NSArray<NSNumber *> *builtInChoices(void) {
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     if (selected) {
         UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
-        tick.tintColor = SGGreen();
+        tick.tintColor = SGPink();
         cell.accessoryView = tick;
     }
     cell.accessibilityTraits = selected ? UIAccessibilityTraitButton | UIAccessibilityTraitSelected : UIAccessibilityTraitButton;
