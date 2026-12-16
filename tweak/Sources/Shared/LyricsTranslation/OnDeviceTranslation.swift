@@ -134,8 +134,9 @@ public final class SGOnDeviceTranslation: NSObject {
                 do {
                     let chunk = indices.map { lines[$0] }
                     let answer = try await translateSplitting(chunk, into: language, song: song, before: before, failure: &failure)
-                    for (index, translation) in zip(indices, answer) where translation != nil {
-                        out[index] = translation!
+                    for (index, translation) in zip(indices, answer) {
+                        guard let translation else { continue }
+                        out[index] = translation
                         translated += 1
                     }
                     before = zip(chunk, answer).compactMap { line, translation in translation.map { (line, $0) } }

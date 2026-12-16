@@ -63,7 +63,8 @@ NSArray<NSString *> *SGEncoreGlyphNames(void) {
         if (!types || types[0] != '@') continue;
         @try {
             id glyph = ((id (*)(id, SEL))objc_msgSend)(icon, method_getName(methods[i]));
-            if ([glyph respondsToSelector:@selector(name)] && [[glyph name] isKindOfClass:NSString.class] && [glyph name].length) [found addObject:name];
+            NSString *glyphName = [glyph respondsToSelector:@selector(name)] ? [glyph name] : nil;
+            if ([glyphName isKindOfClass:NSString.class] && glyphName.length) [found addObject:name];
         } @catch (NSException *e) {
             SGLog(@"tab icons: +[SPTEncoreIcon %@] threw %@", name, e.reason);
         }

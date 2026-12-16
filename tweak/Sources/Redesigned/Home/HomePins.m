@@ -54,14 +54,15 @@ NSArray<NSDictionary<NSString *, NSString *> *> *SGRHomePins(void) {
     return pins;
 }
 
-static void savePins(NSArray<NSDictionary *> *pins) {
+static void savePins(NSArray<NSDictionary<NSString *, NSString *> *> *pins) {
     [NSUserDefaults.standardUserDefaults setObject:pins forKey:SGRKeyHomePins];
     [NSNotificationCenter.defaultCenter postNotificationName:SGRHomePinsChangedNotification object:nil];
 }
 
 BOOL SGRHomePinIsPinned(NSString *uri) {
     if (!uri.length) return NO;
-    for (NSDictionary *pin in SGRHomePins()) if ([pin[@"uri"] isEqualToString:uri]) return YES;
+    for (NSDictionary<NSString *, NSString *> *pin in SGRHomePins())
+        if ([pin[@"uri"] isEqualToString:uri]) return YES;
     return NO;
 }
 
@@ -83,7 +84,7 @@ SGRHomePinResult SGRHomePinToggle(NSString *uri, NSString *title, NSString *subt
                                   NSString *artwork, UIImage *cover) {
     NSString *type = pinType(uri);
     if (!type) return SGRHomePinRefused;
-    NSMutableArray<NSDictionary *> *pins = [SGRHomePins() mutableCopy];
+    NSMutableArray<NSDictionary<NSString *, NSString *> *> *pins = [SGRHomePins() mutableCopy];
     for (NSUInteger i = 0; i < pins.count; i++) {
         if (![pins[i][@"uri"] isEqualToString:uri]) continue;
         NSString *file = pins[i][@"artworkFile"];
@@ -117,9 +118,9 @@ SGRHomePinResult SGRHomePinToggle(NSString *uri, NSString *title, NSString *subt
 }
 
 void SGRHomePinsClear(void) {
-    for (NSDictionary *pin in SGRHomePins()) {
-        if (pin[@"artworkFile"].length)
-            [NSFileManager.defaultManager removeItemAtPath:pin[@"artworkFile"] error:NULL];
+    for (NSDictionary<NSString *, NSString *> *pin in SGRHomePins()) {
+        NSString *file = [pin[@"artworkFile"] isKindOfClass:NSString.class] ? pin[@"artworkFile"] : nil;
+        if (file.length) [NSFileManager.defaultManager removeItemAtPath:file error:NULL];
     }
     savePins(@[]);
 }
@@ -333,16 +334,19 @@ static NSCache<NSString *, UIImage *> *coverCache(void) {
 }
 
 static void loadCover(SGRHomePinCard *card) {
-    NSDictionary *pin = card.pin;
-    NSString *uri = pin[@"uri"];
+    NSDictionary<NSString *, NSString *> *pin = card.pin;
+    NSString *uri = [pin[@"uri"] isKindOfClass:NSString.class] ? pin[@"uri"] : nil;
+    if (!uri.length) return;
     UIImage *cached = [coverCache() objectForKey:uri];
     if (cached) { card.cover.image = cached; return; }
-    if (pin[@"artworkFile"].length) {
-        UIImage *image = [UIImage imageWithContentsOfFile:pin[@"artworkFile"]];
+    NSString *file = [pin[@"artworkFile"] isKindOfClass:NSString.class] ? pin[@"artworkFile"] : nil;
+    if (file.length) {
+        UIImage *image = [UIImage imageWithContentsOfFile:file];
         if (image) { [coverCache() setObject:image forKey:uri]; card.cover.image = image; }
         return;
     }
-    NSURL *url = pin[@"artwork"].length ? [NSURL URLWithString:pin[@"artwork"]] : nil;
+    NSString *artwork = [pin[@"artwork"] isKindOfClass:NSString.class] ? pin[@"artwork"] : nil;
+    NSURL *url = artwork.length ? [NSURL URLWithString:artwork] : nil;
     if (!url) return;
     __weak SGRHomePinCard *weakCard = card;
     [[[NSURLSession sharedSession] dataTaskWithURL:url completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
@@ -361,14 +365,14 @@ static void loadCover(SGRHomePinCard *card) {
     }] resume];
 }
 
-static void openPin(NSDictionary *pin) {
+static void openPin(NSDictionary<NSString *, NSString *> *pin) {
     NSURL *uri = [NSURL URLWithString:pin[@"uri"]];
     if (uri && SGOpenSpotifyURI(uri)) { SGPlayFeedback(SGFeedbackToggle); return; }
     SGLog(@"redesign home pins: could not open %@", pin[@"uri"]);
     SGPlayFeedback(SGFeedbackEdge);
 }
 
-static SGRHomePinCard *makeCard(NSDictionary *pin, CGFloat width) {
+static SGRHomePinCard *makeCard(NSDictionary<NSString *, NSString *> *pin, CGFloat width) {
     SGRHomePinCard *card = [SGRHomePinCard new];
     card.pin = pin;
     card.layer.cornerRadius = SGRRadiusCardValue();
@@ -404,7 +408,8 @@ static SGRHomePinCard *makeCard(NSDictionary *pin, CGFloat width) {
     card.titleLabel = title;
 
     UILabel *subtitle = [UILabel new];
-    subtitle.text = pin[@"subtitle"].length ? pin[@"subtitle"]
+    NSString *pinSubtitle = [pin[@"subtitle"] isKindOfClass:NSString.class] ? pin[@"subtitle"] : nil;
+    subtitle.text = pinSubtitle.length ? pinSubtitle
         : [pin[@"type"] stringByReplacingCharactersInRange:NSMakeRange(0, 1)
              withString:[[pin[@"type"] substringToIndex:1] uppercaseString]];
     subtitle.textColor = SGRSecondary();
@@ -449,7 +454,7 @@ static SGRHomePinCard *makeCard(NSDictionary *pin, CGFloat width) {
 - (void)pinCardTapped { openPin(self.pin); }
 - (void)pinCardHeld:(UILongPressGestureRecognizer *)hold {
     if (hold.state != UIGestureRecognizerStateBegan) return;
-    NSDictionary *pin = self.pin;
+    NSDictionary<NSString *, NSString *> *pin = self.pin;
     [UIView animateWithDuration:0.25 animations:^{
         self.alpha = 0;
         self.transform = CGAffineTransformMakeScale(0.92, 0.92);
@@ -472,7 +477,7 @@ static UIScrollView *stripIn(UIView *page) {
 }
 
 static void rebuildStrip(UIScrollView *strip, CGFloat pageWidth) {
-    NSArray<NSDictionary *> *pins = SGRHomePins();
+    NSArray<NSDictionary<NSString *, NSString *> *> *pins = SGRHomePins();
     CGFloat cardWidth = round(MIN(240, MAX(160, pageWidth * 0.52)));
     CGFloat cardHeight = cardWidth + kFooter;
     NSString *signature = [[pins valueForKey:@"uri"] componentsJoinedByString:@","];
@@ -481,7 +486,7 @@ static void rebuildStrip(UIScrollView *strip, CGFloat pageWidth) {
     objc_setAssociatedObject(strip, &kCardPinKey, signature, OBJC_ASSOCIATION_COPY_NONATOMIC);
     for (UIView *sub in [strip.subviews copy]) [sub removeFromSuperview];
     CGFloat x = SGRSideMargin;
-    for (NSDictionary *pin in pins) {
+    for (NSDictionary<NSString *, NSString *> *pin in pins) {
         SGRHomePinCard *card = makeCard(pin, cardWidth);
         card.frame = CGRectMake(x, 0, cardWidth, cardHeight);
         [strip addSubview:card];
@@ -503,7 +508,7 @@ void SGRHomePinsLayout(UIView *page, UIView *header, UIScrollView *feed) {
         }];
     }
     UIScrollView *strip = stripIn(page);
-    NSArray<NSDictionary *> *pins = SGRHomePinsOn() ? SGRHomePins() : @[];
+    NSArray<NSDictionary<NSString *, NSString *> *> *pins = SGRHomePinsOn() ? SGRHomePins() : @[];
     CGFloat pageWidth = page.bounds.size.width;
     if (!pins.count || pageWidth < 100) {
         strip.hidden = YES;
