@@ -939,7 +939,14 @@ radius at 1.25 px a step on the 128 px cover), Saturation (0-250 %) and Brightne
 light that the luminance ceiling for the player's text, 0.07 or 0.04 with Increase Contrast, still caps); the
 card and the player follow each step at once through SGRFluidSettingsDidChangeNotification, the last three by
 blurring the cover again off the main thread, and Animated and Visualizer's Fluid with them,
-and Mini player: Apple Music style (the tab bar's minimize on scroll), Device button (the now playing bar keeps
+and Mini player: Now Playing bar (its own page with a live preview of the playing song: Style Glass as
+shipped, Cover blur filling the whole bar clipped to its radius and dimmed under the words, Solid black,
+Accent tint, Minimal with no background, or flat Card; Cover shape rounded square as shipped, circle or
+square; Cover size and Bar height a step either way; Progress as the line, hidden, or a ring round the
+cover; Show artist and Show like button; all apply at once, spotifyglass.redesign.nowPlayingBar.*.
+Spotify's bar has no queue button, so none is offered. The app background never installs into the bar's
+own controllers, which painted a sharp blurred rectangle behind the title), Apple Music style (the tab
+bar's minimize on scroll), Device button (the now playing bar keeps
 Spotify's device button in that minimized row, off by default), the device button hidden on the full bar, and the
 like button hidden (Spotify's own flag ios-feature-nowplayingbar.add_button forced off),
 checked in the simulator against harness/player/ (`settings`). Vibrations, a page of its own under either
