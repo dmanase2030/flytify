@@ -1,5 +1,6 @@
 #import "Core/SGCore.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "Shared/Player/PlayerState.h"
 #import "Shared/Player/SGLastTrack.h"
 // The Albums page's Animated covers switch (Redesigned/Album/Album.h), read by key.
 #define SGRKeyAlbumMotion @"spotifyglass.redesign.album.motion"
@@ -16,6 +17,11 @@ BOOL SGRAnimatedCoversEverywhereOn(void) {
 @interface SGRAnimatedCoverOverlay : UIView
 @property (nonatomic, strong) AVPlayer *player;
 @property (nonatomic, copy) NSString *uri;
+// Counts the clips asked for, so a fetch a newer ask overtook is told from the newest.
+@property (nonatomic) NSUInteger ask;
+// The cover always shows the playing track (the mini player), so a track change looks the
+// new clip up at once; a row's cover only has the old clip taken off.
+@property (nonatomic) BOOL follows;
 - (void)showFile:(NSURL *)file;
 - (void)stop;
 @end
@@ -29,6 +35,9 @@ BOOL SGRAnimatedCoversEverywhereOn(void) {
     if (!(self = [super initWithFrame:frame])) return nil;
     self.userInteractionEnabled = NO;
     self.clipsToBounds = YES;
+    // Hidden until a clip verified for the playing track is on it: the still cover under
+    // it shows meanwhile, never another song's video.
+    self.hidden = YES;
     _layer = [AVPlayerLayer layer];
     _layer.videoGravity = AVLayerVideoGravityResizeAspectFill;
     [self.layer addSublayer:_layer];
@@ -57,6 +66,7 @@ BOOL SGRAnimatedCoversEverywhereOn(void) {
     _player.muted = YES;
     _player.actionAtItemEnd = AVPlayerActionAtItemEndNone;
     _layer.player = _player;
+    self.hidden = NO;
     __weak AVPlayer *weakPlayer = _player;
     _endObserver = [NSNotificationCenter.defaultCenter
         addObserverForName:AVPlayerItemDidPlayToEndTimeNotification object:item queue:nil
@@ -73,6 +83,7 @@ BOOL SGRAnimatedCoversEverywhereOn(void) {
     [_player pause];
     _player = nil;
     _layer.player = nil;
+    self.hidden = YES;
 }
 
 - (void)dealloc {
@@ -83,14 +94,55 @@ BOOL SGRAnimatedCoversEverywhereOn(void) {
 
 static char kAnimatedCoverKey;
 
-void SGRAnimateCover(UIView *cover) {
+// Every cover with a clip on it or asked for, held weakly, so a track change takes the last
+// track's clip off all of them at once. Layout alone noticed too late: the mini player's
+// cover kept the old song's video for seconds after a skip (device, 2026-12-15), and a fetch
+// for the old track landing in that window still matched the overlay's URI and showed.
+static NSHashTable<UIView *> *sg_covers;
+
+static void animateCover(UIView *cover, BOOL follows);
+
+@interface SGRAnimatedCoverWatch : NSObject <SGPlayerStateObserver>
+@end
+
+@implementation SGRAnimatedCoverWatch
+
+- (void)playerStateDidChange:(SPTPlayerState *)state {
+    NSString *uri = SGURIString(state.track.URI);
+    for (UIView *cover in sg_covers.allObjects) {
+        SGRAnimatedCoverOverlay *overlay = objc_getAssociatedObject(cover, &kAnimatedCoverKey);
+        if (!overlay || [overlay.uri isEqualToString:uri]) continue;
+        // Another song now: its clip and any fetch still out for it are dead. The still
+        // cover shows until the new track's own clip is verified.
+        overlay.ask++;
+        overlay.uri = nil;
+        [overlay stop];
+        if (overlay.follows) animateCover(cover, YES);
+    }
+}
+
+@end
+
+static void watchCovers(void) {
+    static SGRAnimatedCoverWatch *watch;   // the observers are held weakly
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        sg_covers = [NSHashTable weakObjectsHashTable];
+        watch = [SGRAnimatedCoverWatch new];
+        SGAddPlayerStateObserver(watch);
+    });
+}
+
+static void animateCover(UIView *cover, BOOL follows) {
     if (!cover) return;
+    watchCovers();
     SGRAnimatedCoverOverlay *overlay = objc_getAssociatedObject(cover, &kAnimatedCoverKey);
     SGShownTrack *shown = SGShownTrackNow();
     if (!SGRAnimatedCoversEverywhereOn() || !shown.current || !shown.uri) {
         [overlay stop];
         [overlay removeFromSuperview];
         objc_setAssociatedObject(cover, &kAnimatedCoverKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [sg_covers removeObject:cover];
         return;
     }
     if (!overlay) {
@@ -98,10 +150,13 @@ void SGRAnimateCover(UIView *cover) {
         overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         objc_setAssociatedObject(cover, &kAnimatedCoverKey, overlay, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
+    overlay.follows = follows;
+    [sg_covers addObject:cover];
     overlay.frame = cover.bounds;
     if (overlay.superview != cover) [cover addSubview:overlay];
     if ([overlay.uri isEqualToString:shown.uri]) return;
     overlay.uri = shown.uri;
+    NSUInteger ask = ++overlay.ask;
     [overlay stop];
     NSString *uri = shown.uri;
     __weak SGRAnimatedCoverOverlay *weakOverlay = overlay;
@@ -110,14 +165,30 @@ void SGRAnimateCover(UIView *cover) {
     SGMotionClipFor(uri, shown.canvasURL, shown.artist, shown.album, SGMotionSquare, pixels,
                     ^(NSURL *file, NSString *source) {
                         SGRAnimatedCoverOverlay *strong = weakOverlay;
-                        if (strong && [strong.uri isEqualToString:uri]) [strong showFile:file];
+                        // Verified for the track playing now, not only the one asked for:
+                        // a skip since the ask makes this another song's video.
+                        SGShownTrack *now = SGShownTrackNow();
+                        if (strong && strong.ask == ask && [strong.uri isEqualToString:uri]
+                            && now.current && [now.uri isEqualToString:uri])
+                            [strong showFile:file];
                     });
+}
+
+void SGRAnimateCover(UIView *cover) {
+    animateCover(cover, NO);
+}
+
+void SGRAnimateCoverFollowing(UIView *cover) {
+    animateCover(cover, YES);
 }
 
 void SGRStopAnimatedCover(UIView *cover) {
     if (!cover) return;
     SGRAnimatedCoverOverlay *overlay = objc_getAssociatedObject(cover, &kAnimatedCoverKey);
+    overlay.ask++;
+    overlay.uri = nil;
     [overlay stop];
     [overlay removeFromSuperview];
     objc_setAssociatedObject(cover, &kAnimatedCoverKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    [sg_covers removeObject:cover];
 }

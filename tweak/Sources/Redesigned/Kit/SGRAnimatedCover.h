@@ -13,5 +13,10 @@ BOOL SGRAnimatedCoversEverywhereOn(void);
 // pass of the cover: the same track again is a no-op. The cover keeps its own still image under
 // the clip, so a track with no clip looks exactly as shipped.
 void SGRAnimateCover(UIView *cover);
+// The same, for a cover that always shows the playing track (the mini player): on a track
+// change the last track's clip is taken off at once and the new track's is looked up, without
+// waiting for a layout pass to notice. A row's cover only has its clip taken off; its next
+// layout decides whether it shows the playing track again.
+void SGRAnimateCoverFollowing(UIView *cover);
 // Takes the clip off a cover that no longer shows the playing track (a reused cell).
 void SGRStopAnimatedCover(UIView *cover);

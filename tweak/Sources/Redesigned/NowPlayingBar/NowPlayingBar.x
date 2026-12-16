@@ -158,7 +158,7 @@ static void restyleCardContent(UIView *card) {
     // Under the text, 226pt on a full width card, shorter on the one in the minimized tab bar.
     // The mini player's cover moves with the track (Animated covers everywhere), and its
     // progress line wears the chosen accent.
-    if (sg_cardArtwork) SGRAnimateCover(sg_cardArtwork);
+    if (sg_cardArtwork) SGRAnimateCoverFollowing(sg_cardArtwork);
     if (progress) progress.backgroundColor = SGRAccent();
     CGRect target = CGRectMake(52, card.bounds.size.height - 6, MAX(0, card.bounds.size.width - 160), 2);
     if (progress && !CGRectEqualToRect(progress.frame, target)) {

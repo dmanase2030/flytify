@@ -28,8 +28,9 @@
 // The clip and the cover cross over: the clip fades in from its first frame (the poster, under the video
 // until the video has decoded one) as the cover fades out, and fades out as the cover comes back. A clip
 // that has drawn no frame of its own after kGiveUp seconds on screen is given up, and the cover comes back.
-// On a skip the last clip stays a moment (kHandOver), so a clip already in the store (the next track's is
-// fetched ahead, SGMotionFollower) crosses over it with no cover between.
+// On a skip the last clip goes at once, without a fade: another song's video over the new
+// track, even briefly, reads as the wrong song playing (device, 2026-12-15). The cover shows
+// until the new track's own clip is verified.
 //
 // Spotify's music video (Switch to video) draws in one of three of its units, each told by its video surface
 // as the video comes and goes: while one shows it, the clip goes and the cover comes back, as for Fluid.
@@ -54,8 +55,6 @@ static const CGFloat kCanvasAspect = 1.05;
 static const CGFloat kBlurByControls = 0.6, kBlurRamp = 96;
 // Seconds a clip may be on screen in front without drawing a frame before it is given up.
 static const NSTimeInterval kGiveUp = 5;
-// Seconds the last track's clip stays on a skip for the next one's to come in over it.
-static const NSTimeInterval kHandOver = 0.4;
 // The dim's floor and ceiling, and what the lyrics add to it.
 static const CGFloat kDimLeast = 0.10, kDimMost = 0.80, kDimLyrics = 0.15;
 // The frames measured for the dim besides the poster, in seconds into the clip (one past its end is skipped).
@@ -599,24 +598,19 @@ static void videoSurface(id unit, BOOL attached) {
     });
 }
 
-// A skip on screen leaves the last clip a moment for the next one's to cross over, and the same track
-// walked again (its Canvas came late) keeps its clip until the new one does. Otherwise the clip goes: at
-// once where it cannot be seen, with a fade for Spotify's video, under Reduce Motion or Low Power Mode, and
-// when the background is not Animated.
+// A skip takes the last clip off at once, without a fade: it is another song's video over
+// the new track until it goes. The same track walked again (its Canvas came late) keeps its
+// clip until the new one does. Otherwise the clip goes, for Spotify's video, under Reduce
+// Motion or Low Power Mode, and when the background is not Animated.
 static BOOL beginTrack(NSString *track) {
+    BOOL same = [track isEqualToString:sg_shown];
     sg_track = track;
     sg_begun++;
     // Read on every track, since the ⋯ menu switches it.
     BOOL wanted = SGRPlayerBackground() == SGRPlayerBackgroundAnimated && !videoShowing() && motionAllowed();
-    if (wanted && [track isEqualToString:sg_shown]) return YES;
-    if (!wanted || !seen(sg_motion)) {
-        clear(YES);
-        return wanted;
-    }
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(kHandOver * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        if ([track isEqualToString:sg_track] && sg_motion && ![track isEqualToString:sg_shown]) clear(YES);
-    });
-    return YES;
+    if (wanted && same) return YES;
+    clear(!same ? NO : YES);
+    return wanted;
 }
 
 #pragma mark - the ⋯ menu's switch (Shared/Player/SpeedPitch.h)
