@@ -1042,8 +1042,13 @@ is a switch on the page (`spotifyglass.localFiles.autoplayNext`, on by default).
 
 ## Mod menu rows and Row size
 
-Every Mod Settings submenu page draws grouped #1c1c1e cards on black with uppercase gray section
-headers, monochrome icon tiles, pink switches/ticks/slider and a pink tap highlight. Appearance >
+Every Mod Settings submenu page matches Dieu's Flytify_Mod_Menu mockup: grouped #1c1c1e cards
+(18pt radius look) on black, #2c2c2e hairlines and 30pt icon tiles, 16pt titles over 12.5pt
+#8e8e93 subtitles, uppercase gray section headers, pink switches/ticks/sliders, segmented
+controls on a #0d0d0f track, outline New pills, a 32pt page title with subtitle under a sticky
+blur nav bar (pink back, centered title fading in on scroll), and a pink tap highlight. The home
+header is brand + MOD pill, 32pt title, search, pink Redesigned UI hero and a 4-across
+quick-access grid. Appearance >
 Row size (`spotifyglass.redesign.rowSize`, 80-140%, 110% default) scales icon tile, title,
 subtitle and padding in the mod menus and cover/text/padding in list rows across the redesign;
 Cover size still composes on top for the cover alone. Appearance > Mod menu rows
