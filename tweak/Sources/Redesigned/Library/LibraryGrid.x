@@ -48,7 +48,7 @@ static const CGFloat kRowHeight = 80;   // Spotify's library row (trees/clean/li
 
 static char kRootKey, kItemSectionsKey, kBaseTopKey, kStripAppliedKey;
 static char kToggleKey, kToggleGlassKey, kStripKey, kStripStateKey;
-static char kChipFillKey, kChipTapKey, kLastChipKey, kRecentsKey, kListCacheKey, kToggleStateKey;
+static char kChipFillKey, kChipTapKey, kLastChipKey, kRecentsKey, kListCacheKey, kToggleStateKey, kStripRetryKey, kStripQueryKey;
 
 // Every library list seen, weakly, so the toggle can lay them all out again (the root, a folder's, the
 // search's). A list that goes away leaves the set on its own.
@@ -78,7 +78,7 @@ static void logOnce(NSString *what) {
 static NSCollectionLayoutSection *librarySection(UICollectionViewCompositionalLayout *layout, NSInteger section,
                                                  NSCollectionLayoutSection *inner, id<NSCollectionLayoutEnvironment> environment) {
     NSNumber *root = objc_getAssociatedObject(layout, &kRootKey);
-    if (!root || !inner) return inner;
+    if (!root || !inner || section < 0) return inner;
     BOOL strip = root.boolValue && section == 0;
     CGFloat baseTop = inner.contentInsets.top;
     if (strip) {
@@ -101,7 +101,7 @@ static NSCollectionLayoutSection *librarySection(UICollectionViewCompositionalLa
 
     BOOL grid = SGRLibraryGridMode();
     CGFloat width = environment.container.effectiveContentSize.width;
-    if (width < 100) width = 402;
+    if (!isfinite(width) || width < 100) width = 402;
     NSCollectionLayoutSection *made;
     NSDirectionalEdgeInsets insets = inner.contentInsets;
     insets.top = baseTop + (strip ? kStripHeight : 0);
@@ -174,11 +174,22 @@ static UICollectionViewCompositionalLayoutSectionProvider wrapped(UICollectionVi
 }
 %end
 
-// The page's list, found by its identifier and remembered on the page (not retained: the list is the
+// A weak reference in a retained box (the SGRWeakBox pattern, Kit/SGRRestyle.m): an
+// NSValue nonretainedObjectValue dangles once the list goes, and messaging it then is
+// a use-after-free; a weak box reads nil instead.
+@interface SGRLibraryWeakBox : NSObject
+@property (nonatomic, weak) UICollectionView *value;
+@end
+@implementation SGRLibraryWeakBox
+@end
+
+// The page's list, found by its identifier and remembered weakly on the page (the list is the
 // page's own subview); nil where this page has none yet. The walk is the whole page, cells included, so
 // it runs once per page rather than once per layout pass.
 static UICollectionView *listIn(UIView *page) {
-    UICollectionView *cached = [objc_getAssociatedObject(page, &kListCacheKey) nonretainedObjectValue];
+    if (!page) return nil;
+    SGRLibraryWeakBox *box = objc_getAssociatedObject(page, &kListCacheKey);
+    UICollectionView *cached = box.value;
     if (cached && [cached isDescendantOfView:page] &&
         [cached.accessibilityIdentifier isEqualToString:SGRLibraryListIdentifier]) return cached;
     __block UICollectionView *found = nil;
@@ -186,8 +197,15 @@ static UICollectionView *listIn(UIView *page) {
         if (!found && [view isKindOfClass:UICollectionView.class] &&
             [view.accessibilityIdentifier isEqualToString:SGRLibraryListIdentifier]) found = (UICollectionView *)view;
     });
-    if (found) objc_setAssociatedObject(page, &kListCacheKey, [NSValue valueWithNonretainedObject:found],
-                                        OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (found) {
+        if (!box) {
+            box = [SGRLibraryWeakBox new];
+            objc_setAssociatedObject(page, &kListCacheKey, box, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        box.value = found;
+    } else if (box) {
+        box.value = nil;   // a stale entry never answers for a later list
+    }
     return found;
 }
 
@@ -456,14 +474,63 @@ static void layoutStrip(UICollectionView *list, UIView *header) {
                  (unsigned long)cards.count, recents ? @"offered" : @"not offered by Spotify"]);
     }
     if (strip.superview != list) [list addSubview:strip];
-    // The band sits above the first item, wherever the layout put it.
+    // The band sits above the first item, wherever the layout put it. Read off the visible
+    // first cell, never by querying the layout for attributes: this runs inside the page's
+    // layout pass, where the layout's counts can disagree with the data source's and an
+    // attribute query for an item it does not have yet raises. The first cell off screen
+    // (scrolled past) leaves the strip where it was placed; never placed and not at the
+    // top, one guarded attribute query is queued for after this pass to place it.
+    CGFloat width = list.bounds.size.width;
+    if (!isfinite(width) || width <= 0) { strip.hidden = YES; return; }
     CGFloat top = 0;
+    BOOL placed = YES;
     if (list.numberOfSections > 0 && [list numberOfItemsInSection:0] > 0) {
-        UICollectionViewLayoutAttributes *first =
-            [layout layoutAttributesForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]];
-        if (first) top = CGRectGetMinY(first.frame) - kStripHeight;
+        placed = NO;
+        for (UICollectionViewCell *cell in list.visibleCells) {
+            NSIndexPath *path = [list indexPathForCell:cell];
+            if (path && path.section == 0 && path.item == 0 && isfinite(CGRectGetMinY(cell.frame))) {
+                top = CGRectGetMinY(cell.frame) - kStripHeight;
+                placed = YES;
+                break;
+            }
+        }
+        if (!placed && strip.frame.size.height > 0 && isfinite(strip.frame.origin.y)) {
+            top = strip.frame.origin.y - (kStripHeight - kShortcutHeight) / 2;
+            placed = YES;
+        }
     }
-    CGRect frame = CGRectMake(0, top + (kStripHeight - kShortcutHeight) / 2, list.bounds.size.width, kShortcutHeight);
+    if (!placed || !isfinite(top)) {
+        strip.hidden = YES;
+        if (!objc_getAssociatedObject(list, &kStripQueryKey)) {
+            objc_setAssociatedObject(list, &kStripQueryKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            __weak UICollectionView *weakList = list;
+            __weak UIScrollView *weakStrip = strip;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                UICollectionView *strongList = weakList;
+                UIScrollView *strongStrip = weakStrip;
+                if (!strongList) return;
+                objc_setAssociatedObject(strongList, &kStripQueryKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                if (!strongStrip || objc_getAssociatedObject(strongList, &kStripKey) != strongStrip
+                    || strongStrip.superview != strongList) return;
+                @try {
+                    if (strongList.numberOfSections < 1 || [strongList numberOfItemsInSection:0] < 1) return;
+                    UICollectionViewLayoutAttributes *first = [strongList.collectionViewLayout
+                        layoutAttributesForItemAtIndexPath:[NSIndexPath indexPathForItem:0 inSection:0]];
+                    CGFloat stripWidth = strongList.bounds.size.width;
+                    if (!first || !isfinite(CGRectGetMinY(first.frame)) || !isfinite(stripWidth) || stripWidth <= 0) return;
+                    CGRect placedFrame = CGRectMake(0, CGRectGetMinY(first.frame) - kStripHeight
+                                                    + (kStripHeight - kShortcutHeight) / 2, stripWidth, kShortcutHeight);
+                    if (!CGRectEqualToRect(strongStrip.frame, placedFrame)) strongStrip.frame = placedFrame;
+                    strongStrip.hidden = NO;
+                    [strongList bringSubviewToFront:strongStrip];
+                } @catch (NSException *exception) {
+                    logOnce([NSString stringWithFormat:@"shortcut row placement skipped, the list changed under it (%@)", exception.name]);
+                }
+            });
+        }
+        return;
+    }
+    CGRect frame = CGRectMake(0, top + (kStripHeight - kShortcutHeight) / 2, width, kShortcutHeight);
     if (!CGRectEqualToRect(strip.frame, frame)) strip.frame = frame;
     strip.hidden = NO;
     [list bringSubviewToFront:strip];
@@ -604,13 +671,21 @@ void SGRLibraryLayoutPage(UIView *page, UIView *header, BOOL root) {
         layoutStrip(list, header);
         // The band is left by the provider on the layout pass markList queued, which no page pass
         // follows: look again once it has run, and once more for a slow first load.
-        if (list && ![objc_getAssociatedObject(list.collectionViewLayout, &kStripAppliedKey) boolValue]) {
+        // One pair of retries at a time: page passes can come many times a second while
+        // the band is missing, and each used to queue two more layoutStrip calls.
+        if (list && ![objc_getAssociatedObject(list.collectionViewLayout, &kStripAppliedKey) boolValue]
+            && !objc_getAssociatedObject(list, &kStripRetryKey)) {
+            objc_setAssociatedObject(list, &kStripRetryKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
             __weak UICollectionView *weakList = list;
             __weak UIView *weakHeader = header;
             for (NSNumber *wait in @[@0.15, @0.6]) {
+                BOOL last = [wait isEqualToNumber:@0.6];
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(wait.doubleValue * NSEC_PER_SEC)),
                                dispatch_get_main_queue(), ^{
-                    if (weakList && weakHeader) layoutStrip(weakList, weakHeader);
+                    UICollectionView *strongList = weakList;
+                    if (last && strongList)
+                        objc_setAssociatedObject(strongList, &kStripRetryKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                    if (strongList && weakHeader) layoutStrip(strongList, weakHeader);
                 });
             }
         }

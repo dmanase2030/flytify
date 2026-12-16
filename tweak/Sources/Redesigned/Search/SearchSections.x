@@ -105,39 +105,51 @@ static void expand(UICollectionViewCell *cell) {
 }
 
 // The top of the first item with a height, when every item above it has none; 0 when the list starts with one.
+// Only ever run from the async hop in SGRSearchCloseGap, never inside a layout pass:
+// an attribute query there can re-enter the layout, and the counts it is asked
+// against can be a data source update ahead of the layout's own, which raises.
+// The counts are re-read before every query and the query itself is guarded, so a
+// list that changed under the measure answers 0 and is measured again next pass.
 static CGFloat measure(UICollectionView *list) {
     BOOL collapsedAbove = NO;
     NSInteger seen = 0;
-    NSInteger sections = list.numberOfSections;
-    for (NSInteger section = 0; section < sections; section++) {
-        NSInteger items = [list numberOfItemsInSection:section];
-        for (NSInteger item = 0; item < items; item++) {
-            if (++seen > kGapItems) return 0;
-            UICollectionViewLayoutAttributes *attributes = [list layoutAttributesForItemAtIndexPath:[NSIndexPath indexPathForItem:item inSection:section]];
-            if (!attributes) return 0;
-            if (attributes.frame.size.height < 1) {
-                collapsedAbove = YES;
-                continue;
+    @try {
+        NSInteger sections = list.numberOfSections;
+        for (NSInteger section = 0; section < sections; section++) {
+            NSInteger items = [list numberOfItemsInSection:section];
+            for (NSInteger item = 0; item < items; item++) {
+                if (++seen > kGapItems) return 0;
+                if (section >= list.numberOfSections || item >= [list numberOfItemsInSection:section]) return 0;
+                UICollectionViewLayoutAttributes *attributes = [list layoutAttributesForItemAtIndexPath:[NSIndexPath indexPathForItem:item inSection:section]];
+                if (!attributes || !isfinite(attributes.frame.size.height) || !isfinite(CGRectGetMinY(attributes.frame))) return 0;
+                if (attributes.frame.size.height < 1) {
+                    collapsedAbove = YES;
+                    continue;
+                }
+                return collapsedAbove ? MAX(0, CGRectGetMinY(attributes.frame)) : 0;
             }
-            return collapsedAbove ? MAX(0, CGRectGetMinY(attributes.frame)) : 0;
         }
+    } @catch (NSException *exception) {
+        logOnce([NSString stringWithFormat:@"gap measure skipped, the list changed under it (%@)", exception.name]);
+        return 0;
     }
     return 0;
 }
 
-void SGRSearchCloseGap(UICollectionView *list) {
+static void closeGapNow(UICollectionView *list) {
     if (!list) return;
     static CGSize lastSize;
     static NSUInteger lastChanges = NSUIntegerMax;
     static __weak UICollectionView *lastList;
     CGSize size = list.contentSize;
+    if (!isfinite(size.width) || !isfinite(size.height)) return;
     if (list == lastList && sg_changes == lastChanges && CGSizeEqualToSize(size, lastSize)) return;
     sg_list = lastList = list;
     lastChanges = sg_changes;
     lastSize = size;
 
     CGFloat gap = measure(list);
-    if (gap == sg_gap) return;
+    if (!isfinite(gap) || gap == sg_gap) return;
     sg_gap = gap;
     SGLog(@"redesign search: cards moved up %.0fpt, the spacing the collapsed sections above them leave", gap);
     for (UIView *sub in list.subviews) {
@@ -148,13 +160,22 @@ void SGRSearchCloseGap(UICollectionView *list) {
 }
 
 // After the pass that sized the cell: the list's attributes take the new height when that pass ends.
+// Every caller comes through here, including the page's viewDidLayoutSubviews:
+// measuring queries layout attributes, which must not happen inside a layout pass.
+// Coalesced, so a pass that asks many times measures once.
 static void measureSoon(void) {
     if (sg_measureQueued) return;
     sg_measureQueued = YES;
     dispatch_async(dispatch_get_main_queue(), ^{
         sg_measureQueued = NO;
-        SGRSearchCloseGap(sg_list);
+        closeGapNow(sg_list);
     });
+}
+
+void SGRSearchCloseGap(UICollectionView *list) {
+    if (!list) return;
+    sg_list = list;
+    measureSoon();
 }
 
 %hook _TtC12Element_List18CollectionViewCell
@@ -163,6 +184,10 @@ static void measureSoon(void) {
     UIView *content = cell.contentView;
     if (!isBrowseCell(content)) return %orig;
     UICollectionViewLayoutAttributes *result = %orig;
+    if (!result) return result;
+    if (!isfinite(result.size.width) || !isfinite(result.size.height))
+        result.size = CGSizeMake(isfinite(result.size.width) ? MAX(0, result.size.width) : 0,
+                                 isfinite(result.size.height) ? MAX(0, result.size.height) : 0);
 
     UIView *root = content.subviews.firstObject.subviews.firstObject;
     SGRSearchKind kind = kindOf(root);
