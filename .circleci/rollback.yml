@@ -72,7 +72,9 @@ jobs:
           command: |
             VERSION="$(printf '%s' "$TARGET_VERSION" | sed -E 's/^v(.*)-build\.[0-9]+$/\1/')"
             python3 scripts/ci-release.py download --tag "$TARGET_VERSION" --out artifacts
-            python3 scripts/validate-ipa.py artifacts/vitrine-*.ipa --version "$VERSION"
+            IPA="$(ls artifacts/flytify-*.ipa artifacts/vitrine-*.ipa 2>/dev/null | head -n 1)"
+            if [ -z "$IPA" ]; then echo "No flytify-*.ipa (or old vitrine-*.ipa) in artifacts/ - contents:" >&2; ls -la artifacts/ >&2 || true; exit 1; fi
+            python3 scripts/validate-ipa.py "$IPA" --version "$VERSION"
       - run:
           name: Make it the current release
           command: python3 scripts/ci-release.py set-current --tag "$TARGET_VERSION"
@@ -81,7 +83,7 @@ jobs:
           command: circleci run release update deploy-release-rollback --status=RUNNING
       - store_artifacts:
           path: artifacts
-          destination: vitrine-ipa
+          destination: flytify-ipa
       - run:
           name: Update deployment status to success
           command: circleci run release update deploy-release-rollback --status=SUCCESS

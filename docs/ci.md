@@ -21,7 +21,7 @@ lint never use it. Deploy fails in the first seconds ("GITHUB_TOKEN is not set")
 ## Build
 
 `action=build` (the default) with `ipa_url` set runs `build-ipa` (Mac, `make release`) and then
-`validate-release`. The IPA is under the `build-ipa` job's **Artifacts** as `vitrine-ipa/vitrine-<version>.ipa`.
+`validate-release`. The IPA is under the `build-ipa` job's **Artifacts** as `flytify-ipa/flytify-<version>.ipa`.
 Rename `.zip` to `.ipa` if your browser did.
 
 ## Release validation
@@ -31,7 +31,7 @@ Rename `.zip` to `.ipa` if your browser did.
 - the size is outside 20 MB to 1900 MB (GitHub allows 2 GB per file),
 - it is not a valid zip, has unsafe paths, or has a file named like the old Premium spoofer,
 - there is not exactly one `Payload/*.app`, or `Info.plist` does not parse or lacks the bundle id, executable and version,
-- the file is not named `vitrine-<version>.ipa` with the version in `version.txt`, or the tweak dylib does not contain that version,
+- the file is not named `flytify-<version>.ipa` with the version in `version.txt`, or the tweak dylib does not contain that version,
 - `Frameworks/spotifyglass.dylib` is missing, or the Spotify executable has no load command for it (the tweak was not injected).
 
 
@@ -40,7 +40,7 @@ Rename `.zip` to `.ipa` if your browser did.
 `action=deploy` with `ipa_url`: `tweak-lint` and `preflight-release` (token, tag, ipa_url), then `build-ipa`, then
 `validate-release`, then `deploy-release`. That creates a **draft prerelease** on GitHub named
 `v<version>-build.<pipeline number>` (for example `v1.0.0-beta.13-build.42`) with the IPA attached, marks it `[CURRENT]`,
-and logs a CircleCI deploy marker (component `vitrine`, environment `sideload`, target version = that tag) that goes
+and logs a CircleCI deploy marker (component `flytify`, environment `sideload`, target version = that tag) that goes
 pending > running > success, or failed with a reason. Find it under **Deploys** in CircleCI.
 
 The release is a draft on purpose. The repository is public and the IPA contains Spotify's app, so **never click
@@ -50,7 +50,7 @@ Publish**. Open the draft (GitHub > Releases, only you can see it) to download t
 
 `action=rollback` with `rollback_tag` set to the tag of an earlier deploy. `rollback-release` checks the release exists and
 has a fully uploaded `.ipa`, downloads it and validates it again, moves the `[CURRENT]` marker to it, and logs a rollback
-deploy marker for that tag. The IPA is also attached to the run as an artifact (`vitrine-ipa`) to download and sideload.
+deploy marker for that tag. The IPA is also attached to the run as an artifact (`flytify-ipa`) to download and sideload.
 Drafts cannot be GitHub's "latest release", which is why current is shown by the `[CURRENT]` name prefix.
 
 ## The Rollback button on CircleCI's Deploys page

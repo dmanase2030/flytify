@@ -125,7 +125,7 @@ jobs:
             cp out/*.ipa artifacts/
       - store_artifacts:
           path: artifacts
-          destination: vitrine-ipa
+          destination: flytify-ipa
       - persist_to_workspace:
           root: .
           paths:
@@ -141,7 +141,9 @@ jobs:
           name: Validate the IPA
           command: |
             mkdir -p validation
-            python3 scripts/validate-ipa.py artifacts/vitrine-*.ipa --report validation/report.json
+            IPA="$(ls artifacts/flytify-*.ipa 2>/dev/null | head -n 1)"
+            if [ -z "$IPA" ]; then echo "No flytify-*.ipa in artifacts/ - contents:" >&2; ls -la artifacts/ >&2 || true; exit 1; fi
+            python3 scripts/validate-ipa.py "$IPA" --report validation/report.json
       - store_artifacts:
           path: validation
           destination: validation
@@ -163,13 +165,15 @@ jobs:
           command: |
             circleci run release plan deploy \
               --environment-name="sideload" \
-              --component-name="vitrine" \
+              --component-name="flytify" \
               --target-version="$RELEASE_TAG"
       - run:
           name: Create the draft prerelease and attach the IPA
           command: |
+            IPA="$(ls artifacts/flytify-*.ipa 2>/dev/null | head -n 1)"
+            if [ -z "$IPA" ]; then echo "No flytify-*.ipa in artifacts/ - contents:" >&2; ls -la artifacts/ >&2 || true; exit 1; fi
             python3 scripts/ci-release.py create --tag "$RELEASE_TAG" --commit "$CIRCLE_SHA1" \
-              --ipa "$(ls artifacts/vitrine-*.ipa)" --build-url "$CIRCLE_BUILD_URL"
+              --ipa "$IPA" --build-url "$CIRCLE_BUILD_URL"
       - run:
           name: Deploy marker RUNNING
           command: circleci run release update deploy --status=RUNNING
@@ -208,7 +212,7 @@ jobs:
           command: |
             circleci run release plan rollback \
               --environment-name="sideload" \
-              --component-name="vitrine" \
+              --component-name="flytify" \
               --target-version="$ROLLBACK_TAG" \
               --rollback
       - run:
@@ -216,7 +220,9 @@ jobs:
           command: |
             VERSION="$(printf '%s' "$ROLLBACK_TAG" | sed -E 's/^v(.*)-build\.[0-9]+$/\1/')"
             python3 scripts/ci-release.py download --tag "$ROLLBACK_TAG" --out artifacts
-            python3 scripts/validate-ipa.py artifacts/vitrine-*.ipa --version "$VERSION"
+            IPA="$(ls artifacts/flytify-*.ipa artifacts/vitrine-*.ipa 2>/dev/null | head -n 1)"
+            if [ -z "$IPA" ]; then echo "No flytify-*.ipa (or old vitrine-*.ipa) in artifacts/ - contents:" >&2; ls -la artifacts/ >&2 || true; exit 1; fi
+            python3 scripts/validate-ipa.py "$IPA" --version "$VERSION"
       - run:
           name: Make it the current release
           command: python3 scripts/ci-release.py set-current --tag "$ROLLBACK_TAG"
@@ -225,7 +231,7 @@ jobs:
           command: circleci run release update rollback --status=RUNNING
       - store_artifacts:
           path: artifacts
-          destination: vitrine-ipa
+          destination: flytify-ipa
       - run:
           name: Rollback marker SUCCESS
           when: on_success

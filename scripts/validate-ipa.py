@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Release validation for a built Vitrine IPA. Exits 1 if anything is wrong.
+"""Release validation for a built Flytify IPA. Exits 1 if anything is wrong.
 
-  scripts/validate-ipa.py path/to/vitrine-<version>.ipa [--version V] [--report out.json]
+  scripts/validate-ipa.py path/to/flytify-<version>.ipa [--version V] [--report out.json]
                           [--min-mb 20] [--max-mb 1900]
 
 Checks (all of them run, so one log shows every problem):
@@ -9,7 +9,7 @@ Checks (all of them run, so one log shows every problem):
   zip        valid zip, no absolute or ".." paths
   app        Payload/<Name>.app/ exists and its Info.plist parses (CFBundleIdentifier, CFBundleExecutable,
              CFBundleShortVersionString present, the executable exists)
-  version    file name is vitrine-<version>.ipa, and the tweak dylib carries <version> (it is compiled in
+  version    file name is flytify-<version>.ipa (old vitrine-<version>.ipa also accepted), and the tweak dylib carries <version> (it is compiled in
              as SG_VERSION, which is what the About page shows). <version> is --version, else version.txt.
   injected   a *spotifyglass*.dylib is inside the app and the main executable has a load command for it
 """
@@ -95,10 +95,12 @@ def main():
             else: bad("main executable %s is not in the bundle" % exe)
 
         base = os.path.basename(a.ipa)
-        if base.startswith("vitrine-"):
-            (ok if base == "vitrine-%s.ipa" % version else bad)("file name %s %s vitrine-%s.ipa" % (base, "matches" if base == "vitrine-%s.ipa" % version else "should be", version))
+        prefix = next((p for p in ("flytify-", "vitrine-") if base.startswith(p)), None)
+        if prefix:
+            want = "%s%s.ipa" % (prefix, version)
+            (ok if base == want else bad)("file name %s %s %s" % (base, "matches" if base == want else "should be", want))
         else:
-            ok("file name check skipped (%s is not vitrine-*.ipa)" % base)
+            ok("file name check skipped (%s is not flytify-*.ipa)" % base)
 
         tweak = [n for n in names if n.startswith(app) and not n.endswith("/") and re.search(r"spotifyglass", n, re.I)]
         dylibs = [n for n in tweak if n.lower().endswith(".dylib") and "/Frameworks/" in n]
