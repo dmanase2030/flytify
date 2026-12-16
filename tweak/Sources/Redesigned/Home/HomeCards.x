@@ -65,12 +65,14 @@ static void style(UIView *button) {
         roundCorners(button, radius);
         if (button.superview.layer.cornerRadius > 0) roundCorners(button.superview, radius);
         SGRHomeStyleTile(button);
+        if (SGRHomeRedesign()) SGRHomeRedesignCard(button);
         return;
     }
     if ([identifier isEqualToString:@"Components.UI.HomeCard"]) {
         settle(button);
         SGRHomeUnstyleTile(button);
         if (!SGRHomeStyleLargeCard(button)) roundCover(button);
+        if (SGRHomeRedesign()) SGRHomeRedesignCard(button);
         return;
     }
     static Class dj;

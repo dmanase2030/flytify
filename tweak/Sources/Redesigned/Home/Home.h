@@ -15,6 +15,7 @@
 //     HomeTiles.m      a shortcut tile's picture run across the tile, blurred behind its title
 //     HomeTopPicks.x   Top picks: the shelf nearest the top drawn large and moved above the shortcuts, each card
 //                      the cover over a footer in its color
+//     HomeRedesign.m  the new Home layer: greeting, heading symbols, tinted shelf panels, card motion
 //     HomePerf.x       FLEX builds: the frames of each scroll of Home and the time the hooks above took
 //
 // Every hook installs only while Redesigned UI is on (SGRedesignedUI).
@@ -25,6 +26,11 @@
 // pills with their bold names, the title's glass pill with the filter menu and the page's color. Off, none of
 // those hooks install and Home has the plain shortcuts and title. On until switched off; read at launch
 // (SGRHomeLook).
+// The new Home layer (HomeRedesign.m): the greeting header, a symbol and the accent Show all on each
+// shelf's heading, a tinted panel behind each shelf, and the cards staggering in with a press spring.
+// On until switched off; off, Home is as it was before it. Read at launch (SGRHomeRedesign).
+#define SGRKeyHomeRedesign @"spotifyglass.redesign.home.redesign"
+BOOL SGRHomeRedesign(void);
 #define SGRKeyHomeLook @"spotifyglass.redesign.home.look"
 BOOL SGRHomeLook(void);
 // Top picks (HomeTopPicks.x): the shelf nearest the top drawn large above the shortcuts. On until switched off.
@@ -62,6 +68,15 @@ NSArray<NSString *> *SGRHomeShelvesSeen(void);     // seen within 30 days, in th
 NSString *SGRHomeShelfHideKey(NSString *identity);
 BOOL SGRHomeShelfHidden(NSString *identity);
 NSString *SGRHomeTopPicksFrom(void);               // the identity stored under SGRKeyHomeTopPicksFrom, nil for the first shelf
+
+// HomeRedesign.m. The greeting for the time of day (HomeHeader.x draws it as the title).
+NSString *SGRHomeGreeting(void);
+// A shelf's symbol from its identity, for its heading and its Shelves row.
+NSString *SGRHomeShelfSymbol(NSString *identity);
+// Styles a shelf's heading (symbol, Show all, tinted panel); returns how far the title moves over.
+CGFloat SGRHomeRedesignHeading(UIView *button, UIView *heading, UILabel *theirs, UIView *showAll, NSString *identity);
+// A card's press spring and its one stagger in.
+void SGRHomeRedesignCard(UIView *button);
 
 // Whether HomeSections.x has collapsed the section in this cell.
 BOOL SGRHomeSectionCollapsed(UIView *cell);

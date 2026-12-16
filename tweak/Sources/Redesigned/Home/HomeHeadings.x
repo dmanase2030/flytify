@@ -32,6 +32,7 @@ static const NSUInteger kTries = 3;
 @property (nonatomic, weak) UILabel *label;
 @property (nonatomic, weak) UIView *limit;
 @property (nonatomic, copy) NSArray<NSLayoutConstraint *> *constraints;
+@property (nonatomic) CGFloat inset;   // the title's move over for the heading symbol (HomeRedesign.m)
 @end
 
 @implementation SGRHeadingHold
@@ -107,11 +108,12 @@ static void restyle(UIView *button) {
     // the layout resolves, and a title held to the heading's own edge then ran under it.
     UIView *showAll = SGRFindByIdentifier(heading, @"Components.UI.NavigationButtonHome", &kShowAllKey);
     BOOL offered = showAll && SGShownUnder(showAll, heading);
+    CGFloat inset = SGRHomeRedesign() ? SGRHomeRedesignHeading(button, heading, theirs, offered ? showAll : nil, identity) : 0;
     UIView *limit = offered ? showAll : heading;
-    if (added || held.label != theirs || held.limit != limit) {
+    if (added || held.label != theirs || held.limit != limit || held.inset != inset) {
         if (held.constraints) [NSLayoutConstraint deactivateConstraints:held.constraints];
         NSMutableArray<NSLayoutConstraint *> *constraints = [NSMutableArray arrayWithArray:@[
-            [mine.leadingAnchor constraintEqualToAnchor:theirs.leadingAnchor],
+            [mine.leadingAnchor constraintEqualToAnchor:theirs.leadingAnchor constant:inset],
             [mine.firstBaselineAnchor constraintEqualToAnchor:theirs.firstBaselineAnchor],
             [mine.trailingAnchor constraintLessThanOrEqualToAnchor:heading.trailingAnchor],
         ]];
@@ -120,6 +122,7 @@ static void restyle(UIView *button) {
         held = [SGRHeadingHold new];
         held.label = theirs;
         held.limit = limit;
+        held.inset = inset;
         held.constraints = constraints;
         objc_setAssociatedObject(button, &kHeldKey, held, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         objc_setAssociatedObject(button, &kTriesKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

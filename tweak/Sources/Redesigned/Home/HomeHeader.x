@@ -454,7 +454,8 @@ static void layoutHeader(UIViewController *page) {
     }
 
     UILabel *title = titleIn(header);
-    NSString *text = tabName(header.window);
+    // The new Home layer greets instead of naming the tab; the avatar beside it is Spotify's either way.
+    NSString *text = SGRHomeRedesign() ? SGRHomeGreeting() : tabName(header.window);
     if (![title.text isEqualToString:text]) {
         title.text = text;
         title.accessibilityLabel = text;

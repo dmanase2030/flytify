@@ -134,6 +134,12 @@ BOOL SGRHomeShelfHidden(NSString *identity) {
     return identity.length > 0 && SGHidden(SGRHomeShelfHideKey(identity));
 }
 
+BOOL SGRHomeRedesign(void) {
+    static int state = -1;
+    if (state < 0) state = SGEnabled(SGRKeyHomeRedesign) ? 1 : 0;
+    return state == 1;
+}
+
 BOOL SGRHomeLook(void) {
     static int state = -1;
     if (state < 0) state = SGEnabled(SGRKeyHomeLook) ? 1 : 0;
