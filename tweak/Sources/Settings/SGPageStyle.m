@@ -486,7 +486,7 @@ UIColor *SGRed(void) { return [UIColor colorWithRed:0xFF / 255.0 green:0x45 / 25
 UIColor *SGPageBackground(void) { return SGMenuBackgroundOn() ? UIColor.clearColor : UIColor.blackColor; }
 UIColor *SGCardBackground(void) {
     return [UIColor colorWithRed:0x1c / 255.0 green:0x1c / 255.0 blue:0x1e / 255.0
-                           alpha:SGMenuBackgroundOn() ? 0.82 : 1];
+                           alpha:SGMenuBackgroundOn() ? 0.92 : 1];
 }
 
 // 32pt with a 9pt continuous corner and the glyph at 17pt; a row's title starts 12pt after it,

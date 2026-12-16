@@ -23,6 +23,7 @@
 #import "Redesigned/Kit/SGRTokens.h"
 #import "Redesigned/Kit/SGRAnimatedCover.h"
 #import "Settings/SGMarquee.h"
+#import "Shared/Player/PlayerState.h"
 #import "NowPlayingBar.h"
 #import "Redesigned/Navbar/Navbar.h"
 
@@ -31,7 +32,7 @@ static const CGFloat kCardRadius = 24;
 static CGFloat cardRadius(void) { return kCardRadius * SGRRadiusScale(); }
 // The strip's pane is this much smaller than the strip at each end, so a gap parts it from the card's glass.
 static const CGFloat kStripInset = 4;
-static char kGlassKey, kStripGlassKey;
+static char kGlassKey, kStripGlassKey, kFillKey, kRingKey;
 static __weak UIView *sg_card;
 static CGRect sg_stripFrame;
 static __weak UIVisualEffectView *sg_cardGlass;
@@ -128,24 +129,44 @@ static void roundView(UIView *view, CGFloat radius) {
     view.layer.cornerCurve = kCACornerCurveContinuous;
 }
 
+// The cover's shape and size as picked on the Now Playing bar page: a rounded
+// square as shipped, a circle or a plain square on request, scaled a step
+// either way by a transform so Spotify's own layout is left alone.
+static CGFloat coverRadius(CGFloat side) {
+    switch ((SGRBarCoverShape)MIN(2, MAX(0, SGInt(SGRKeyBarCoverShape, 0)))) {
+        case SGRBarCoverCircle: return side / 2;
+        case SGRBarCoverSquare: return 0;
+        default: return MIN(10, side / 4);
+    }
+}
+static CGFloat coverScale(void) {
+    NSInteger size = MIN(2, MAX(0, SGInt(SGRKeyBarCoverSize, 1)));
+    return size == 0 ? 0.85 : size == 2 ? 1.15 : 1;
+}
+
 static void restyleCardContent(UIView *card) {
     SGForEachView(card, ^(UIView *v) {
         if (inStrip(v, card)) return;
         CGSize size = v.bounds.size;
         BOOL square = size.width >= 36 && size.width <= 48 && fabs(size.width - size.height) < 1;
-        if (!square || v.layer.cornerRadius <= 0) return;
-        if (v.layer.cornerRadius >= size.width / 2) {
-            if (!sg_cardArtwork) sg_cardArtwork = v;
-            return;
-        }
+        // Radius identifies the artwork, except once Square has set it to 0:
+        // the known artwork and what is inside it still count.
+        BOOL known = sg_cardArtwork && [v isDescendantOfView:sg_cardArtwork];
+        if (!square || (v.layer.cornerRadius <= 0 && !known)) return;
         UIView *outer = v;
         for (UIView *u = v; u && u != card && CGSizeEqualToSize(u.bounds.size, size); u = u.superview) {
-            roundView(u, size.width / 2);
+            roundView(u, coverRadius(size.width));
             u.clipsToBounds = YES;
             outer = u;
         }
         sg_cardArtwork = outer;
     });
+    if (sg_cardArtwork) {
+        CGFloat scale = coverScale();
+        CGAffineTransform wanted = CGAffineTransformMakeScale(scale, scale);
+        if (!CGAffineTransformEqualToTransform(sg_cardArtwork.transform, wanted))
+            sg_cardArtwork.transform = wanted;
+    }
     __block UIView *progress = sg_progress;
     if (![progress isDescendantOfView:card]) {
         progress = nil;
@@ -159,7 +180,38 @@ static void restyleCardContent(UIView *card) {
     // The mini player's cover moves with the track (Animated covers everywhere), and its
     // progress line wears the chosen accent.
     if (sg_cardArtwork) SGRAnimateCoverFollowing(sg_cardArtwork);
-    if (progress) progress.backgroundColor = SGRAccent();
+    // Progress as picked: the line under the text, nothing, or a ring round the
+    // cover filling with the song.
+    NSInteger progressStyle = MIN(2, MAX(0, SGInt(SGRKeyBarProgress, 0)));
+    if (progress) {
+        progress.backgroundColor = SGRAccent();
+        progress.alpha = progressStyle == 0 ? 1 : 0;
+    }
+    CAShapeLayer *ring = sg_cardArtwork
+        ? objc_getAssociatedObject(sg_cardArtwork, &kRingKey) : nil;
+    if (progressStyle == 2 && sg_cardArtwork) {
+        if (!ring) {
+            ring = [CAShapeLayer layer];
+            ring.fillColor = NULL;
+            ring.lineWidth = 2.5;
+            ring.lineCap = kCALineCapRound;
+            objc_setAssociatedObject(sg_cardArtwork, &kRingKey, ring,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        if (ring.superlayer != sg_cardArtwork.layer) [sg_cardArtwork.layer addSublayer:ring];
+        CGRect box = CGRectInset(sg_cardArtwork.bounds, 1.5, 1.5);
+        ring.frame = sg_cardArtwork.bounds;
+        ring.path = [UIBezierPath bezierPathWithRoundedRect:box
+                                               cornerRadius:coverRadius(box.size.width) + 1.5].CGPath;
+        ring.strokeColor = SGRAccent().CGColor;
+        SPTPlayerState *state = SGPlayerState();
+        CGFloat played = state.duration > 0 && isfinite(state.position)
+            ? MIN(1, MAX(0, state.position / state.duration)) : 0;
+        ring.strokeStart = 0;
+        ring.strokeEnd = played;
+    } else if (ring) {
+        [ring removeFromSuperlayer];
+    }
     CGRect target = CGRectMake(52, card.bounds.size.height - 6, MAX(0, card.bounds.size.width - 160), 2);
     if (progress && !CGRectEqualToRect(progress.frame, target)) {
         progress.frame = target;
@@ -302,7 +354,7 @@ static char kTextKey;
     [super layoutSubviews];
     CGSize size = self.bounds.size;
     CGFloat titleHeight = ceil(_title.font.lineHeight), artistsHeight = ceil(_artists.font.lineHeight);
-    BOOL two = !_inRow && _artists.text.length;
+    BOOL two = !_inRow && _artists.text.length && !SGHidden(SGRKeyBarHideArtist);
     // The lines share 2pt of their leading, set as close as the Music app sets its card's.
     CGFloat shared = 2;
     CGFloat top = round((size.height - titleHeight - (two ? artistsHeight - shared : 0)) / 2);
@@ -448,6 +500,99 @@ static BOOL inSheet(UIView *view) {
     return NO;
 }
 
+
+// The bar's fill for every style but Glass: one view the size of the whole card,
+// clipped to its radius, behind Spotify's content -- never a sharp rectangle
+// behind the text alone. Cover blur is the playing cover filling the card under
+// a dark blur and a dim, so the words stay readable; the others are flat.
+@interface SGRBarFill : UIView
+@property (nonatomic, strong) UIImageView *cover;
+@property (nonatomic, strong) UIVisualEffectView *blur;
+@property (nonatomic, strong) UIView *dim;
+@end
+@implementation SGRBarFill
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:frame])) return nil;
+    self.userInteractionEnabled = NO;
+    self.clipsToBounds = YES;
+    self.layer.cornerCurve = kCACornerCurveContinuous;
+    self.layer.zPosition = -0.5;   // above the glass pane (-1), behind the content
+    _cover = [UIImageView new];
+    _cover.contentMode = UIViewContentModeScaleAspectFill;
+    _cover.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self addSubview:_cover];
+    _blur = [[UIVisualEffectView alloc]
+        initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemThickMaterialDark]];
+    _blur.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self addSubview:_blur];
+    _dim = [UIView new];
+    _dim.backgroundColor = [UIColor colorWithWhite:0 alpha:0.45];
+    _dim.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [self addSubview:_dim];
+    return self;
+}
+- (void)layoutSubviews {
+    [super layoutSubviews];
+    _cover.frame = self.bounds;
+    _blur.frame = self.bounds;
+    _dim.frame = self.bounds;
+}
+@end
+
+static UIImage *artworkImage(void) {
+    __block UIImage *image = nil;
+    if (sg_cardArtwork) SGForEachView(sg_cardArtwork, ^(UIView *v) {
+        if (!image && [v isKindOfClass:UIImageView.class]) image = ((UIImageView *)v).image;
+    });
+    return image;
+}
+
+static void applyBarStyle(UIViewController *container, UIVisualEffectView *glass,
+                          CGRect frame, CGFloat radius) {
+    SGRBarStyle style = (SGRBarStyle)MIN(5, MAX(0, SGInt(SGRKeyBarStyle, 0)));
+    SGRBarFill *fill = objc_getAssociatedObject(container.view, &kFillKey);
+    if (style == SGRBarStyleGlass || style == SGRBarStyleMinimal) {
+        fill.hidden = YES;
+        glass.hidden = style == SGRBarStyleMinimal;
+    } else {
+        if (!fill) {
+            fill = [SGRBarFill new];
+            objc_setAssociatedObject(container.view, &kFillKey, fill,
+                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        }
+        if (fill.superview != container.view) [container.view insertSubview:fill atIndex:0];
+        fill.hidden = NO;
+        glass.hidden = YES;
+        fill.frame = frame;
+        fill.layer.cornerRadius = radius;
+        BOOL coverBlur = style == SGRBarStyleCoverBlur;
+        fill.cover.hidden = !coverBlur;
+        fill.blur.hidden = !coverBlur;
+        fill.dim.hidden = !coverBlur;
+        if (coverBlur) {
+            UIImage *image = artworkImage();
+            if (image && fill.cover.image != image) fill.cover.image = image;
+            fill.backgroundColor = UIColor.blackColor;
+        } else if (style == SGRBarStyleSolidBlack) {
+            fill.backgroundColor = UIColor.blackColor;
+        } else if (style == SGRBarStyleAccentTint) {
+            fill.backgroundColor = [SGRAccent() colorWithAlphaComponent:0.35];
+        } else {   // Card
+            fill.backgroundColor = [UIColor colorWithRed:0x1C / 255.0 green:0x1C / 255.0
+                                                    blue:0x1E / 255.0 alpha:1];
+        }
+    }
+    // The like (add) button, shown unless the page hides it; in the minimized
+    // row tuckExtras owns its alpha, so it is left alone there.
+    if (!sg_inline) {
+        BOOL hideLike = SGHidden(SGRKeyBarHideLike);
+        SGForEachView(container.view, ^(UIView *v) {
+            if ([v.accessibilityIdentifier isEqualToString:@"Components.UI.AddToButton"])
+                v.alpha = hideLike ? 0 : 1;
+        });
+    }
+}
+
 static void styleNowPlayingBar(UIViewController *container) {
     if (container.isViewLoaded && inSheet(container.view)) {
         UIVisualEffectView *pane = objc_getAssociatedObject(container.view, &kGlassKey);
@@ -499,6 +644,15 @@ static void styleNowPlayingBar(UIViewController *container) {
     }
     frame.size.height = MIN(frame.size.height, 80);
     if (frame.size.height < 30 || frame.size.width < 100) return;
+    // Bar height as picked: compact, regular as shipped, or large, grown or
+    // shrunk about the card's middle. The content keeps Spotify's own layout.
+    NSInteger barHeight = MIN(2, MAX(0, SGInt(SGRKeyBarHeight, 1)));
+    if (barHeight != 1 && !sg_inline) {
+        CGFloat wanted = barHeight == 0 ? MAX(44, frame.size.height - 8)
+                                        : MIN(80, frame.size.height + 12);
+        frame.origin.y -= (wanted - frame.size.height) / 2;
+        frame.size.height = wanted;
+    }
 
     CGFloat radius = MIN(cardRadius(), frame.size.height / 2);
     if (card) {
@@ -513,6 +667,7 @@ static void styleNowPlayingBar(UIViewController *container) {
     sg_cardGlass = glass;
     glass.frame = frame;
     SGShapeGlass(glass, radius, NO);
+    applyBarStyle(container, glass, frame, radius);
     placeStripGlass(container.view, strip, frame, stripAbove);
 
     static dispatch_once_t once;
@@ -588,6 +743,17 @@ static void styleNowPlayingBar(UIViewController *container) {
 %ctor {
     if (!SGRedesignedUI()) return;
     %init;
+    // A bar-look change on the settings page restyles the bar at once.
+    [NSNotificationCenter.defaultCenter addObserverForName:SGRBarStyleDidChangeNotification
+                                                    object:nil
+                                                     queue:NSOperationQueue.mainQueue
+                                                usingBlock:^(NSNotification *note) {
+        UIViewController *container = sg_container;
+        if (container.isViewLoaded) {
+            [container.view setNeedsLayout];
+            [container.view layoutIfNeeded];
+        }
+    }];
     SGRequireClasses(@[
         @"_TtC18NowPlaying_BarImpl36NowPlayingBarContainerViewController",
         @"_TtC18NowPlaying_BarImpl27NowPlayingBarViewController",
