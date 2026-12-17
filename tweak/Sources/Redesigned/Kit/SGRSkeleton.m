@@ -53,7 +53,7 @@ static void buildShapes(UIView *overlay, NSString *kind) {
     for (UIView *sub in [overlay.subviews copy]) [sub removeFromSuperview];
     CGFloat width = overlay.bounds.size.width;
     CGFloat height = overlay.bounds.size.height;
-    if (width < 100 || height < 100) return;
+    if (!isfinite(width) || !isfinite(height) || width < 100 || height < 100) return;
     CGFloat margin = SGRSideMargin;
     CGFloat inner = width - margin * 2;
 
@@ -216,7 +216,7 @@ static void poll(SGRSkeletonState *state) {
 static void check(SGRSkeletonState *state) {
     UIView *page = state.page;
     UIScrollView *list = state.list;
-    if (!page || !page.window || !SGRSkeletonOn()) {
+    if (!page || !page.window || page.hidden || !list || !list.window || !SGRSkeletonOn()) {
         removeOverlay(state, NO);
         state.emptySince = 0;
         return;
@@ -247,7 +247,10 @@ static void check(SGRSkeletonState *state) {
 
     // The overlay stands over the list's frame in the page, under nothing it can block:
     // it takes no touches and the page's own header stays above it.
-    CGRect frame = list ? [list convertRect:list.bounds toView:page] : page.bounds;
+    CGRect frame = (list && [list isDescendantOfView:page])
+        ? [list convertRect:list.bounds toView:page] : page.bounds;
+    if (!isfinite(frame.origin.x) || !isfinite(frame.origin.y) ||
+        !isfinite(frame.size.width) || !isfinite(frame.size.height)) return;
     frame.origin.y += 8;
     frame.size.height = MAX(0, frame.size.height - 8);
     if (!state.overlay) {
@@ -274,6 +277,27 @@ static void check(SGRSkeletonState *state) {
 
 void SGRSkeletonWatch(UIView *page, UIScrollView *list, NSString *kind) {
     if (!page) return;
+    // Main lists only, ever: the drawer, Settings and Mod pages have their own
+    // rows from the first frame, and a skeleton standing over them (the blank
+    // bars over Your plan) is wrong even when it does not crash. The kind
+    // whitelist is the contract; the class check is the belt to its braces.
+    BOOL known = [kind isEqualToString:@"home"] || [kind isEqualToString:@"library"] ||
+                 [kind isEqualToString:@"search"];
+    if (!known) {
+        SGRSkeletonState *stale = objc_getAssociatedObject(page, &kStateKey);
+        if (stale) removeOverlay(stale, NO);
+        return;
+    }
+    for (UIResponder *r = page; r; r = r.nextResponder) {
+        NSString *name = NSStringFromClass(r.class);
+        if ([name containsString:@"SideDrawer"] || [name containsString:@"SettingsList"] ||
+            [name containsString:@"SGMod"] || [name containsString:@"SGPage"]) {
+            SGRSkeletonState *stale = objc_getAssociatedObject(page, &kStateKey);
+            if (stale) removeOverlay(stale, NO);
+            return;
+        }
+        if ([r isKindOfClass:UIViewController.class]) break;
+    }
     SGRSkeletonState *state = objc_getAssociatedObject(page, &kStateKey);
     if (!SGRSkeletonOn() || !list) {
         if (state) {
