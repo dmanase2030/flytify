@@ -428,7 +428,7 @@ static void loadLibrary(void (^done)(NSArray<SGLocalTrack *> *tracks)) {
 
 #pragma mark - page
 
-// The minimal equalizer chip: three thin bars in a small dark chip at the cover's bottom-left.
+// The minimal equalizer: three thin bars beside the title, never on the cover art.
 @interface SGLocalEqChip : UIView
 @property (nonatomic) BOOL animating;
 @end
@@ -437,10 +437,7 @@ static void loadLibrary(void (^done)(NSArray<SGLocalTrack *> *tracks)) {
     CALayer *_bars[3];
 }
 - (instancetype)initWithFrame:(CGRect)frame {
-    if ((self = [super initWithFrame:CGRectMake(0, 0, 20, 16)])) {
-        self.backgroundColor = [UIColor colorWithWhite:0 alpha:0.45];
-        self.layer.cornerRadius = 5;
-        self.layer.cornerCurve = kCACornerCurveContinuous;
+    if ((self = [super initWithFrame:CGRectMake(0, 0, 16, 14)])) {
         self.userInteractionEnabled = NO;
         for (int i = 0; i < 3; i++) {
             _bars[i] = [CALayer layer];
@@ -456,7 +453,7 @@ static void loadLibrary(void (^done)(NSArray<SGLocalTrack *> *tracks)) {
     CGFloat heights[3] = {5, 10, 7};
     for (int i = 0; i < 3; i++) {
         [_bars[i] removeAllAnimations];
-        _bars[i].frame = CGRectMake(3.5 + i * 5, 16 - 3 - heights[i], 2.5, heights[i]);
+        _bars[i].frame = CGRectMake(1.5 + i * 5, 14 - 2 - heights[i], 2.5, heights[i]);
         if (animating && !reduceMotion()) {
             CABasicAnimation *bounce = [CABasicAnimation animationWithKeyPath:@"transform.scale.y"];
             bounce.fromValue = @0.35;
@@ -532,7 +529,6 @@ static void loadLibrary(void (^done)(NSArray<SGLocalTrack *> *tracks)) {
     CGFloat side = 52 * scale;
     CGFloat x = cards ? 24 : 16;
     self.coverView.frame = CGRectMake(x, (self.contentView.bounds.size.height - side) / 2, side, side);
-    self.chip.frame = CGRectMake(x + 3, CGRectGetMaxY(self.coverView.frame) - 19, 20, 16);
     CGFloat textX = CGRectGetMaxX(self.coverView.frame) + 12;
     CGFloat metaWidth = 52;
     CGFloat textWidth = self.contentView.bounds.size.width - textX - metaWidth - (cards ? 24 : 16);
@@ -542,6 +538,10 @@ static void loadLibrary(void (^done)(NSArray<SGLocalTrack *> *tracks)) {
     CGFloat subHeight = ceil(self.subtitleLabel.font.lineHeight);
     CGFloat top = (self.contentView.bounds.size.height - titleHeight - subHeight) / 2;
     self.titleLabel.frame = CGRectMake(textX, top, textWidth, titleHeight);
+    CGFloat titleTextWidth = self.titleLabel.text.length
+        ? [self.titleLabel.text sizeWithAttributes:@{NSFontAttributeName: self.titleLabel.font}].width : 0;
+    self.chip.frame = CGRectMake(textX + MIN(titleTextWidth, MAX(0, textWidth - 24)) + 8,
+                                 top + (titleHeight - 14) / 2, 16, 14);
     self.subtitleLabel.frame = CGRectMake(textX, top + titleHeight, textWidth, subHeight);
     self.metaLabel.frame = CGRectMake(self.contentView.bounds.size.width - metaWidth - (cards ? 24 : 16),
                                       (self.contentView.bounds.size.height - 16) / 2, metaWidth, 16);

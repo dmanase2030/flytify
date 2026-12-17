@@ -232,11 +232,9 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
 
 @implementation SGRRowDecor {
     UILabel *_number;
-    CALayer *_chip;     // the dark scrim the bars sit on when they are over a cover
     NSArray<CALayer *> *_bars;
     NSInteger _shown;   // the number drawn, 0 for the bars, -1 for nothing yet
     BOOL _barsMoving;
-    BOOL _overCover;    // no number: the frame is a cover, and the bars are a chip on it
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -250,12 +248,6 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
     _number.textColor = SGRTertiary();
     _number.textAlignment = NSTextAlignmentCenter;
     [self addSubview:_number];
-    _chip = [CALayer layer];
-    _chip.backgroundColor = [UIColor colorWithWhite:0 alpha:0.45].CGColor;
-    _chip.cornerRadius = 5;
-    _chip.cornerCurve = kCACornerCurveContinuous;
-    _chip.hidden = YES;
-    [self.layer addSublayer:_chip];
     NSMutableArray<CALayer *> *bars = [NSMutableArray array];
     for (NSInteger i = 0; i < 3; i++) {
         CALayer *bar = [CALayer layer];
@@ -269,21 +261,15 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
     return self;
 }
 
-// Minimal, the way Dieu asked after the first version: three thin bars 10pt tall at
-// most. In a number gutter they stand where the number stood; over a cover they are a
-// small dark chip at its bottom leading corner, never giant bars across the artwork.
+// Minimal: three thin bars 10pt tall at most, centered in the decor's frame.
+// The frame is the number gutter, or beside the title (SGRDecorateTrackRow
+// places it there) -- never on the cover art, no chip over the artwork.
 - (void)layoutSubviews {
     [super layoutSubviews];
     _number.frame = self.bounds;
     CGFloat width = 2.5, gap = 2, total = 3 * width + 2 * gap, height = 10;
-    CGRect area;
-    if (_overCover) {
-        area = CGRectMake(4, self.bounds.size.height - 20, 20, 16);
-        _chip.frame = area;
-    } else {
-        area = CGRectMake((self.bounds.size.width - total) / 2,
-                          (self.bounds.size.height - height) / 2, total, height);
-    }
+    CGRect area = CGRectMake((self.bounds.size.width - total) / 2,
+                             (self.bounds.size.height - height) / 2, total, height);
     CGFloat x = CGRectGetMidX(area) - total / 2, base = CGRectGetMidY(area) + height / 2;
     for (CALayer *bar in _bars) {
         bar.frame = CGRectMake(x, base - height, width, height);
@@ -297,7 +283,6 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
 - (void)reset {
     _shown = -1;
     _barsMoving = NO;
-    _chip.hidden = YES;
     _number.hidden = YES;
     _number.text = nil;
     for (CALayer *bar in _bars) {
@@ -311,9 +296,6 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
     // number is 0 playing or not, so a cached state kept the bars drawn on the next
     // row a reused cell landed on -- two songs "playing" at once (device, 2026-12-15).
     _shown = playing ? 0 : number;
-    if (_overCover != (number <= 0)) [self setNeedsLayout];
-    _overCover = number <= 0;
-    _chip.hidden = !(playing && _overCover);
     _number.hidden = playing || number <= 0;
     _number.text = playing || number <= 0 ? nil : [NSString stringWithFormat:@"%ld", (long)number];
     for (CALayer *bar in _bars) bar.hidden = !playing;
@@ -405,6 +387,19 @@ void SGRDecorateTrackRow(UIView *cell, const void *key, UIView *row, CGRect fram
         objc_setAssociatedObject(cell, key, decor, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (decor.superview != row) [row addSubview:decor];
+    if (number <= 0 && title) {
+        // Callers pass the cover's frame; the bars do not go on the cover.
+        // They stand beside the title text, accent title doing the rest.
+        CGRect titleFrame = SGFrameIn(title, row);
+        CGFloat textWidth = title.text.length
+            ? [title.text sizeWithAttributes:@{NSFontAttributeName: title.font ?: [UIFont systemFontOfSize:15]}].width
+            : 0;
+        CGFloat decorWidth = 16, decorHeight = 14;
+        CGFloat x = CGRectGetMinX(titleFrame) + MIN(textWidth, MAX(0, titleFrame.size.width - decorWidth - 8)) + 8;
+        CGFloat maxX = row.bounds.size.width - decorWidth - 40;   // clear of the row's trailing control
+        if (maxX > CGRectGetMinX(titleFrame)) x = MIN(x, maxX);
+        frame = CGRectMake(x, CGRectGetMidY(titleFrame) - decorHeight / 2, decorWidth, decorHeight);
+    }
     if (!CGRectEqualToRect(decor.frame, frame)) decor.frame = frame;
     [decor showNumber:number playing:playing paused:paused];
 
