@@ -311,7 +311,7 @@ NSDictionary *SGRHomePinItemInSheet(UIViewController *sheet) {
 
 #pragma mark - the strip on Home
 
-static char kStripKey, kBaseInsetKey, kCardPinKey, kLastInsetKey;
+static char kStripKey, kBaseInsetKey, kCardPinKey;
 static __weak UIView *sg_page;
 static __weak UIView *sg_header;
 static __weak UIScrollView *sg_feed;
@@ -471,14 +471,14 @@ static SGRHomePinCard *makeCard(NSDictionary<NSString *, NSString *> *pin, CGFlo
 }
 @end
 
-static UIScrollView *stripIn(UIView *page) {
-    UIScrollView *strip = objc_getAssociatedObject(page, &kStripKey);
+static UIScrollView *stripIn(UIView *host) {
+    UIScrollView *strip = objc_getAssociatedObject(host, &kStripKey);
     if (!strip) {
         strip = [UIScrollView new];
         strip.showsHorizontalScrollIndicator = NO;
         strip.alwaysBounceHorizontal = YES;
         strip.backgroundColor = UIColor.clearColor;
-        objc_setAssociatedObject(page, &kStripKey, strip, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(host, &kStripKey, strip, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     return strip;
 }
@@ -502,74 +502,68 @@ static void rebuildStrip(UIScrollView *strip, CGFloat pageWidth) {
     strip.contentSize = CGSizeMake(MAX(pageWidth, x - kStripGap + SGRSideMargin), cardHeight);
 }
 
+// Rebuilt lean (2026-12-16): the strip lives inside the feed, in the space
+// the feed's top inset reserves for it, so it scrolls away with the page by
+// itself. No per-layout frame following contentOffset, no alpha chasing, no
+// hierarchy reordering in layout. The inset is set once per signature
+// (pins + width + feed); a signature hit returns before touching anything.
+// Called from the header's signature-guarded pass and on pins change.
 void SGRHomePinsLayout(UIView *page, UIView *header, UIScrollView *feed) {
     if (!page) return;
     sg_page = page;
     sg_header = header;
     if (feed) sg_feed = feed;
+    feed = sg_feed;
     if (!sg_observing) {
         sg_observing = YES;
+        // queue:nil + hop to main (AGENTS.md): a mainQueue observer can
+        // deadlock against a posting thread at launch.
         [NSNotificationCenter.defaultCenter addObserverForName:SGRHomePinsChangedNotification
-            object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
-            if (sg_page) SGRHomePinsLayout(sg_page, sg_header, sg_feed);
+            object:nil queue:nil usingBlock:^(NSNotification *note) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                if (sg_page) SGRHomePinsLayout(sg_page, sg_header, sg_feed);
+            });
         }];
     }
-    UIScrollView *strip = stripIn(page);
+    if (!feed) return;
     NSArray<NSDictionary<NSString *, NSString *> *> *pins = SGRHomePinsOn() ? SGRHomePins() : @[];
     CGFloat pageWidth = page.bounds.size.width;
+    UIScrollView *strip = stripIn(feed);
+    NSString *sig = [NSString stringWithFormat:@"%@|%.0f|%p",
+                     [[pins valueForKey:@"uri"] componentsJoinedByString:@","],
+                     pageWidth, feed];
+    static char kLayoutSigKey;
+    if ([objc_getAssociatedObject(feed, &kLayoutSigKey) isEqualToString:sig]) return;
+    objc_setAssociatedObject(feed, &kLayoutSigKey, sig, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    SGBreadcrumbThrottled(@"home.pins", 5);
+
     if (!pins.count || pageWidth < 100) {
         strip.hidden = YES;
-        if (feed && objc_getAssociatedObject(feed, &kBaseInsetKey)) {
-            // Give back only our extra, and only if the inset still stands where we
-            // left it: Spotify may have moved it since (header, safe area), and
-            // restoring the stale captured base would clobber that.
+        [strip removeFromSuperview];
+        NSNumber *extra = objc_getAssociatedObject(feed, &kBaseInsetKey);
+        if (extra) {
+            // Give back only the extra we added, from wherever Spotify has
+            // the inset now.
             UIEdgeInsets inset = feed.contentInset;
-            CGFloat lastSet = [objc_getAssociatedObject(feed, &kLastInsetKey) doubleValue];
-            CGFloat base = [objc_getAssociatedObject(feed, &kBaseInsetKey) doubleValue];
-            if (fabs(inset.top - lastSet) <= 0.5) {
-                inset.top = base;
-                feed.contentInset = inset;
-            }
+            inset.top = MAX(0, inset.top - extra.doubleValue);
+            feed.contentInset = inset;
             objc_setAssociatedObject(feed, &kBaseInsetKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-            objc_setAssociatedObject(feed, &kLastInsetKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         }
         return;
     }
     rebuildStrip(strip, pageWidth);
     CGFloat cardWidth = round(MIN(240, MAX(160, pageWidth * 0.52)));
     CGFloat stripHeight = cardWidth + kFooter;
-    CGFloat headerBottom = header ? CGRectGetMaxY([page convertRect:header.bounds fromView:header]) : 100;
-    CGFloat offset = 0;
-    if (feed) {
-        if (!objc_getAssociatedObject(feed, &kBaseInsetKey))
-            objc_setAssociatedObject(feed, &kBaseInsetKey, @(feed.contentInset.top), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        CGFloat base = [objc_getAssociatedObject(feed, &kBaseInsetKey) doubleValue];
-        UIEdgeInsets inset = feed.contentInset;
-        // Spotify moving the inset under us (collapsing header, safe area) is a new
-        // base, not a fight to win: fold its delta in instead of forcing the frozen
-        // captured base back every layout pass, which oscillated contentOffset.
-        NSNumber *lastSet = objc_getAssociatedObject(feed, &kLastInsetKey);
-        if (lastSet && fabs(inset.top - lastSet.doubleValue) > 0.5) {
-            base += inset.top - lastSet.doubleValue;
-            objc_setAssociatedObject(feed, &kBaseInsetKey, @(base),
-                                     OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        }
-        CGFloat wanted = base + stripHeight + kStripGap;
-        if (fabs(inset.top - wanted) > 0.5) { inset.top = wanted; feed.contentInset = inset; }
-        objc_setAssociatedObject(feed, &kLastInsetKey, @(wanted),
-                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        offset = feed.contentOffset.y + feed.adjustedContentInset.top;
-        if (!isfinite(offset)) offset = 0;
-    }
-    if (strip.superview != page) [page addSubview:strip];
-    // Only reorder when it is not already under the header: insertSubview on an
-    // existing subview removes and reinserts it, inside viewDidLayoutSubviews,
-    // on every pass.
-    if (header && strip.superview == page && header.superview == page
-        && [page.subviews indexOfObject:strip] > [page.subviews indexOfObject:header])
-        [page insertSubview:strip belowSubview:header];
+    CGFloat extra = stripHeight + kStripGap;
+    NSNumber *was = objc_getAssociatedObject(feed, &kBaseInsetKey);
+    UIEdgeInsets inset = feed.contentInset;
+    inset.top += extra - (was ? was.doubleValue : 0);
+    feed.contentInset = inset;
+    objc_setAssociatedObject(feed, &kBaseInsetKey, @(extra), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    if (strip.superview != feed) [feed addSubview:strip];
     strip.hidden = NO;
-    CGRect frame = CGRectMake(0, headerBottom + 4 - MAX(0, offset), pageWidth, stripHeight);
+    // In the reserved inset space above the first section: content y of the
+    // first cell is 0, the inset shows extra points above it.
+    CGRect frame = CGRectMake(0, -extra, pageWidth, stripHeight);
     if (!CGRectEqualToRect(strip.frame, frame)) strip.frame = frame;
-    strip.alpha = offset > stripHeight ? 0 : 1;
 }

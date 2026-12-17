@@ -25,7 +25,7 @@
 static char kTitleKey, kShowAllKey, kHeldKey, kTriesKey, kAskedKey;
 
 // How often a heading with no title yet is looked at again.
-static const NSUInteger kTries = 3;
+static const NSUInteger kTries = 1;
 
 // What the title is held on, so the constraints are made again only when it changes.
 @interface SGRHeadingHold : NSObject
@@ -71,8 +71,7 @@ static void restyle(UIView *button) {
     if (identity && ![objc_getAssociatedObject(shelf, &kAskedKey) isEqualToString:identity]) {
         objc_setAssociatedObject(shelf, &kAskedKey, identity, OBJC_ASSOCIATION_COPY_NONATOMIC);
         SGRHomeNoteShelf(identity);
-        BOOL wanted = !SGRHomeInTopPicks(heading) && SGEnabled(SGRKeyHomeTopPicks) && [identity isEqualToString:SGRHomeTopPicksFrom()];
-        if (SGRHomeShelfHidden(identity) || wanted) SGRHomeMeasureAgain(heading);
+        if (SGRHomeShelfHidden(identity)) SGRHomeMeasureAgain(heading);
     }
     UILabel *mine = objc_getAssociatedObject(button, &kTitleKey);
     UILabel *theirs = titleLabelIn(button, mine);
@@ -84,6 +83,13 @@ static void restyle(UIView *button) {
         objc_setAssociatedObject(button, &kHeldKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
     }
+    // Signature guard: same title text, same label, same width -- the
+    // heading is already styled; a scroll layout pass ends here.
+    static char kHeadingSigKey;
+    NSString *sig = [NSString stringWithFormat:@"%@:%p:%.0f", theirs.text, theirs,
+                     button.bounds.size.width];
+    if (mine && [objc_getAssociatedObject(button, &kHeadingSigKey) isEqualToString:sig]) return;
+    objc_setAssociatedObject(button, &kHeadingSigKey, sig, OBJC_ASSOCIATION_COPY_NONATOMIC);
     if (!mine) {
         mine = [UILabel new];
         mine.userInteractionEnabled = NO;
@@ -137,23 +143,22 @@ static void restyleWhenReady(UIView *button) {
     NSUInteger tries = [objc_getAssociatedObject(button, &kTriesKey) unsignedIntegerValue];
     if (tries >= kTries) return;
     objc_setAssociatedObject(button, &kTriesKey, @(tries + 1), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    __weak UIView *weakButton = button;
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (button.window) restyle(button);
+        if (weakButton.window) restyle(weakButton);
     });
 }
 
 %hook _TtCOOOE11Home_ECMKitO19LegacyUI_ECMCoreKit10Components18SectionHeadingHome2UI7Private28NoIntrinsicContentSizeButton
 - (void)layoutSubviews {
     %orig;
-    CFTimeInterval began = SGRHomeProbeBegin();
     restyle((UIView *)self);
     restyleWhenReady((UIView *)self);
-    SGRHomeProbeEnd(SGRHomeProbeHeadings, began);
 }
 %end
 
 %ctor {
-    if (!SGRedesignedUI()) return;
+    if (!SGRedesignedUI() || !SGRHomeRedesign()) return;
     %init;
     SGRequireClasses(@[@"_TtCOOOE11Home_ECMKitO19LegacyUI_ECMCoreKit10Components18SectionHeadingHome2UI7Private28NoIntrinsicContentSizeButton"]);
 }

@@ -1,7 +1,9 @@
 // Home redesign: the header the way the Music app has it. The filter pills (All, Music, Podcasts) go and
 // a large title takes their place at the leading edge; the avatar that opens the side drawer moves to the
 // trailing edge; the scrim Spotify lays behind the header goes too, the soft scroll edge (Kit/SGREdgeEffect.x)
-// being what keeps the page scrolling under it soft; the title itself scrolls away (followScroll).
+// being what keeps the page scrolling under it soft. Rebuilt lean
+// (2026-12-16): the header is static -- no KVO scroll-follow, no transforms
+// chasing contentOffset, layout signature-guarded so scroll passes skip it.
 //
 // Tree (trees/clean/home/10.txt:3018-3051): FunkisViewController's view holds a 402x112 UIView around
 // Reprise_LiquidGlassKit LiquidGlass.GradientView (the scrim) and, at {0, 62}, an
@@ -227,7 +229,7 @@ static CGRect untransformed(UIView *view) {
     return CGRectMake(view.center.x - size.width / 2, view.center.y - size.height / 2, size.width, size.height);
 }
 
-// The avatar's place, by its center and bounds too: it carries the scroll's transform (followScroll).
+// The avatar's place, by its center and bounds too.
 static CGRect facePlace(UIStackView *stack, UIView *face) {
     CGRect place = untransformed(stack);
     return CGRectOffset(untransformed(face), place.origin.x - stack.bounds.origin.x, place.origin.y - stack.bounds.origin.y);
@@ -326,102 +328,22 @@ static BOOL findHeader(UIView *view) {
     return NO;
 }
 
-// The title row scrolls away with the page, as the Music app's large title and avatar do: the title, the glass pill
-// and Spotify's avatar rise with what is under them and fade over the title's height, so the page never passes
-// under them.
 static __weak UIView *sg_face;
-static void rise(UIView *part, CGAffineTransform transform, CGFloat alpha) {
-    if (!CGAffineTransformEqualToTransform(part.transform, transform)) part.transform = transform;
-    if (part.alpha != alpha) part.alpha = alpha;
-}
-
-// The pill's glass takes no alpha (SGRGlass.h): it rises with the row, and its material goes off once the row is
-// half faded and comes back with it.
-static BOOL sg_glassShown = YES;
-static void riseGlass(UIView *glass, CGAffineTransform transform, CGFloat alpha) {
-    if (!glass) return;
-    if (!CGAffineTransformEqualToTransform(glass.transform, transform)) glass.transform = transform;
-    BOOL shown = alpha > 0.5;
-    UIView *shape = objc_getAssociatedObject(glass, &kPillGlassKey);
-    if (!shape || shown == sg_glassShown) return;
-    sg_glassShown = shown;
-    [UIView animateWithDuration:0.15 animations:^{ SGRShowGlass(shape, shown); }];
-}
-
-static void followScroll(UIScrollView *scroll) {
-    SGBreadcrumbThrottled(@"scroll.homeHeader", 2);
-    UILabel *title = sg_header ? objc_getAssociatedObject(sg_header, &kTitleKey) : nil;
-    if (!title || !scroll) return;
-    CGFloat offset = scroll.contentOffset.y + scroll.adjustedContentInset.top;
-    if (!isfinite(offset)) return;   // a NaN offset would poison every transform below
-    CGFloat scrolled = MAX(0, offset);
-    CGFloat titleHeight = title.bounds.size.height;
-    if (!isfinite(titleHeight)) titleHeight = 0;
-    CGAffineTransform up = CGAffineTransformMakeTranslation(0, -scrolled);
-    CGFloat alpha = MAX(0, MIN(1, 1 - MIN(1, scrolled / MAX(1, titleHeight))));
-    rise(title, up, alpha);
-    riseGlass(objc_getAssociatedObject(sg_header, &kGlassKey), up, alpha);
-    rise(objc_getAssociatedObject(sg_header, &kButtonsKey), up, alpha);
-    if ([sg_face isDescendantOfView:sg_header]) rise(sg_face, up, alpha);
-}
-
-// The follower holds its feed strongly and is itself held by a static, never by the
-// feed: KVO does not retain its observer, and a feed deallocating with an observer
-// still registered (or the observer deallocating from the feed's associated objects
-// mid-dealloc) is the classic KVO crash. Strong here plus removeObserver on every
-// switch and in dealloc keeps the pair's lifetimes ordered either way round.
-@interface SGRHomeTitleFollower : NSObject
-@property (nonatomic, strong) UIScrollView *scroll;
-- (void)stop;
-@end
-
-@implementation SGRHomeTitleFollower {
-    BOOL _watching;
-}
-- (void)setScroll:(UIScrollView *)scroll {
-    if (_scroll == scroll) return;
-    [self stop];
-    _scroll = scroll;
-    if (scroll) {
-        [scroll addObserver:self forKeyPath:@"contentOffset" options:0 context:NULL];
-        _watching = YES;
-    }
-}
-- (void)stop {
-    if (_watching && _scroll) [_scroll removeObserver:self forKeyPath:@"contentOffset"];
-    _watching = NO;
-}
-- (void)observeValueForKeyPath:(NSString *)keyPath ofObject:(id)object change:(NSDictionary *)change context:(void *)context {
-    if (object != _scroll || ![keyPath isEqualToString:@"contentOffset"]) return;
-    followScroll(_scroll);
-}
-- (void)dealloc {
-    [self stop];
-}
-@end
-
-// The feed: the page's outermost scroll view taller than the pills, found once. Not the tallest: a shelf can grow taller
-// than the page, and a shelf's offset never moves the title. One follower for the one
-// feed the header follows; a feed that replaces another takes the follower over, and
-// the old feed's observer comes off first.
-static SGRHomeTitleFollower *sg_follower;
 static __weak UIScrollView *sg_feed;
 static __weak UIView *sg_pageView;
-static void followFeed(UIScrollView *feed) {
-    if (!feed) return;
-    sg_feed = feed;
-    if (!sg_follower) sg_follower = [SGRHomeTitleFollower new];
-    if (sg_follower.scroll != feed) sg_follower.scroll = feed;   // removes the old feed's observer
-    followScroll(feed);
-}
 
-static void follow(UIView *view) {
-    __block UIScrollView *feed = sg_feed;
-    if (![feed isDescendantOfView:view]) feed = nil;
-    if (!feed) SGForEachView(view, ^(UIView *v) {
-        if (!feed && [v isKindOfClass:UIScrollView.class] && v.bounds.size.height > 300) feed = (UIScrollView *)v;
+// The feed, found once: the page's outermost scroll view taller than the
+// pills. Only the pins strip needs it (its inset and its place in the feed);
+// the header itself is static in the rebuild -- no KVO on contentOffset, no
+// transform following the scroll. Spotify's own header behavior stands.
+static void findFeed(UIView *view) {
+    if (sg_feed && [sg_feed isDescendantOfView:view]) return;
+    __block UIScrollView *feed = nil;
+    SGForEachView(view, ^(UIView *v) {
+        if (!feed && [v isKindOfClass:UIScrollView.class] && v.bounds.size.height > 300)
+            feed = (UIScrollView *)v;
     });
-    if (feed) followFeed(feed);
+    if (feed) sg_feed = feed;
 }
 
 static void layoutHeader(UIViewController *page);
@@ -460,6 +382,18 @@ static void layoutHeader(UIViewController *page) {
     @try {
     UIView *view = page.viewIfLoaded;
     if (!view || !findHeader(view)) return;
+    // Signature guard: viewDidLayoutSubviews fires on every scroll layout of
+    // the page. An unchanged page size, header and stack need no pass; the
+    // pins strip is laid out on pins change and appear, not per pass (its
+    // own signature check inside SGRHomePinsLayout covers the rest).
+    static char kHeaderSigKey;
+    NSString *sig = [NSString stringWithFormat:@"%.0fx%.0f:%p:%p:%p",
+                     view.bounds.size.width, view.bounds.size.height,
+                     sg_header, sg_stack, sg_feed];
+    BOOL same = [objc_getAssociatedObject(view, &kHeaderSigKey) isEqualToString:sig];
+    if (same && sg_feed) return;
+    objc_setAssociatedObject(view, &kHeaderSigKey, sig, OBJC_ASSOCIATION_COPY_NONATOMIC);
+    SGBreadcrumbThrottled(@"home.header", 5);
     sg_pageView = view;
     UIView *header = sg_header;
     UIStackView *stack = sg_stack;
@@ -471,23 +405,19 @@ static void layoutHeader(UIViewController *page) {
         if (SGRIsAvatar(part) && !face) face = part;
         else vanish(part);
     }
-    // A face that stopped being the avatar drops the scroll's transform and fade.
-    if (sg_face && sg_face != face) rise(sg_face, CGAffineTransformIdentity, 1);
     sg_face = face;
-    // Brought back if an earlier pass took it for a pill (vanish). Its alpha is otherwise the scroll's (followScroll).
+    // Brought back if an earlier pass took it for a pill (vanish).
     if (!face.userInteractionEnabled && face.accessibilityElementsHidden) {
         face.alpha = 1;
         face.userInteractionEnabled = YES;
         face.accessibilityElementsHidden = NO;
     }
-    if (stack.semanticContentAttribute != UISemanticContentAttributeForceRightToLeft) {
+    // Right to left puts the avatar at the trailing edge on the stack's next
+    // own pass. No layoutIfNeeded here: forcing layout inside
+    // viewDidLayoutSubviews is the reentrancy the rebuild removes.
+    if (stack.semanticContentAttribute != UISemanticContentAttributeForceRightToLeft)
         stack.semanticContentAttribute = UISemanticContentAttributeForceRightToLeft;
-        // Only then: layoutIfNeeded inside viewDidLayoutSubviews on every pass forces a
-        // nested layout of the header stack while the page is already laying out.
-        [stack layoutIfNeeded];
-    }
-    // With the Home look off, the avatar stands alone in the stack and the title ends before it; it rises and fades
-    // with the title either way.
+    // With the Home look off, the avatar stands alone in the stack and the title ends before it.
     CGFloat pillLeading = face ? CGRectGetMinX(facePlace(stack, face)) : header.bounds.size.width - SGRSideMargin + SGRGrid;
     if (SGRHomeLook()) {
         pillLeading = layoutPill(header, stack, face);
@@ -508,7 +438,7 @@ static void layoutHeader(UIViewController *page) {
     CGFloat height = ceil(font.lineHeight);
     CGRect frame = CGRectMake(SGRSideMargin, round(CGRectGetMidY(untransformed(stack)) - height / 2), MAX(0, trailing - SGRSideMargin), height);
     place(title, frame);
-    follow(view);
+    findFeed(view);
     SGRHomePinsLayout(view, header, sg_feed);
 
     static dispatch_once_t once;
@@ -522,29 +452,21 @@ static void layoutHeader(UIViewController *page) {
     }
 }
 
-// The feed can come after the header's last pass (its page loads while the header is laid out, a few seconds on
-// a slow account), and the page's view has no pass of its own after; a feed that replaces another (a filter) comes
-// while the old one is still in the window. The feed's own controller hands it the follower on each of its passes.
+// The feed can come after the header's last pass (its page loads while the
+// header is laid out); its controller's passes hand it over for the pins.
 %hook _TtC16Home_EvoPageImpl33EvoLoadableResourceViewController
 - (void)viewDidLayoutSubviews {
     %orig;
     UIView *view = ((UIViewController *)self).viewIfLoaded;
     if (!sg_pageView || !view.window || ![view isDescendantOfView:sg_pageView]) return;
-    for (UIView *sub in view.subviews) {
-        if ([sub isKindOfClass:UICollectionView.class]) {
-            if (sub != sg_feed) followFeed((UIScrollView *)sub);
-            break;
-        }
-    }
+    if (!sg_feed) findFeed(view);
 }
 %end
 
 %hook _TtC19Home_FunkisPageImpl20FunkisViewController
 - (void)viewDidLayoutSubviews {
     %orig;
-    CFTimeInterval began = SGRHomeProbeBegin();
     layoutHeader((UIViewController *)self);
-    SGRHomeProbeEnd(SGRHomeProbeHeader, began);
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
@@ -554,7 +476,7 @@ static void layoutHeader(UIViewController *page) {
 %end
 
 %ctor {
-    if (!SGRedesignedUI()) return;
+    if (!SGRedesignedUI() || !SGRHomeRedesign()) return;
     %init;
     SGRequireClasses(@[
         @"_TtC19Home_FunkisPageImpl20FunkisViewController",

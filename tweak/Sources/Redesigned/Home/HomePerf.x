@@ -237,7 +237,9 @@ static BOOL isHomeTab(UIViewController *page) {
 %end
 
 %ctor {
-    if (!SGRedesignedUI()) return;
+    // Rebuild: zero hooks in release builds. The meters are a debug tool;
+    // installing layout hooks that early-return is still scroll-path surface.
+    if (!SGRedesignedUI() || !probing()) return;
     %init;
     SGRequireClasses(@[
         @"_TtC16Home_EvoPageImpl33EvoLoadableResourceViewController",

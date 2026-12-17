@@ -155,9 +155,11 @@ static void tintShelf(UIView *heading, NSString *identity) {
     objc_setAssociatedObject(list, &kPanelImageKey, cover, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(list, &kPanelIdentityKey, identity, OBJC_ASSOCIATION_COPY_NONATOMIC);
     __weak UIView *weakPanel = panel;
+    __weak UICollectionView *weakList = list;
     SGRHomeTintForCover(cover, ^(UIColor *color) {
         UIView *strong = weakPanel;
-        if (!strong || !color) return;
+        // A shelf reused for another identity since must not wear this tint.
+        if (!strong || !color || ![objc_getAssociatedObject(weakList, &kPanelIdentityKey) isEqualToString:identity]) return;
         UIColor *tint = [color colorWithAlphaComponent:0.55];
         if ([strong.backgroundColor isEqual:tint]) return;
         SGRAnimate(SGRMotionFade, ^{ strong.backgroundColor = tint; }, nil);
@@ -172,7 +174,7 @@ CGFloat SGRHomeRedesignHeading(UIView *button, UIView *heading, UILabel *theirs,
 
 #pragma mark - the cards
 
-static char kPressKey, kStaggeredKey;
+static char kPressKey;
 
 // The press spring: down a little under the finger, back on release, Spotify's own action untouched.
 @interface SGRHomePress : NSObject
@@ -187,26 +189,15 @@ static char kPressKey, kStaggeredKey;
 @end
 
 void SGRHomeRedesignCard(UIView *button) {
-    if ([button isKindOfClass:UIControl.class] && !objc_getAssociatedObject(button, &kPressKey)) {
-        static SGRHomePress *press;
-        if (!press) press = [SGRHomePress new];
-        UIControl *control = (UIControl *)button;
-        [control addTarget:press action:@selector(down:) forControlEvents:UIControlEventTouchDown];
-        [control addTarget:press action:@selector(up:)
-          forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
-        objc_setAssociatedObject(button, &kPressKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    // Stagger in once, left to right, the first time the card is on screen. A reused card has had its
-    // turn; under Reduce Motion nothing moves.
-    if (!button.window || SGRReduceMotion() || objc_getAssociatedObject(button, &kStaggeredKey)) return;
-    objc_setAssociatedObject(button, &kStaggeredKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    CGFloat delay = MIN(0.3, MAX(0, button.frame.origin.x) / 160.0 * 0.04);
-    button.alpha = 0;
-    button.transform = CGAffineTransformMakeTranslation(0, 14);
-    [UIView animateWithDuration:0.45 delay:delay usingSpringWithDamping:0.85 initialSpringVelocity:0
-                        options:UIViewAnimationOptionAllowUserInteraction | UIViewAnimationOptionBeginFromCurrentState
-                     animations:^{
-                         button.alpha = 1;
-                         button.transform = CGAffineTransformIdentity;
-                     } completion:nil];
+    // Press spring only. The stagger-in is gone in the rebuild: setting
+    // alpha 0 + a transform inside layout, with no completion to restore
+    // them, could leave cards faded and animated on every scroll pass.
+    if (![button isKindOfClass:UIControl.class] || objc_getAssociatedObject(button, &kPressKey)) return;
+    static SGRHomePress *press;
+    if (!press) press = [SGRHomePress new];
+    UIControl *control = (UIControl *)button;
+    [control addTarget:press action:@selector(down:) forControlEvents:UIControlEventTouchDown];
+    [control addTarget:press action:@selector(up:)
+      forControlEvents:UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+    objc_setAssociatedObject(button, &kPressKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
 }

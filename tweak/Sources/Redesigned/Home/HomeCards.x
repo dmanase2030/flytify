@@ -1,21 +1,29 @@
-// Home redesign: every card Home keeps is the same Encore button, told apart where it lays out:
-//   id=Shortcut.Card.Home          a shortcut tile 181x48 r=4 that clips, in a ConfigurableUIEventObservingView
-//                                  r=4 (trees/clean/home/01.txt:36-37): the cover radius, continuous, and its
-//                                  picture run across it (HomeTiles.m)
-//   id=Components.UI.HomeCard      a shelf card, its picture Encore.ImageView 149x149 > UIImageView with no radius
-//                                  of its own (10.txt:2280-2286): cut at the cover radius, continuous, over the
-//                                  4pt Spotify bakes into the picture (an artist's round one sits inside it)
-//   in Discovery_MediumDensityCardKit.DJMDCView   the DJ card 370x192 r=8 that clips (01.txt:477-478): the card
-//                                  radius, and without the transcript Spotify's DJ talks through
-//                                  (Discovery_MediumDensityCardKit.TranscriptView, :500) or the Beta badge (:503)
+// Home redesign, rebuilt lean (2026-12-16): every card Home keeps is the
+// same Encore button, told apart where it lays out:
+//   id=Shortcut.Card.Home    a shortcut tile (HomeTiles.m)
+//   id=Components.UI.HomeCard a shelf card, cover cut at the cover radius
+//   in the DJ view            the DJ card, transcript and Beta badge calmed
+//
+// What the rebuild took out, because Home still crashed scrolling: the
+// global UILabel setText:/setAttributedText: hooks (every label in the app
+// walked its superviews to mark a card dirty), the SPTEncoreLabel
+// didMoveToWindow hook, settle()'s layoutIfNeeded inside layoutSubviews, and
+// artwork upgrading synchronously from layout. Styling is signature-cached
+// (identifier + size + cover identity): an unchanged card on a scroll layout
+// pass is one string compare, and a changed one restyles once. Artwork
+// upgrade is deferred one runloop turn and coalesced per image view, never
+// kicked from inside layout.
+//
+// The one narrow hook kept besides the button's own layout is the tile
+// playing indicator's setHidden:, so a tile re-lays out when its indicator
+// comes or goes. Everything installs only with Redesigned UI and the Home
+// redesign switch on; off, Home is stock and none of this runs.
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Home.h"
 
-// Below this a card's picture is a glyph or a placeholder, not a cover.
 static const CGFloat kCoverMinWidth = 80;
-
-static char kImageKey;
+static char kSigKey, kUpgradeKey;
 
 static void roundCorners(UIView *view, CGFloat radius) {
     CALayer *layer = view.layer;
@@ -23,18 +31,47 @@ static void roundCorners(UIView *view, CGFloat radius) {
     if (layer.cornerCurve != kCACornerCurveContinuous) layer.cornerCurve = kCACornerCurveContinuous;
 }
 
-static void roundCover(UIView *card) {
-    UIView *holder = SGRFindByIdentifier(card, @"Encore.ImageView", &kImageKey);
-    if (holder.bounds.size.width < kCoverMinWidth) return;
-    for (UIView *sub in holder.subviews) {
-        if (![sub isKindOfClass:UIImageView.class]) continue;
-        SGRApplyCoverStyle(sub, SGRRadiusCoverValue());
-        SGRUpgradeArtworkInPlace((UIImageView *)sub);
+// The card's cover holder and image view, direct subviews only: no subtree
+// walk on a scroll pass.
+static UIImageView *coverIn(UIView *card, UIView **holderOut) {
+    for (UIView *sub in card.subviews) {
+        if (![sub.accessibilityIdentifier isEqualToString:@"Encore.ImageView"]) continue;
+        if (holderOut) *holderOut = sub;
+        for (UIView *inner in sub.subviews) {
+            if ([inner isKindOfClass:UIImageView.class]) return (UIImageView *)inner;
+        }
+        return nil;
     }
+    return nil;
 }
 
-// The transcript's own labels are plain UILabels the Kit keeps transparent; the Swift views around them
-// take their alpha again on every pass.
+// Deferred, coalesced artwork upgrade: one pending ask per image view, run
+// after the layout pass that asked, and only if the view still shows the
+// same image in the same card.
+static void upgradeLater(UIImageView *cover) {
+    if (!cover || objc_getAssociatedObject(cover, &kUpgradeKey)) return;
+    objc_setAssociatedObject(cover, &kUpgradeKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    __weak UIImageView *weakCover = cover;
+    UIImage *image = cover.image;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIImageView *strong = weakCover;
+        if (!strong) return;
+        objc_setAssociatedObject(strong, &kUpgradeKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (strong.window && strong.image == image) SGRUpgradeArtworkInPlace(strong);
+    });
+}
+
+static void roundCover(UIView *card) {
+    UIView *holder = nil;
+    UIImageView *cover = coverIn(card, &holder);
+    if (!cover || holder.bounds.size.width < kCoverMinWidth) return;
+    SGRApplyCoverStyle(cover, SGRRadiusCoverValue());
+    upgradeLater(cover);
+}
+
+// The DJ transcript and Beta badge, calmed once per signature (the caller
+// signature-caches): direct subviews only, alpha not hidden (stacks crash on
+// hidden, AGENTS.md), labels suppressed so they stay gone.
 static void calmDJ(UIView *card) {
     for (UIView *sub in card.subviews) {
         NSString *name = NSStringFromClass(sub.class);
@@ -47,53 +84,47 @@ static void calmDJ(UIView *card) {
     }
 }
 
-// The button's content (Encore's card, the cover's holder, a tile's row with its playing indicator) is laid out after
-// the button's own pass otherwise; brought up to date now, the styling reads final frames.
 static _Thread_local BOOL sg_stylingCard;
-static void settle(UIView *button) {
-    if (!SGRHomeLook()) return;
-    // Only subviews already marked dirty: forcing layout on every subview from
-    // inside the button's own layoutSubviews re-enters layout for the whole
-    // card subtree on every pass of a scroll, and a subview whose layout marks
-    // the button dirty again makes the pair chase each other (watchdog kill
-    // that reads as a scroll crash).
-    for (UIView *sub in button.subviews) {
-        if (sub.layer.needsLayout) [sub layoutIfNeeded];
-    }
-}
-
 static void style(UIView *button) {
     if (sg_stylingCard) return;
-    sg_stylingCard = YES;
-    @try {
     NSString *identifier = button.accessibilityIdentifier;
-    // Spotify reuses a button across kinds (a tile's became a shelf card on the phone, 2026-10-11): what the other
-    // kind put on it comes off first.
-    if ([identifier isEqualToString:@"Shortcut.Card.Home"]) {
-        settle(button);
-        SGRHomeStyleLargeCard(button);
-        CGFloat radius = SGRHomeLook() ? SGRHomeTileRadiusValue() : SGRRadiusCoverValue();
-        roundCorners(button, radius);
-        if (button.superview.layer.cornerRadius > 0) roundCorners(button.superview, radius);
-        SGRHomeStyleTile(button);
-        if (SGRHomeRedesign()) SGRHomeRedesignCard(button);
-        return;
-    }
-    if ([identifier isEqualToString:@"Components.UI.HomeCard"]) {
-        settle(button);
-        SGRHomeUnstyleTile(button);
-        if (!SGRHomeStyleLargeCard(button)) roundCover(button);
-        if (SGRHomeRedesign()) SGRHomeRedesignCard(button);
-        return;
-    }
+    BOOL tile = [identifier isEqualToString:@"Shortcut.Card.Home"];
+    BOOL card = [identifier isEqualToString:@"Components.UI.HomeCard"];
     static Class dj;
     if (!dj) dj = NSClassFromString(@"_TtC30Discovery_MediumDensityCardKit9DJMDCView");
-    if (dj && [button.superview isKindOfClass:dj]) {
-        roundCorners(button, SGRRadiusCardValue());
-        calmDJ(button);
-        static dispatch_once_t once;
-        dispatch_once(&once, ^{ SGLog(@"redesign home: DJ card at the card radius, transcript gone"); });
+    BOOL djCard = !tile && !card && dj && [button.superview isKindOfClass:dj];
+    if (!tile && !card && !djCard) {
+        // Reused for something else: whatever a tile wore comes off.
+        SGRHomeUnstyleTile(button);
+        objc_setAssociatedObject(button, &kSigKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        return;
     }
+    if (!isfinite(button.bounds.size.width) || !isfinite(button.bounds.size.height)) return;
+    UIImageView *cover = coverIn(button, NULL);
+    NSString *sig = [NSString stringWithFormat:@"%@:%.0fx%.0f:%p",
+                     identifier ?: @"dj", button.bounds.size.width,
+                     button.bounds.size.height, cover.image];
+    if ([objc_getAssociatedObject(button, &kSigKey) isEqualToString:sig]) return;
+    objc_setAssociatedObject(button, &kSigKey, sig, OBJC_ASSOCIATION_COPY_NONATOMIC);
+
+    sg_stylingCard = YES;
+    @try {
+        if (tile) {
+            SGRHomeStyleLargeCard(button);
+            CGFloat radius = SGRHomeLook() ? SGRHomeTileRadiusValue() : SGRRadiusCoverValue();
+            roundCorners(button, radius);
+            if (button.superview.layer.cornerRadius > 0) roundCorners(button.superview, radius);
+            SGRHomeStyleTile(button);
+        } else if (card) {
+            SGRHomeUnstyleTile(button);
+            if (!SGRHomeStyleLargeCard(button)) roundCover(button);
+        } else {
+            roundCorners(button, SGRRadiusCardValue());
+            calmDJ(button);
+        }
+        if (SGRHomeRedesign()) SGRHomeRedesignCard(button);
+    } @catch (NSException *exception) {
+        SGLog(@"redesign home: card styling skipped (%@)", exception.name);
     } @finally {
         sg_stylingCard = NO;
     }
@@ -102,88 +133,35 @@ static void style(UIView *button) {
 %hook _TtC19LegacyUI_ECMCoreKit31InteractableLayoutBackingButton
 - (void)layoutSubviews {
     %orig;
-    CFTimeInterval began = SGRHomeProbeBegin();
     style((UIView *)self);
-    SGRHomeProbeEnd(SGRHomeProbeCards, began);
 }
 %end
 
-// Spotify gives a reused card or tile its new text, and a feed switched by the filter its new cards, without
-// laying the button out again: a label of its own (Encore.Label-internal, the tile title's -internal) given text
-// under a card or tile marks the button, so the next layout pass styles it with the text as it is then. Spotify's
-// SPTEncoreLabel is KVO-observed, so the Kit's per-instance observers cannot take it (SGRRestyle.h).
-static void relayoutButtonAround(UIView *view);
-
-static void retextedUnder(UIView *label) {
-    CFTimeInterval began = SGRHomeProbeBegin();
-    NSString *identifier = label.accessibilityIdentifier;
-    BOOL ours = [identifier hasSuffix:@"-internal"] || [identifier hasSuffix:@".playback"];
-    if (ours) relayoutButtonAround(label);
-    SGRHomeProbeEnd(SGRHomeProbeLabels, began);
-    if (ours) SGRHomeProbeEnd(SGRHomeProbeLabelsMatched, began);
-}
-
-// The walk is 20 to 30 ns a call (measured 2026-10-12 against an isDescendantOfView: check on Home's list, which is
-// no cheaper and would miss a label that joins the window before its card does), so no cheaper gate is kept.
-static void relayoutButtonAround(UIView *label) {
-    static Class backing;
-    if (!backing) backing = NSClassFromString(@"_TtC19LegacyUI_ECMCoreKit31InteractableLayoutBackingButton");
-    UIView *button = label.superview;
-    for (NSUInteger depth = 0; button && depth < 16 && ![button isKindOfClass:backing]; depth++) button = button.superview;
-    if (![button isKindOfClass:backing]) return;
-    NSString *identifier = button.accessibilityIdentifier;
-    if ([identifier isEqualToString:@"Shortcut.Card.Home"] || [identifier isEqualToString:@"Components.UI.HomeCard"]) [button setNeedsLayout];
-}
-
-// The hooks the Home look needs (SGRKeyHomeLook): none of them install while it is off.
+// The tile's playing indicator comes and goes with what plays, without the
+// tile laying out: shown or hidden, the tile's pass is asked for again so
+// HomeTiles.m can move it. Bounded superview walk, this class only.
 %group SGRHomeLook
-
-// The tile's playing indicator comes and goes with what plays, on its own, without the tile laying out: shown or
-// hidden, the tile's pass is asked for again, and HomeTiles.m moves it to the trailing edge or lets the title have
-// the room back.
 %hook _TtC11Home_ECMKit36ShortcutCardHomePlayingIndicatorView
 - (void)setHidden:(BOOL)hidden {
     BOOL was = ((UIView *)self).hidden;
     %orig;
     if (was == hidden) return;
-    CFTimeInterval began = SGRHomeProbeBegin();
-    relayoutButtonAround((UIView *)self);
-    SGRHomeProbeEnd(SGRHomeProbeFrames, began);
+    static Class backing;
+    if (!backing) backing = NSClassFromString(@"_TtC19LegacyUI_ECMCoreKit31InteractableLayoutBackingButton");
+    UIView *button = ((UIView *)self).superview;
+    for (NSUInteger depth = 0; button && depth < 8 && ![button isKindOfClass:backing]; depth++)
+        button = button.superview;
+    if ([button isKindOfClass:backing]) {
+        // The signature must not skip the pass that re-seats the indicator.
+        objc_setAssociatedObject(button, &kSigKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [button setNeedsLayout];
+    }
 }
 %end
-
-// A new card's labels get their text before the card is in the window, under no button yet: once Spotify's label
-// joins the window under a card or tile, that button is marked, so the pass that styles it sees the labels.
-%hook SPTEncoreLabel
-- (void)didMoveToWindow {
-    %orig;
-    UIView *label = (UIView *)self;
-    if (!label.window) return;
-    CFTimeInterval began = SGRHomeProbeBegin();
-    // Spotify's card and tile text (id Encore.Label, Shortcut.Card.Home.Content.title); the rest of its labels pass.
-    NSString *identifier = label.accessibilityIdentifier;
-    BOOL ours = [identifier isEqualToString:@"Encore.Label"] || [identifier hasSuffix:@".Content.title"];
-    if (ours) relayoutButtonAround(label);
-    SGRHomeProbeEnd(SGRHomeProbeLabels, began);
-    if (ours) SGRHomeProbeEnd(SGRHomeProbeLabelsMatched, began);
-}
 %end
-
-%hook UILabel
-- (void)setText:(NSString *)text {
-    %orig;
-    retextedUnder((UIView *)self);
-}
-- (void)setAttributedText:(NSAttributedString *)text {
-    %orig;
-    retextedUnder((UIView *)self);
-}
-%end
-
-%end   // SGRHomeLook
 
 %ctor {
-    if (!SGRedesignedUI()) return;
+    if (!SGRedesignedUI() || !SGRHomeRedesign()) return;
     %init;
     SGRequireClasses(@[
         @"_TtC19LegacyUI_ECMCoreKit31InteractableLayoutBackingButton",
@@ -191,5 +169,5 @@ static void relayoutButtonAround(UIView *label) {
     ]);
     if (!SGRHomeLook()) return;
     %init(SGRHomeLook);
-    SGRequireClasses(@[@"_TtC11Home_ECMKit36ShortcutCardHomePlayingIndicatorView", @"SPTEncoreLabel"]);
+    SGRequireClasses(@[@"_TtC11Home_ECMKit36ShortcutCardHomePlayingIndicatorView"]);
 }
