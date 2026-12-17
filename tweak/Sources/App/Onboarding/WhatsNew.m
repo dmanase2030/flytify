@@ -69,6 +69,8 @@ static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
               @"Glass, Cover blur, Solid, Accent, Minimal or Card, with cover shape and progress picks."],
             @[@"arrow.down.circle.fill", @"Scroll crash fixed",
               @"Redesigned UI scrolling no longer loops layout or piles up covers."],
+            @[@"house.fill", @"Home rebuilt",
+              @"Home rebuilt lean so scrolling it does not crash; same greeting, pins and shelves."],
         ]},
     ];
 }
