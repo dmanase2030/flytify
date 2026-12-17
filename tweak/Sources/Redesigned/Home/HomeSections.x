@@ -35,73 +35,16 @@ typedef NS_ENUM(NSInteger, SGRHomeKind) {
     SGRHomeKindDrop,
 };
 
-static char kCollapsedKey, kDroppedKey, kDroppedPendingKey;
+static char kCollapsedKey;
 
-#pragma mark - the dropped sections' gap
+#pragma mark - dropped sections
 
-// The provider's sections, a dropped one without its top inset. `layout` gives the layout once it is made.
-static UICollectionViewCompositionalLayoutSectionProvider withoutDroppedInsets(UICollectionViewCompositionalLayoutSectionProvider inner,
-                                                                               UICollectionViewCompositionalLayout *(^layout)(void)) {
-    return ^NSCollectionLayoutSection *(NSInteger section, id<NSCollectionLayoutEnvironment> environment) {
-        NSCollectionLayoutSection *made = inner(section, environment);
-        UICollectionViewCompositionalLayout *owner = layout();
-        NSIndexSet *dropped = owner ? objc_getAssociatedObject(owner, &kDroppedKey) : nil;
-        if ([dropped containsIndex:(NSUInteger)section]) {
-            NSDirectionalEdgeInsets insets = made.contentInsets;
-            insets.top = 0;
-            made.contentInsets = insets;
-        }
-        return made;
-    };
-}
-
-%hook UICollectionViewCompositionalLayout
-- (instancetype)initWithSectionProvider:(UICollectionViewCompositionalLayoutSectionProvider)provider
-                          configuration:(UICollectionViewCompositionalLayoutConfiguration *)configuration {
-    if (!provider) return %orig;
-    __block __weak UICollectionViewCompositionalLayout *made = nil;
-    UICollectionViewCompositionalLayout *layout = %orig(withoutDroppedInsets(provider, ^{ return made; }), configuration);
-    made = layout;
-    return layout;
-}
-- (instancetype)initWithSectionProvider:(UICollectionViewCompositionalLayoutSectionProvider)provider {
-    if (!provider) return %orig;
-    __block __weak UICollectionViewCompositionalLayout *made = nil;
-    UICollectionViewCompositionalLayout *layout = %orig(withoutDroppedInsets(provider, ^{ return made; }));
-    made = layout;
-    return layout;
-}
-%end
-
-// Marks or clears the list section `index` as dropped, and has the layout ask for it again when that changes.
-static void markDropped(UICollectionViewCell *cell, NSInteger index, BOOL dropped) {
-    UIView *v = cell.superview;
-    while (v && ![v isKindOfClass:UICollectionView.class]) v = v.superview;
-    UICollectionViewLayout *layout = ((UICollectionView *)v).collectionViewLayout;
-    if (!layout || index < 0) return;
-    NSMutableIndexSet *set = objc_getAssociatedObject(layout, &kDroppedKey);
-    if ([set containsIndex:(NSUInteger)index] == dropped) return;
-    if (!set) {
-        set = [NSMutableIndexSet indexSet];
-        objc_setAssociatedObject(layout, &kDroppedKey, set, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    }
-    if (dropped) [set addIndex:(NSUInteger)index];
-    else [set removeIndex:(NSUInteger)index];
-    // Not from inside the list's own sizing pass, and coalesced: sections flipping
-    // as they scroll in each queued a full invalidateLayout, landing mid-scroll in
-    // a burst. One pending invalidation per layout covers the burst.
-    if (objc_getAssociatedObject(layout, &kDroppedPendingKey)) return;
-    objc_setAssociatedObject(layout, &kDroppedPendingKey, @YES,
-                             OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    __weak UICollectionViewLayout *weakLayout = layout;
-    dispatch_async(dispatch_get_main_queue(), ^{
-        UICollectionViewLayout *strongLayout = weakLayout;
-        if (!strongLayout) return;
-        objc_setAssociatedObject(strongLayout, &kDroppedPendingKey, nil,
-                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        [strongLayout invalidateLayout];
-    });
-}
+// Rebuilt lean (2026-12-16): no compositional-layout provider wrap, no
+// dropped-section inset bookkeeping, no invalidateLayout from cell
+// measuring. A dropped section simply reports no height in
+// preferredLayoutAttributesFittingAttributes: below; the 24pt gap its
+// section inset leaves is the price, and it is cheaper than querying and
+// invalidating the layout mid-scroll.
 
 static BOOL classNames(Class cls, NSString *marker, NSMutableDictionary<NSString *, NSMutableDictionary *> *cache) {
     if (!cls || !marker) return NO;
@@ -196,26 +139,19 @@ static SGRHomeKind kindOf(UIView *content, NSString **rootName) {
 }
 
 void SGRHomeMeasureAgain(UIView *view) {
+    // Lean: ask the cell to measure again on the next runloop turn, nothing
+    // more. No layout invalidation context, no indexPath lookup into a list
+    // that may be mid-scroll; Spotify's next sizing pass picks the change up.
     UIView *cell = view;
     while (cell && ![cell isKindOfClass:UICollectionViewCell.class]) cell = cell.superview;
-    // A cell of a shelf's own list: the page's cell is the one around that.
     for (UIView *v = cell.superview; v; v = v.superview) {
         if ([v isKindOfClass:UICollectionViewCell.class]) cell = v;
     }
     if (!cell || !isSection(((UICollectionViewCell *)cell).contentView)) return;
-    // The list asks a self-sizing cell for its size again once the cell's item is invalidated in the layout and the
-    // cell lays out; the cell's intrinsic size alone was not enough for a cell already sized.
+    __weak UIView *weakCell = cell;
     dispatch_async(dispatch_get_main_queue(), ^{
-        UIView *v = cell.superview;
-        while (v && ![v isKindOfClass:UICollectionView.class]) v = v.superview;
-        UICollectionView *list = (UICollectionView *)v;
-        NSIndexPath *path = list ? [list indexPathForCell:(UICollectionViewCell *)cell] : nil;
-        [cell invalidateIntrinsicContentSize];
-        [cell setNeedsLayout];
-        if (!path) return;
-        UICollectionViewLayoutInvalidationContext *context = [[[list.collectionViewLayout class] invalidationContextClass] new];
-        [context invalidateItemsAtIndexPaths:@[path]];
-        [list.collectionViewLayout invalidateLayoutWithContext:context];
+        [weakCell invalidateIntrinsicContentSize];
+        [weakCell setNeedsLayout];
     });
 }
 
@@ -249,7 +185,6 @@ static void expand(UICollectionViewCell *cell) {
     UICollectionViewCell *cell = (UICollectionViewCell *)self;
     UIView *content = cell.contentView;
     if (!isSection(content)) return %orig;
-    CFTimeInterval began = SGRHomeProbeBegin();
     dropDJHeading(content);
     UICollectionViewLayoutAttributes *result = %orig;
     if (!result) return result;
@@ -266,7 +201,6 @@ static void expand(UICollectionViewCell *cell) {
     if (kind == SGRHomeKindDrop) {
         collapse(cell, MAX(1, result.size.height));
         result.size = CGSizeMake(result.size.width, 0);
-        markDropped(cell, attributes.indexPath.section, YES);
         logOnce([@"dropped a section of " stringByAppendingString:rootName]);
     } else if (kind == SGRHomeKindKeep) {
         // Cells are reused across kinds: one collapsed before holds a section to keep now.
@@ -274,22 +208,16 @@ static void expand(UICollectionViewCell *cell) {
         // The page's color (HomeHeader.x) shows through a kept section; Spotify paints a shelf black on each configure.
         UIView *root = content.subviews.firstObject.subviews.firstObject;
         if (SGRHomeLook() && [root isKindOfClass:UICollectionView.class] && ![root.backgroundColor isEqual:UIColor.clearColor]) root.backgroundColor = UIColor.clearColor;
-        markDropped(cell, attributes.indexPath.section, NO);
         logOnce([@"kept a section of " stringByAppendingString:rootName]);
     } else {
         logOnce([@"sized a section before its root was in, left as it is: " stringByAppendingString:rootName ?: @"no root"]);
     }
-    SGRHomeProbeEnd(SGRHomeProbeSections, began);
     return result;
 }
 
-// The cell's own passes may size the content to the cell again.
-- (void)layoutSubviews {
-    %orig;
-    NSNumber *natural = objc_getAssociatedObject(self, &kCollapsedKey);
-    if (natural && isfinite(natural.doubleValue))
-        collapse((UICollectionViewCell *)self, MAX(1, natural.doubleValue));
-}
+// No layoutSubviews reapply in the rebuild: collapse() sets the content
+// frame and clears flexible height once, in the measuring pass. Reapplying
+// it on every layout of a 0-height cell was per-scroll work for nothing.
 
 - (void)prepareForReuse {
     %orig;
@@ -309,7 +237,7 @@ BOOL SGRHomeSectionCollapsed(UIView *cell) {
         // The prompt field for Spotify's AI on Home.
         @"ios-home-evopage-impl.interactive_entrypoint_enabled": @NO,
     });
-    if (!SGRedesignedUI()) return;
+    if (!SGRedesignedUI() || !SGRHomeRedesign()) return;
     %init;
     SGRequireClasses(@[
         @"_TtC12Element_List18CollectionViewCell",
