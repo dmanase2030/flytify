@@ -71,6 +71,8 @@ static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
               @"Redesigned UI scrolling no longer loops layout or piles up covers."],
             @[@"sparkles", @"Setup built around your songs",
               @"Loading screen and onboarding previews use your saved and most-played songs."],
+            @[@"books.vertical.fill", @"Library, Search and Loading",
+              @"Bigger Library covers, solid accent chips, sharper Search tiles, skeleton loading."],
             @[@"house.fill", @"Home rebuilt",
               @"Home rebuilt lean so scrolling it does not crash; same greeting, pins and shelves."],
         ]},
