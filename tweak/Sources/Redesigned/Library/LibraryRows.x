@@ -46,7 +46,7 @@ typedef NS_ENUM(NSInteger, SGRLibraryCellMode) {
 @property (nonatomic, strong) UIImageView *cover;
 @property (nonatomic, strong) UILabel *title;
 @property (nonatomic, strong) UILabel *subtitle;
-@property (nonatomic, weak) UIView *hiddenRoot;   // Spotify's row or card, transparent under the overlay
+@property (nonatomic, strong) NSArray<UIView *> *hiddenRoots;   // Spotify's roots, transparent under the overlay
 @property (nonatomic) SGRLibraryCellMode mode;
 @property (nonatomic) BOOL staggered;
 @property (nonatomic) BOOL likedTile;
@@ -131,8 +131,8 @@ static SGRLibraryCellParts *partsIn(UIView *cell) {
 }
 
 static void restore(UIView *cell, SGRLibraryCellParts *parts) {
-    if (parts.hiddenRoot && parts.hiddenRoot.alpha == 0) parts.hiddenRoot.alpha = 1;
-    parts.hiddenRoot = nil;
+    for (UIView *root in parts.hiddenRoots) if (root.alpha == 0) root.alpha = 1;
+    parts.hiddenRoots = nil;
     parts.mode = SGRLibraryCellModeNone;
     [parts.overlay removeFromSuperview];
     parts.overlay.alpha = 1;
@@ -228,10 +228,28 @@ static void overlay(UIView *cell, SGRLibraryCellParts *parts, SGRLibraryCellMode
         restore(cell, parts);
         return;
     }
-    UIView *root = rootOf(artwork, cell);
-    if (parts.hiddenRoot && parts.hiddenRoot != root && parts.hiddenRoot.alpha == 0) parts.hiddenRoot.alpha = 1;
-    parts.hiddenRoot = root;
-    if (root && root.alpha != 0) root.alpha = 0;
+    // Every root carrying the artwork or a copied label goes transparent, not
+    // just the artwork's: where Spotify splits a card's cover and its text
+    // across sibling roots, hiding one left the other's Liked Songs / Your
+    // Episodes title standing under the overlay's copy, doubled.
+    NSMutableArray<UIView *> *roots = [NSMutableArray array];
+    UIView *artworkRoot = rootOf(artwork, cell);
+    if (artworkRoot) [roots addObject:artworkRoot];
+    for (UILabel *label in labels) {
+        UIView *labelRoot = rootOf(label, cell);
+        if (labelRoot && ![roots containsObject:labelRoot]) [roots addObject:labelRoot];
+    }
+    for (UIView *old in parts.hiddenRoots)
+        if (![roots containsObject:old] && old.alpha == 0) old.alpha = 1;
+    parts.hiddenRoots = roots;
+    for (UIView *root in roots) if (root.alpha != 0) root.alpha = 0;
+    if (parts.mode != mode) {
+        // A grid/list switch redraws in place: no entrance fade, no leftover
+        // transform, so the old shape never ghosts under the new one.
+        parts.staggered = YES;
+        parts.overlay.alpha = 1;
+        parts.overlay.transform = CGAffineTransformIdentity;
+    }
     parts.mode = mode;
     if (parts.overlay.superview != cell) [cell addSubview:parts.overlay];
     if (cell.subviews.lastObject != parts.overlay) [cell bringSubviewToFront:parts.overlay];
@@ -355,6 +373,15 @@ static void style(UIView *cell) {
 }
 
 %hook _TtC21YourLibrary_CommonKit47YourLibrarySwipeableCollectionViewCellContainer
+- (void)prepareForReuse {
+    %orig;
+    // A reused cell starts as Spotify's again: the overlay (with the last
+    // item's title on it) and the hairline come off until layout redraws.
+    SGRLibraryCellParts *parts = objc_getAssociatedObject((UIView *)self, &kPartsKey);
+    if (parts) restore((UIView *)self, parts);
+    CALayer *line = objc_getAssociatedObject((UIView *)self, &kLineKey);
+    if (line && !line.hidden) line.hidden = YES;
+}
 - (void)layoutSubviews {
     %orig;
     style((UIView *)self);

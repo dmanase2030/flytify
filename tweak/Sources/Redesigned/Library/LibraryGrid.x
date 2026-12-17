@@ -521,6 +521,12 @@ static void layoutStrip(UICollectionView *list, UIView *header) {
                     if (!first || !isfinite(CGRectGetMinY(first.frame)) || !isfinite(stripWidth) || stripWidth <= 0) return;
                     CGRect placedFrame = CGRectMake(0, CGRectGetMinY(first.frame) - kStripHeight
                                                     + (kStripHeight - kShortcutHeight) / 2, stripWidth, kShortcutHeight);
+                    if (placedFrame.origin.y < 0) return;
+                    for (UICollectionViewCell *cell in strongList.visibleCells)
+                        if (CGRectIntersectsRect(placedFrame, cell.frame)) return;
+                    for (UICollectionReusableView *supplementary in
+                         [strongList visibleSupplementaryViewsOfKind:UICollectionElementKindSectionHeader])
+                        if (CGRectIntersectsRect(placedFrame, supplementary.frame)) return;
                     if (!CGRectEqualToRect(strongStrip.frame, placedFrame)) strongStrip.frame = placedFrame;
                     strongStrip.hidden = NO;
                     if (strongList.subviews.lastObject != strongStrip) [strongList bringSubviewToFront:strongStrip];
@@ -532,6 +538,27 @@ static void layoutStrip(UICollectionView *list, UIView *header) {
         return;
     }
     CGRect frame = CGRectMake(0, top + (kStripHeight - kShortcutHeight) / 2, width, kShortcutHeight);
+    // Never over the list's own furniture: where the band the provider left
+    // does not actually clear the first cells or a section header (the
+    // Recents/sort header the pills used to sit on), the row stands down
+    // instead of overlapping. It returns on a pass where the band is real.
+    BOOL overlaps = top < 0;
+    if (!overlaps) {
+        for (UICollectionViewCell *cell in list.visibleCells) {
+            if (CGRectIntersectsRect(frame, cell.frame)) { overlaps = YES; break; }
+        }
+    }
+    if (!overlaps) {
+        for (UICollectionReusableView *supplementary in
+             [list visibleSupplementaryViewsOfKind:UICollectionElementKindSectionHeader]) {
+            if (CGRectIntersectsRect(frame, supplementary.frame)) { overlaps = YES; break; }
+        }
+    }
+    if (overlaps) {
+        strip.hidden = YES;
+        logOnce(@"shortcut row standing down, its band overlaps the list's own header or cells");
+        return;
+    }
     if (!CGRectEqualToRect(strip.frame, frame)) strip.frame = frame;
     strip.hidden = NO;
     if (list.subviews.lastObject != strip) [list bringSubviewToFront:strip];
@@ -671,7 +698,12 @@ static void styleChips(UIView *header) {
 
 void SGRLibraryLayoutPage(UIView *page, UIView *header, BOOL root) {
     UICollectionView *list = listIn(page);
-    SGRSkeletonWatch(page, list, @"library");
+    // The skeleton is the root page's first load only. The search page and a
+    // folder share this path, and watching them put a skeleton grid over the
+    // library the moment its search was tapped, standing there after the
+    // keyboard went and ending in a false empty state. A nil list clears any
+    // overlay a page is somehow carrying.
+    SGRSkeletonWatch(page, root ? list : nil, @"library");
     if (!SGRLibraryRedesignOn()) return;
     markList(list, root);
     styleChips(header);
