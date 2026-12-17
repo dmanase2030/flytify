@@ -169,6 +169,14 @@ static void paint(SGRSearchCardParts *parts, UIColor *color, BOOL artOn) {
 static void moveTitleIn(UIView *content) {
     for (UIView *sub in content.subviews) {
         if (![NSStringFromClass(sub.class) containsString:@"EncoreLabel"]) continue;
+        if (SGRSearchRedesignOn() && [sub isKindOfClass:UILabel.class]) {
+            UILabel *label = (UILabel *)sub;
+            UIFont *font = SGRFont(UIFontTextStyleHeadline, UIFontWeightSemibold,
+                                   UIContentSizeCategoryExtraLarge);
+            if (![label.font isEqual:font]) label.font = font;
+            label.numberOfLines = 2;
+            label.lineBreakMode = NSLineBreakByTruncatingTail;
+        }
         CGPoint origin = CGPointMake(sub.center.x - sub.bounds.size.width / 2, sub.center.y - sub.bounds.size.height / 2);
         CGAffineTransform moved = CGAffineTransformMakeTranslation(MAX(0, kTitleInset - origin.x), MAX(0, kTitleInset - origin.y));
         if (!CGAffineTransformEqualToTransform(sub.transform, moved)) sub.transform = moved;
@@ -259,17 +267,10 @@ static BOOL applyArt(UIView *box, UIView *content, SGRSearchCardParts *parts) {
     scrimGradient.endPoint = CGPointMake(rtl ? 0 : 1, 0.5);
     parts.art.hidden = NO;
     parts.scrim.hidden = NO;
-    if (parts.art.image != cover.image) {
-        // A cover arriving on a tile already on screen crossfades in, as a hero's does.
-        UIImage *image = cover.image;
-        if (box.window && parts.art.image) {
-            [UIView transitionWithView:parts.art duration:SGRCrossfade
-                               options:UIViewAnimationOptionTransitionCrossDissolve
-                            animations:^{ parts.art.image = image; } completion:nil];
-        } else {
-            parts.art.image = image;
-        }
-    }
+    // The tile's art at the tile's size, not Spotify's turned thumbnail stretched across
+    // it: the Kit fetches the largest copy (downsampled to the tile) or upscales off-main.
+    if (!SGRArtworkUpgradedFor(parts.art, cover))
+        SGRUpgradeArtwork(cover, parts.art, MAX(120, box.bounds.size.width));
     if (holder && holder.alpha != 0) holder.alpha = 0;
     // The title over a picture keeps a shadow, so a pale cover cannot wash it out past the scrim.
     SGForEachView(content, ^(UIView *v) {

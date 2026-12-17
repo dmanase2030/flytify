@@ -304,6 +304,7 @@ static void styleRow(UIView *cell) {
     SGRClearCellPaint(cell);
     roundCover(cover);
     SGRApplyRowCoverSize(cover);
+    if (cover) SGRUpgradeArtworkInPlace(cover);
     if (![title.textColor isEqual:SGRPrimary()]) title.textColor = SGRPrimary();
     if (subtitle && ![subtitle.textColor isEqual:SGRSecondary()]) subtitle.textColor = SGRSecondary();
 

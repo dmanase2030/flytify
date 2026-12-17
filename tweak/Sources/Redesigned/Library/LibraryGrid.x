@@ -107,9 +107,10 @@ static NSCollectionLayoutSection *librarySection(UICollectionViewCompositionalLa
     insets.top = baseTop + (strip ? kStripHeight : 0);
     if (grid) {
         NSInteger columns = width >= 700 ? 3 : 2;
-        CGFloat gap = 12;
-        CGFloat cardWidth = floor((width - SGRSideMargin * 2 - gap * (columns - 1)) / columns);
-        CGFloat cardHeight = cardWidth + 54;   // the cover, then the title and its kind under it
+        CGFloat gap = 14;
+        CGFloat margin = 18;
+        CGFloat cardWidth = floor((width - margin * 2 - gap * (columns - 1)) / columns);
+        CGFloat cardHeight = cardWidth + 48;   // the cover, then the title and its kind under it
         NSCollectionLayoutItem *item = [NSCollectionLayoutItem itemWithLayoutSize:
             [NSCollectionLayoutSize sizeWithWidthDimension:[NSCollectionLayoutDimension absoluteDimension:cardWidth]
                                            heightDimension:[NSCollectionLayoutDimension absoluteDimension:cardHeight]]];
@@ -119,8 +120,8 @@ static NSCollectionLayoutSection *librarySection(UICollectionViewCompositionalLa
             subitem:item count:columns];
         group.interItemSpacing = [NSCollectionLayoutSpacing fixedSpacing:gap];
         made = [NSCollectionLayoutSection sectionWithGroup:group];
-        made.interGroupSpacing = 16;
-        insets.leading = insets.trailing = SGRSideMargin;
+        made.interGroupSpacing = 18;
+        insets.leading = insets.trailing = margin;
         insets.bottom = MAX(insets.bottom, 24);
         logOnce([NSString stringWithFormat:@"grid section %ld, %ld columns of %.0fx%.0f cards",
                  (long)section, (long)columns, cardWidth, cardHeight]);
@@ -646,13 +647,19 @@ static void styleChips(UIView *header) {
         wash.frame = chip.bounds;
         wash.layer.cornerRadius = chip.bounds.size.height / 2;
         wash.layer.cornerCurve = kCACornerCurveContinuous;
-        wash.backgroundColor = isChosen ? [accent colorWithAlphaComponent:0.22]
-                                        : [UIColor colorWithWhite:1 alpha:0.05];
-        wash.layer.borderWidth = isChosen ? 1.5 : 1;
-        wash.layer.borderColor = (isChosen ? accent : [UIColor colorWithWhite:1 alpha:0.10]).CGColor;
+        // The chosen chip solid in the accent, its label dark or white by the accent's
+        // lightness; the rest a flat dark gray, the mockup's chips.
+        wash.backgroundColor = isChosen ? accent : [UIColor colorWithWhite:1 alpha:0.10];
+        wash.layer.borderWidth = isChosen ? 0 : 1;
+        wash.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.10].CGColor;
+        CGFloat r = 0, g = 0, b = 0, a = 0;
+        [accent getRed:&r green:&g blue:&b alpha:&a];
+        UIColor *chosenText = (0.299 * r + 0.587 * g + 0.114 * b) > 0.55
+            ? [UIColor colorWithRed:0x1A / 255.0 green:0x04 / 255.0 blue:0x0C / 255.0 alpha:1]
+            : UIColor.whiteColor;
         SGForEachView(chip, ^(UIView *view) {
             if ([view isKindOfClass:UILabel.class] && ((UILabel *)view).text.length) {
-                ((UILabel *)view).textColor = isChosen ? accent : SGRPrimary();
+                ((UILabel *)view).textColor = isChosen ? chosenText : SGRPrimary();
             }
         });
     }
@@ -663,8 +670,9 @@ static void styleChips(UIView *header) {
 #pragma mark - the page
 
 void SGRLibraryLayoutPage(UIView *page, UIView *header, BOOL root) {
-    if (!SGRLibraryRedesignOn()) return;
     UICollectionView *list = listIn(page);
+    SGRSkeletonWatch(page, list, @"library");
+    if (!SGRLibraryRedesignOn()) return;
     markList(list, root);
     styleChips(header);
     if (root) {

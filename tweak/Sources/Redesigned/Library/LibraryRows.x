@@ -49,6 +49,7 @@ typedef NS_ENUM(NSInteger, SGRLibraryCellMode) {
 @property (nonatomic, weak) UIView *hiddenRoot;   // Spotify's row or card, transparent under the overlay
 @property (nonatomic) SGRLibraryCellMode mode;
 @property (nonatomic) BOOL staggered;
+@property (nonatomic) BOOL likedTile;
 @end
 @implementation SGRLibraryCellParts
 @end
@@ -174,7 +175,8 @@ static UIView *rootOf(UIView *artwork, UIView *cell) {
 // card was the blur Dieu saw, so the Kit fetches the largest copy Spotify serves for the
 // picture (or upscales where nothing names it) instead of copying the thumbnail up.
 static void setCover(SGRLibraryCellParts *parts, UIImageView *source, BOOL circular, CGFloat points) {
-    SGRApplyCoverStyle(parts.cover, points > 100 ? SGRRadiusArtworkValue() : SGRRadiusThumbValue());
+    if (parts.likedTile && points > 100) return;   // the flat heart tile stands
+    SGRApplyCoverStyle(parts.cover, points > 100 ? 16 * SGRRadiusScale() : SGRRadiusThumbValue());
     UIImage *image = source.image;
     if (image) {
         parts.cover.contentMode = UIViewContentModeScaleAspectFill;
@@ -238,6 +240,8 @@ static void overlay(UIView *cell, SGRLibraryCellParts *parts, SGRLibraryCellMode
     CGSize size = cell.bounds.size;
     BOOL circular = isCircular(artwork);
     UIImageView *source = imageIn(artwork);
+    parts.likedTile = mode == SGRLibraryCellModeCard &&
+        [labels.firstObject.text isEqualToString:@"Liked Songs"];
     CGFloat coverPoints = mode == SGRLibraryCellModeCard
         ? (circular ? floor(size.width * 0.72) : size.width)
         : round(64 * SGRRowCoverScale());
@@ -252,6 +256,30 @@ static void overlay(UIView *cell, SGRLibraryCellParts *parts, SGRLibraryCellMode
     NSString *title = labels.firstObject.text;
     if (![parts.title.text isEqualToString:title]) parts.title.text = title;
     NSString *subtitle = labels.count > 1 ? labels[1].text : nil;
+    // Less text on a card: "Album - The Marias" reads as just the artist. Only a short
+    // kind word before a separator is dropped; anything else stands as Spotify wrote it.
+    if (mode == SGRLibraryCellModeCard && subtitle.length) {
+        for (NSString *sep in @[@" \u00b7 ", @" \u2022 ", @" - "]) {
+            NSRange cut = [subtitle rangeOfString:sep];
+            if (cut.location != NSNotFound && cut.location > 0 && cut.location <= 16) {
+                subtitle = [subtitle substringFromIndex:cut.location + cut.length];
+                break;
+            }
+        }
+    }
+    // Liked Songs as a flat dark-accent tile with a big heart, the mockup's first card.
+    // Exact title only; a reused cell re-runs this and setCover has already restored art.
+    if (parts.likedTile) {
+        SGRApplyCoverStyle(parts.cover, 16 * SGRRadiusScale());
+        parts.cover.image = [UIImage systemImageNamed:@"heart.fill"
+            withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:52
+                                                                             weight:UIImageSymbolWeightSemibold]];
+        parts.cover.contentMode = UIViewContentModeCenter;
+        parts.cover.tintColor = SGRAccent();
+        parts.cover.backgroundColor = [SGRAccent() colorWithAlphaComponent:0.28];
+    } else if (parts.cover.backgroundColor != SGRElevated(UIColor.blackColor)) {
+        parts.cover.backgroundColor = SGRElevated(UIColor.blackColor);
+    }
     if (![parts.subtitle.text isEqualToString:subtitle]) parts.subtitle.text = subtitle;
     parts.subtitle.hidden = !subtitle.length;
 
@@ -260,16 +288,16 @@ static void overlay(UIView *cell, SGRLibraryCellParts *parts, SGRLibraryCellMode
     if (mode == SGRLibraryCellModeCard) {
         CGFloat coverSide = circular ? floor(size.width * 0.72) : size.width;
         parts.cover.frame = CGRectMake((size.width - coverSide) / 2, 0, coverSide, coverSide);
-        parts.cover.layer.cornerRadius = circular ? coverSide / 2 : SGRRadiusArtworkValue();
+        if (circular) parts.cover.layer.cornerRadius = coverSide / 2;
         parts.cover.layer.cornerCurve = kCACornerCurveContinuous;
-        CGFloat textTop = coverSide + 8;
-        parts.title.frame = CGRectMake(2, textTop, size.width - 4, titleHeight);
-        parts.subtitle.frame = CGRectMake(2, textTop + titleHeight, size.width - 4, subtitleHeight);
+        CGFloat textTop = coverSide + 9;
+        parts.title.frame = CGRectMake(0, textTop, size.width, titleHeight);
+        parts.subtitle.frame = CGRectMake(0, textTop + titleHeight + 2, size.width, subtitleHeight);
         stagger(cell, parts);
     } else {
         CGFloat thumb = round(64 * SGRRowCoverScale());
         parts.cover.frame = CGRectMake(SGRSideMargin, (size.height - thumb) / 2, thumb, thumb);
-        parts.cover.layer.cornerRadius = circular ? thumb / 2 : SGRRadiusThumbValue();
+        if (circular) parts.cover.layer.cornerRadius = thumb / 2;
         parts.cover.layer.cornerCurve = kCACornerCurveContinuous;
         CGFloat textX = SGRSideMargin + thumb + kTextGap;
         CGFloat textTop = (size.height - titleHeight - subtitleHeight) / 2;
