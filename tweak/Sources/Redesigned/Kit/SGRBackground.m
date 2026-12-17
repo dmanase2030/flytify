@@ -355,6 +355,9 @@ static void clearOne(UIView *view) {
 static void clearPageBackgrounds(UIView *view, UIView *root, SGRBackgroundView *background,
                                  NSInteger depth) {
     if (depth > 10 || view == background) return;
+    // The search page's opaque backdrop (Search/SearchResults.x): clearing it
+    // lets the Browse tiles show through the recents again.
+    if ([view.accessibilityIdentifier isEqualToString:@"flytify.searchBackdrop"]) return;
     if ([view isKindOfClass:UICollectionViewCell.class]
         || [view isKindOfClass:UITableViewCell.class]) {
         clearOne(view);

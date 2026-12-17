@@ -41,6 +41,75 @@ static char kDecorKey, kLineKey, kCardKey, kContextKey;
 
 static __weak UITextField *sg_field;
 static __weak UIView *sg_page;
+static char kBackdropKey, kChromeAlphaKey, kChromeHiddenKey;
+
+// The full screen search sits over the Browse page. Its own containers are clear
+// (Spotify's, and the background changer's clearing when this page is a child of
+// Browse), so the category tiles and the Browse header showed through the recents,
+// reading as a second search bar and title under this page's own. An opaque
+// backdrop at the back of the page ends that: below a chosen background view where
+// one is installed (that view is opaque itself), backmost otherwise. The
+// background changer leaves it alone by identifier (Kit/SGRBackground.m).
+static void installBackdrop(UIView *page) {
+    if (!page) return;
+    if (![page.backgroundColor isEqual:UIColor.blackColor]) page.backgroundColor = UIColor.blackColor;
+    if (!page.opaque) page.opaque = YES;
+    UIView *backdrop = objc_getAssociatedObject(page, &kBackdropKey);
+    if (!backdrop) {
+        backdrop = [UIView new];
+        backdrop.backgroundColor = UIColor.blackColor;
+        backdrop.opaque = YES;
+        backdrop.userInteractionEnabled = NO;
+        backdrop.accessibilityElementsHidden = YES;
+        backdrop.accessibilityIdentifier = @"flytify.searchBackdrop";
+        backdrop.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        objc_setAssociatedObject(page, &kBackdropKey, backdrop, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (!CGRectEqualToRect(backdrop.frame, page.bounds)) backdrop.frame = page.bounds;
+    if (backdrop.superview == page) return;
+    UIView *background = nil;
+    for (UIView *sub in page.subviews) {
+        if ([NSStringFromClass(sub.class) containsString:@"SGRBackgroundView"]) background = sub;
+    }
+    if (background) [page insertSubview:backdrop belowSubview:background];
+    else [page insertSubview:backdrop atIndex:0];
+}
+
+// While the field is being typed in, the keyboard covers the tab bar and the now
+// playing card and clips what is left of them. Both are chrome over the page, so
+// they stand down for the keyboard and come back exactly as they were on resign
+// or when the page goes. Only views this hid are restored, and only while they
+// are still as this left them, so Spotify's own hiding is never undone.
+static void setChromeHidden(UIView *view, BOOL hidden, NSInteger depth) {
+    if (!view || depth > 6) return;
+    NSString *name = NSStringFromClass(view.class);
+    if ([name containsString:@"TabBarView"] || [name containsString:@"NowPlayingBarContainer"]
+        || [name containsString:@"NowPlayingBarView"]) {
+        if (hidden) {
+            if (!objc_getAssociatedObject(view, &kChromeHiddenKey)) {
+                objc_setAssociatedObject(view, &kChromeAlphaKey, @(view.alpha),
+                                         OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                objc_setAssociatedObject(view, &kChromeHiddenKey, @YES,
+                                         OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+                view.alpha = 0;
+                view.userInteractionEnabled = NO;
+            }
+        } else if (objc_getAssociatedObject(view, &kChromeHiddenKey)) {
+            NSNumber *alpha = objc_getAssociatedObject(view, &kChromeAlphaKey);
+            objc_setAssociatedObject(view, &kChromeHiddenKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            objc_setAssociatedObject(view, &kChromeAlphaKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            if (view.alpha == 0) view.alpha = alpha ? alpha.doubleValue : 1;
+            view.userInteractionEnabled = YES;
+        }
+        return;
+    }
+    for (UIView *sub in view.subviews.copy) setChromeHidden(sub, hidden, depth + 1);
+}
+
+static void chromeForKeyboard(BOOL hidden) {
+    UIWindow *window = sg_field.window ?: sg_page.window;
+    if (window) setChromeHidden(window, hidden, 0);
+}
 
 static void logOnce(NSString *what) {
     static NSMutableSet<NSString *> *logged;
@@ -87,7 +156,9 @@ static BOOL searchContext(UIView *cell) {
 }
 
 static BOOL recentsShowing(void) {
-    return sg_field && sg_field.text.length == 0;
+    // No field found yet is the page just opened, which is recents; taking the
+    // result look until the field is known flickered every row between the two.
+    return !sg_field || sg_field.text.length == 0;
 }
 
 #pragma mark - the typing field
@@ -100,6 +171,7 @@ static UIViewController *controllerOf(UIView *view) {
 }
 
 static BOOL isSearchField(UITextField *field) {
+    if (field == sg_field && field.window) return YES;
     CGSize size = field.bounds.size;
     if (!field.window || size.width < 200 || size.height < 30 || size.height > 64) return NO;
     NSString *placeholder = field.attributedPlaceholder.string ?: field.placeholder;
@@ -127,6 +199,7 @@ static void styleField(UITextField *field) {
                  NSStringFromClass(field.class), NSStringFromClass(sg_page.class),
                  field.attributedPlaceholder.string ?: field.placeholder ?: @""]);
     }
+    installBackdrop(sg_page);
     field.tintColor = SGRAccent();
     if (![field.textColor isEqual:SGRPrimary()]) field.textColor = SGRPrimary();
     // Spotify's own glass, where it draws some inside the field, keeps the shape; a plain field takes the
@@ -273,6 +346,10 @@ static void styleRow(UIView *cell) {
         hairline(cell, cell, 0, NO);
         return;
     }
+    // Rows can lay out before the field is found; the backdrop goes in with the
+    // first of them so Browse never shows through, even for the opening frames.
+    if (!sg_page) sg_page = controllerOf(listOf(cell) ?: cell).view;
+    installBackdrop(sg_page);
     UIView *row = SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey)
         ?: SGRFindByIdentifier(cell, @"Encore.ListRow", &kListRowKey);
     if (!row) {
@@ -298,6 +375,18 @@ static void styleRow(UIView *cell) {
     if (!title || (!cover && !subtitle)) {
         card(cell, NO);
         hairline(cell, row, 0, NO);
+        return;
+    }
+
+    // The heading and the clear row are not recents: no card under them, and an
+    // opaque cell so the pill never sits over a row showing through.
+    NSString *heading = title.text.lowercaseString;
+    if (!cover && ([heading containsString:@"clear"] || [heading containsString:@"recent searches"])) {
+        card(cell, NO);
+        hairline(cell, row, 0, NO);
+        cell.backgroundColor = UIColor.blackColor;
+        cell.opaque = YES;
+        if (![title.textColor isEqual:SGRPrimary()]) title.textColor = SGRPrimary();
         return;
     }
 
@@ -412,13 +501,23 @@ static void unstyle(UIView *cell) {
 
 - (void)didMoveToWindow {
     %orig;
+    if (!((UITextField *)self).window && (UITextField *)self == sg_field) chromeForKeyboard(NO);
     styleField((UITextField *)self);
 }
 
 - (BOOL)becomeFirstResponder {
     BOOL became = %orig;
-    if (became) styleField((UITextField *)self);
+    if (became) {
+        styleField((UITextField *)self);
+        if ((UITextField *)self == sg_field) chromeForKeyboard(YES);
+    }
     return became;
+}
+
+- (BOOL)resignFirstResponder {
+    BOOL resigned = %orig;
+    if (resigned && (UITextField *)self == sg_field) chromeForKeyboard(NO);
+    return resigned;
 }
 %end
 
