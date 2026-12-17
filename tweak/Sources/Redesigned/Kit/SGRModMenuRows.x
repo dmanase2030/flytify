@@ -95,6 +95,9 @@ static void styleRow(UIView *cell, UIView *content) {
             SGRStopAnimatedCover(imageView);
             SGRArtworkClearState(imageView);
         }
+        // Cleanup done once: a cell that stays non-row must not walk its
+        // subtree on every later layout (the permanent kWasRow hole).
+        objc_setAssociatedObject(cell, &kWasRowKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
         return;
     }
     objc_setAssociatedObject(cell, &kWasRowKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);

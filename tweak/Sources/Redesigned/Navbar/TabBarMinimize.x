@@ -125,6 +125,11 @@ static void scrolled(UIScrollView *scrollView) {
     sg_containerClass = NSClassFromString(@"_TtC23NavigationUI_TabBarImpl19TabBarContainerImpl");
     if (!sg_containerClass) return;
     %init;
+    // queue:nil (a mainQueue observer can deadlock at launch, AGENTS.md),
+    // then hop to main: the notification may post off the main thread and
+    // un-minimizing is UI work.
     [NSNotificationCenter.defaultCenter addObserverForName:SGPlayerTransitionNotification object:nil queue:nil
-                                                usingBlock:^(NSNotification *note) { SGRSetTabBarMinimized(NO, NO); }];
+                                                usingBlock:^(NSNotification *note) {
+        dispatch_async(dispatch_get_main_queue(), ^{ SGRSetTabBarMinimized(NO, NO); });
+    }];
 }
