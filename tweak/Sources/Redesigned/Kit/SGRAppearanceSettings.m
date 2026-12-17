@@ -8,6 +8,7 @@
 #import "SGRTokens.h"
 #import "SGRHaptics.h"
 #import "SGRBackground.h"
+#import "SGRSkeleton.h"
 #import "SGRAnimatedCover.h"
 #import "SGRArtwork.h"
 
@@ -965,6 +966,11 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
                                       SGRKeyGlassBlur, @[@"Light", @"Medium", @"Strong"], 1);
     glassBlur.choiceNotes = @[@"Clearer glass", @"As shipped", @"Frostier, text easier over art"];
     glassBlur.isNew = YES;
+    SGModRow *skeleton = SGSwitchRow(@"Loading skeleton",
+                                     @"Shimmer placeholders while Home, Library and Search load, and a clean empty state",
+                                     SGRKeyLoadingSkeleton);
+    skeleton.appliesAtOnce = YES;
+    skeleton.isNew = YES;
     SGModRow *animated = SGSwitchRow(@"Animated covers everywhere",
                                      @"The playing song's cover moves in the mini player and lists",
                                      SGRKeyAnimatedCoversEverywhere);
@@ -994,6 +1000,7 @@ NSArray<SGModRow *> *SGRAppearanceRows(void) {
         SGRBackgroundRow(),
         SGWithTile(fontSize, @"textformat", UIColor.systemPinkColor),
         SGWithTile(glassBlur, @"circle.lefthalf.filled", UIColor.systemPinkColor),
+        SGWithTile(skeleton, @"rectangle.stack", UIColor.systemPinkColor),
         SGWithTile(animated, @"play.rectangle.on.rectangle", UIColor.systemPinkColor),
         SGWithTile(haptics, @"hand.tap", UIColor.systemPinkColor),
         SGWithTile(strength, @"waveform", UIColor.systemPinkColor),

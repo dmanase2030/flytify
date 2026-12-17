@@ -18,6 +18,7 @@
 //     SGRRepaint.h   the areas the redesign keeps transparent when Spotify repaints them
 //     SGRAccent.h    the redesign's accent color; its AMOLED black is SGRAmoled.x, always on
 //     SGRHaptics.h   tap feedback for the redesign's buttons, rows and tab bar
+//     SGRSkeleton.h  loading skeletons and empty states over an empty list
 //     SGRArtwork.h   a cover at the size it is drawn: the largest copy Spotify serves, not the row thumbnail
 //     Settings/SGMarquee.h  a title that glides when it is too long, every layer's, imported here for the screens
 //
@@ -42,4 +43,5 @@
 #import "SGRArtwork.h"
 #import "SGRBackground.h"
 #import "SGRAnimatedCover.h"
+#import "SGRSkeleton.h"
 #import "Settings/SGMarquee.h"

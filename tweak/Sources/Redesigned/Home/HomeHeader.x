@@ -391,6 +391,8 @@ static void layoutHeader(UIViewController *page) {
                      view.bounds.size.width, view.bounds.size.height,
                      sg_header, sg_stack, sg_feed];
     BOOL same = [objc_getAssociatedObject(view, &kHeaderSigKey) isEqualToString:sig];
+    if (!sg_feed) findFeed(view);
+    SGRSkeletonWatch(view, sg_feed, @"home");
     if (same && sg_feed) return;
     objc_setAssociatedObject(view, &kHeaderSigKey, sig, OBJC_ASSOCIATION_COPY_NONATOMIC);
     SGBreadcrumbThrottled(@"home.header", 5);

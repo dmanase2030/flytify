@@ -167,6 +167,7 @@ static void layoutHeader(UIStackView *row) {
     if (!view || !findParts(view)) return;
     layoutHeader(sg_row);
     SGRSearchCloseGap(sg_list);
+    SGRSkeletonWatch(view, sg_list, @"search");
 }
 
 - (void)traitCollectionDidChange:(UITraitCollection *)previous {
