@@ -696,6 +696,19 @@ Redesigned:
                   dark-accent tile with a big heart, and the chosen filter chip solid in the accent with a dark or
                   white label by its lightness. Search tiles draw their art at the tile's size (Kit/SGRArtwork,
                   downsampled) under the scrim, their titles headline semibold, and result covers upgrade in place.
+                  Library style (spotifyglass.redesign.library.style, Apple Music-like until switched to Flytify,
+                  the Library page's row, applies at once): category rows -- Playlists, Artists, Albums, Songs,
+                  Downloaded, SF icons and chevrons, hairlines between -- over a Recently Added heading and the
+                  two-column grid, covers at a 10pt radius and left exactly Spotify's own playlist and album art,
+                  never redrawn as title cards, Liked Songs keeping its heart tile. A category tap presses
+                  Spotify's own filter chip where one carries the name (the chips stay in the header, chosen one
+                  solid in the accent) and otherwise opens the collection URI the tab presets route to; the chosen
+                  category reads in the accent. The header keeps Spotify's plus (create), search and the avatar,
+                  with the grid/list toggle and a categories edit button before them: edit mode shows check circles
+                  toggling which categories stand and drag handles reordering them, order and hidden set persisted
+                  (spotifyglass.redesign.library.categories.order / .hidden), a check for Done. Recently Added is
+                  the heading over Spotify's own list in Spotify's own sort -- the sort row still governs the order.
+                  Flytify style keeps the shortcut row instead.
                   Loading skeletons (Kit/SGRSkeleton, Appearance > Loading skeleton, spotifyglass.redesign.loadingSkeleton,
                   on until switched off, applies at once): while Home, Library or Search's list is still empty past a
                   short grace, the shape of the screen stands in its place -- shelf cards, grid cards or browse tiles
