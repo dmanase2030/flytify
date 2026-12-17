@@ -1,8 +1,13 @@
-// Onboarding: the first-launch setup over Home, five skippable steps in flat black (Tour.m):
-// Welcome, Pick your look (the redesign, offered first on iOS 26, or Spotify's own look, and a No ads
-// switch that turns Hide ads, Hide upsells and Spoof Premium on together; off leaves them alone),
-// Make it yours (theme, accent and lyrics text style under a live preview), Lock screen & player
-// (artwork look, New background each song), and a Done summary ending in the restart offer. Skip on
+// Onboarding: the first-launch setup over Home (Tour.m, SGSavedSongs.m). A loading screen of
+// the user's own saved-song covers (tap to skip, about two seconds at most), then five
+// skippable steps in flat black built around each user's saved and most-played songs
+// (harvested in-app: playing/last track, Home pins, Listening stats tops, Home shelf covers;
+// sample set only for an empty library): Welcome, Pick your look (the redesign, offered first
+// on iOS 26, or Spotify's own look, Top edge, and a No ads switch that turns Hide ads, Hide
+// upsells and Spoof Premium on together; off leaves them alone), Make it yours (theme, accent
+// and automatic accent, background, cover style, font and lyrics text style under a live
+// preview of their top song), Player & lock screen (mini player style, artwork look, New
+// background each song), and a Done summary ending in the restart offer. Skip on
 // every step and swipe-down both mark it seen and keep only the picks already made. An install that
 // already had the welcome tour never sees it. After an update instead, a What's new sheet lists what
 // the version brought. The Mod page offers Replay setup and What's new again.

@@ -9,6 +9,11 @@
 #import "Redesigned/Lyrics/LyricsLook.h"
 #import "Redesigned/Player/Player.h"
 #import "Shared/AnimatedArtwork/AnimatedArtwork.h"
+#import "SGSavedSongs.h"
+#import "Redesigned/Kit/SGRBackground.h"
+#import "Redesigned/Kit/SGRArtwork.h"
+#import "Redesigned/NowPlayingBar/NowPlayingBar.h"
+#import "Shared/Fonts/Fonts.h"
 
 static const CGFloat kMargin = 24;
 static const CGFloat kCardRadius = 22;
@@ -434,6 +439,17 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
     UILabel *_lockLyric, *_lockStyle;
     // Done
     UIStackView *_summary;
+    // V2: the user's own songs, harvested at open, and the loading screen over step one
+    NSArray<SGSetupSong *> *_songs;
+    UIView *_loading;
+    NSArray<UIView *> *_eqBars;
+    UIView *_loadingBar;
+    BOOL _loadingDone;
+    // V2 picks
+    NSArray<UIButton *> *_topEdgeChips, *_backgroundChips, *_coverChips, *_fontChips, *_barChips;
+    UISwitch *_autoAccent;
+    BOOL _fontChanged, _topEdgeChanged;
+    UIImageView *_previewCoverImage, *_lockCoverImage;
 }
 
 - (instancetype)init {
@@ -450,6 +466,9 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
     if (_accent < 0) _accent = SGSpotifyGreen;
     _design = SGInt(SGKeyLockScreenLyricsDesign, 0);
     _shuffleWas = SGFlag(SGRKeyPlayerBackgroundShuffle, NO);
+    // The user's own saved and most-played songs, harvested once here (bounded, guarded);
+    // every preview below is built around them, sample set only for an empty library.
+    _songs = SGSetupSongsHarvest(SGTopController().view);
     return self;
 }
 
@@ -553,6 +572,46 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
 
 #pragma mark steps
 
+- (SGSetupSong *)topSong {
+    return _songs.firstObject;
+}
+
+- (NSString *)songLine:(SGSetupSong *)song {
+    if (!song) return @"";
+    return song.album.length ? [NSString stringWithFormat:@"%@ \u00b7 %@", song.artist, song.album]
+                             : song.artist;
+}
+
+// A cover view for a song at a size, rounded, filled async with identity checks.
+- (UIImageView *)coverView:(SGSetupSong *)song size:(CGFloat)size radius:(CGFloat)radius {
+    UIImageView *cover = [UIImageView new];
+    cover.contentMode = UIViewContentModeScaleAspectFill;
+    cover.clipsToBounds = YES;
+    cover.layer.cornerRadius = radius;
+    cover.layer.cornerCurve = kCACornerCurveContinuous;
+    cover.backgroundColor = [UIColor colorWithWhite:0.11 alpha:1];
+    [cover.widthAnchor constraintEqualToConstant:size].active = YES;
+    [cover.heightAnchor constraintEqualToConstant:size].active = YES;
+    SGSetupSongCover(song, cover, size);
+    return cover;
+}
+
+// One of the user's songs as a row: cover, title, artist line.
+- (UIStackView *)songRow:(SGSetupSong *)song {
+    UILabel *title = setupLabel(song.title, 15, UIFontWeightSemibold, UIColor.whiteColor);
+    title.numberOfLines = 1;
+    UILabel *artist = setupLabel([self songLine:song], 13, UIFontWeightRegular, SGGrey());
+    artist.numberOfLines = 1;
+    UIStackView *text = [[UIStackView alloc] initWithArrangedSubviews:@[title, artist]];
+    text.axis = UILayoutConstraintAxisVertical;
+    text.spacing = 2;
+    [text setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
+    UIStackView *row = [[UIStackView alloc] initWithArrangedSubviews:@[[self coverView:song size:44 radius:8], text]];
+    row.alignment = UIStackViewAlignmentCenter;
+    row.spacing = 12;
+    return row;
+}
+
 - (NSArray<UIView *> *)welcomeStep {
     _logo = [SGTourLogo new];
     _logo.translatesAutoresizingMaskIntoConstraints = NO;
@@ -563,18 +622,36 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
 
     UILabel *heading = setupHeading(@"Spotify,\nin glass.");
     heading.textAlignment = NSTextAlignmentCenter;
-    UILabel *sub = setupLabel(@"Word-by-word lyrics, a player that moves, and your plan badge finally says Flytify.",
+    UILabel *sub = setupLabel(@"The Redesigned UI, lyrics that sing along, and a setup built around your own songs.",
                               14, UIFontWeightRegular, SGGrey());
     sub.textAlignment = NSTextAlignmentCenter;
 
     UIView *account = setupCard(@[cardRow(@"person.crop.circle", @"Your account stays yours",
                                           @"Same songs, same plan. Flytify changes the look, not your subscription.", nil)], 0);
+    SGSetupSong *top = [self topSong];
+    UILabel *planTitle = setupLabel(@"Your plan", 15, UIFontWeightRegular, UIColor.whiteColor);
+    [planTitle setContentHuggingPriority:UILayoutPriorityDefaultLow - 1 forAxis:UILayoutConstraintAxisHorizontal];
+    UILabel *planPill = setupLabel(@"Flytify", 13, UIFontWeightSemibold, UIColor.blackColor);
+    planPill.textAlignment = NSTextAlignmentCenter;
+    planPill.backgroundColor = [UIColor colorWithWhite:0.85 alpha:1];
+    planPill.layer.cornerRadius = 7;
+    planPill.layer.masksToBounds = YES;
+    [planPill.widthAnchor constraintEqualToConstant:68].active = YES;
+    [planPill.heightAnchor constraintEqualToConstant:24].active = YES;
+    UIStackView *planRow = [[UIStackView alloc] initWithArrangedSubviews:@[planTitle, planPill]];
+    planRow.alignment = UIStackViewAlignmentCenter;
+    UIView *saved = setupCard(@[
+        setupSectionTitle(top.sample ? @"YOUR SAVED SONGS \u00b7 EXAMPLE SHOWN" : @"YOUR SAVED SONGS"),
+        [self songRow:top],
+        planRow,
+        setupLabel(@"Same songs, same plan \u2014 only the look changes.", 13, UIFontWeightRegular, SGGrey()),
+    ], 12);
     UIView *features = setupCard(@[
         cardRow(@"quote.bubble", @"Lyrics, word by word", @"Each word lights up as it is sung. Tap a line to jump there.", nil),
         cardRow(@"lock.iphone", @"Lyrics on the lock screen", @"The line being sung becomes the artwork, in a look you pick.", nil),
         cardRow(@"chart.bar", @"Listening stats", @"What you played this month, kept on the phone.", nil),
     ], 16);
-    return @[strip, setupEyebrow(@"FLYTIFY"), heading, sub, account, features];
+    return @[strip, setupEyebrow(@"FLYTIFY"), heading, sub, saved, account, features];
 }
 
 - (NSArray<UIView *> *)lookStep {
@@ -611,9 +688,22 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
     adsNote.layoutMargins = UIEdgeInsetsMake(4, 4, 0, 4);
     adsNote.layoutMarginsRelativeArrangement = YES;
 
-    UILabel *sub = setupLabel(@"You can switch anytime in Mod Settings.", 14, UIFontWeightRegular, SGGrey());
+    UILabel *sub = setupLabel(@"Two ways in, both built around your saved and most-played songs. Flip it anytime in Mod Settings.",
+                              14, UIFontWeightRegular, SGGrey());
     [self updateNote];
-    return @[setupEyebrow(@"STEP 1"), setupHeading(@"Pick your look"), sub, _redesigned, _legacy, _note, _adsCard, adsNote];
+    NSMutableArray<UIView *> *topRows = [NSMutableArray arrayWithObject:
+        setupSectionTitle([self topSong].sample ? @"YOUR TOP SONGS \u00b7 EXAMPLE SHOWN" : @"YOUR TOP SONGS")];
+    for (NSUInteger i = 0; i < MIN(_songs.count, (NSUInteger)3); i++) [topRows addObject:[self songRow:_songs[i]]];
+    UIView *topCard = setupCard(topRows, 12);
+    NSMutableArray<UIButton *> *edges = [NSMutableArray array];
+    NSArray<NSString *> *edgeNames = @[@"Blur", @"Solid", @"Off"];
+    for (NSUInteger i = 0; i < edgeNames.count; i++)
+        [edges addObject:[self chip:edgeNames[i] tag:(NSInteger)i action:@selector(topEdgePicked:)]];
+    _topEdgeChips = edges;
+    [self styleChips:_topEdgeChips selected:SGInt(SGRKeyTopEdge, 0)];
+    return @[setupEyebrow(@"STEP 1"), setupHeading(@"Pick your look"), sub, topCard, _redesigned, _legacy, _note,
+             setupSectionTitle(@"TOP EDGE \u00b7 UNDER THE STATUS BAR"), [self chipRows:_topEdgeChips],
+             _adsCard, adsNote];
 }
 
 // The live preview pinned over Make it yours: cover, song, progress and the sung line, all
@@ -622,14 +712,25 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
     _previewCover = [UIView new];
     _previewCover.layer.cornerRadius = 12;
     _previewCover.layer.cornerCurve = kCACornerCurveContinuous;
+    _previewCoverImage = [self coverView:[self topSong] size:56 radius:12];
+    _previewCoverImage.translatesAutoresizingMaskIntoConstraints = NO;
+    [_previewCover addSubview:_previewCoverImage];
+    [NSLayoutConstraint activateConstraints:@[
+        [_previewCoverImage.topAnchor constraintEqualToAnchor:_previewCover.topAnchor],
+        [_previewCoverImage.bottomAnchor constraintEqualToAnchor:_previewCover.bottomAnchor],
+        [_previewCoverImage.leadingAnchor constraintEqualToAnchor:_previewCover.leadingAnchor],
+        [_previewCoverImage.trailingAnchor constraintEqualToAnchor:_previewCover.trailingAnchor],
+    ]];
     UIImageView *glyph = SGSymbolView(@"play.fill", 13, UIImageSymbolWeightBold, 34);
     glyph.tintColor = UIColor.whiteColor;
     glyph.frame = CGRectMake(1, 0, 34, 34);
     _previewPlay = [UIView new];
     _previewPlay.layer.cornerRadius = 17;
     [_previewPlay addSubview:glyph];
-    UILabel *title = setupLabel(@"No One Noticed", 16, UIFontWeightSemibold, UIColor.whiteColor);
-    UILabel *artist = setupLabel(@"The Marías", 13, UIFontWeightRegular, SGGrey());
+    UILabel *title = setupLabel([self topSong].title ?: @"Your top song", 16, UIFontWeightSemibold, UIColor.whiteColor);
+    title.numberOfLines = 1;
+    UILabel *artist = setupLabel([self songLine:[self topSong]], 13, UIFontWeightRegular, SGGrey());
+    artist.numberOfLines = 1;
     UIStackView *text = [[UIStackView alloc] initWithArrangedSubviews:@[title, artist]];
     text.axis = UILayoutConstraintAxisVertical;
     text.spacing = 2;
@@ -656,7 +757,7 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
         [_previewProgress.leadingAnchor constraintEqualToAnchor:bar.leadingAnchor],
         [_previewProgress.widthAnchor constraintEqualToAnchor:bar.widthAnchor multiplier:0.38],
     ]];
-    _previewLyric = setupLabel(@"No one noticed the way you look", 17, UIFontWeightBold, UIColor.whiteColor);
+    _previewLyric = setupLabel([self topSong].title ?: @"Your top song", 17, UIFontWeightBold, UIColor.whiteColor);
     _previewLyric.textAlignment = NSTextAlignmentCenter;
     return setupCard(@[top, bar, _previewLyric], 14);
 }
@@ -714,11 +815,47 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
         [styles addObject:[self chip:styleNames[i] tag:(NSInteger)i action:@selector(stylePicked:)]];
     _styleChips = styles;
 
-    UILabel *sub = setupLabel(@"Theme, accent and lyrics style. The preview follows as you pick; the full look lands after a restart.",
+    _autoAccent = [UISwitch new];
+    _autoAccent.onTintColor = setupPink();
+    _autoAccent.on = SGFlag(SGRKeyPlayerFollowsCover, NO);
+    [_autoAccent addTarget:self action:@selector(autoAccentChanged) forControlEvents:UIControlEventValueChanged];
+    UIView *autoCard = setupCard(@[cardRow(@"eyedropper", @"Automatic accent",
+                                           @"Pull the color from the cover.", _autoAccent)], 0);
+
+    NSMutableArray<UIButton *> *backgrounds = [NSMutableArray array];
+    NSArray<NSString *> *backgroundNames = @[@"Black", @"Pink / black", @"Ice", @"Cover blur"];
+    for (NSUInteger i = 0; i < backgroundNames.count; i++)
+        [backgrounds addObject:[self chip:backgroundNames[i] tag:(NSInteger)i action:@selector(backgroundPicked:)]];
+    _backgroundChips = backgrounds;
+    NSInteger backgroundPick = SGRBackgroundKindNow() == SGRBackgroundCover ? 3
+        : SGRBackgroundKindNow() == SGRBackgroundGradient
+            ? (SGInt(SGRKeyBackgroundGradient, 0) == 1 ? 2 : 1) : 0;
+    [self styleChips:_backgroundChips selected:backgroundPick];
+
+    NSMutableArray<UIButton *> *covers = [NSMutableArray array];
+    NSArray<NSString *> *coverNames = @[@"Rounded", @"Square", @"Circle", @"Bordered"];
+    for (NSUInteger i = 0; i < coverNames.count; i++)
+        [covers addObject:[self chip:coverNames[i] tag:(NSInteger)i action:@selector(coverStylePicked:)]];
+    _coverChips = covers;
+    NSInteger coverPick = SGRArtworkStyle();
+    [self styleChips:_coverChips selected:coverPick >= 0 && coverPick <= 3 ? coverPick : 0];
+
+    NSMutableArray<UIButton *> *fonts = [NSMutableArray array];
+    NSArray<NSString *> *fontNames = @[@"Default", @"Minecraft", @"Rounded", @"Mono"];
+    static const NSInteger fontValues[] = {SGAppFontSpotify, SGAppFontMinecraft, SGAppFontRounded, SGAppFontMono};
+    for (NSUInteger i = 0; i < fontNames.count; i++)
+        [fonts addObject:[self chip:fontNames[i] tag:fontValues[i] action:@selector(fontPicked:)]];
+    _fontChips = fonts;
+    [self styleChips:_fontChips selected:SGAppFontChosen()];
+
+    UILabel *sub = setupLabel(@"The preview follows every pick, live \u2014 on your top song, not a stock track.",
                               14, UIFontWeightRegular, SGGrey());
     NSArray<UIView *> *step = @[setupEyebrow(@"STEP 2"), setupHeading(@"Make it yours"), sub, [self previewCard],
                                 setupSectionTitle(@"THEME"), [self chipRows:_themeChips],
-                                setupSectionTitle(@"ACCENT"), dotRow,
+                                setupSectionTitle(@"ACCENT COLOR"), dotRow, autoCard,
+                                setupSectionTitle(@"BACKGROUND"), [self chipRows:_backgroundChips],
+                                setupSectionTitle(@"COVER STYLE"), [self chipRows:_coverChips],
+                                setupSectionTitle(@"FONT"), [self chipRows:_fontChips],
                                 setupSectionTitle(@"LYRICS TEXT STYLE"), [self chipRows:_styleChips]];
     [self refreshPreview];
     return step;
@@ -728,6 +865,7 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
     static NSString *const names[] = {@"Classic", @"Vinyl", @"Poster", @"Polaroid", @"Messages"};
     _lockStyle.text = names[MAX(0, MIN(_design, 4))];
     _lockCover.layer.cornerRadius = _design == 1 ? 44 : 12;   // Vinyl is the record's label
+    _lockCoverImage.layer.cornerRadius = _design == 1 ? 44 : 12;
     _lockCover.backgroundColor = _design == 3 ? UIColor.whiteColor : [setupPink() colorWithAlphaComponent:0.55];
     _lockLyric.font = [UIFont systemFontOfSize:_design == 2 ? 22 : 16 weight:UIFontWeightBold];
     [self styleChips:_designChips selected:_design];
@@ -738,11 +876,21 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
     time.textAlignment = NSTextAlignmentCenter;
     _lockCover = [UIView new];
     _lockCover.layer.cornerCurve = kCACornerCurveContinuous;
+    _lockCover.clipsToBounds = YES;
+    _lockCoverImage = [self coverView:[self topSong] size:88 radius:12];
+    _lockCoverImage.translatesAutoresizingMaskIntoConstraints = NO;
+    [_lockCover addSubview:_lockCoverImage];
+    [NSLayoutConstraint activateConstraints:@[
+        [_lockCoverImage.topAnchor constraintEqualToAnchor:_lockCover.topAnchor],
+        [_lockCoverImage.bottomAnchor constraintEqualToAnchor:_lockCover.bottomAnchor],
+        [_lockCoverImage.leadingAnchor constraintEqualToAnchor:_lockCover.leadingAnchor],
+        [_lockCoverImage.trailingAnchor constraintEqualToAnchor:_lockCover.trailingAnchor],
+    ]];
     [_lockCover.widthAnchor constraintEqualToConstant:88].active = YES;
     [_lockCover.heightAnchor constraintEqualToConstant:88].active = YES;
     UIStackView *coverStrip = [[UIStackView alloc] initWithArrangedSubviews:@[_lockCover]];
     coverStrip.alignment = UIStackViewAlignmentCenter;
-    _lockLyric = setupLabel(@"No one noticed the way you look", 16, UIFontWeightBold, UIColor.whiteColor);
+    _lockLyric = setupLabel([self topSong].title ?: @"Your top song", 16, UIFontWeightBold, UIColor.whiteColor);
     _lockLyric.textAlignment = NSTextAlignmentCenter;
     _lockStyle = setupLabel(@"Classic", 12, UIFontWeightSemibold, SGGrey());
     _lockStyle.textAlignment = NSTextAlignmentCenter;
@@ -762,17 +910,25 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
                                               @"Still, Colors, Fluid, Animated and Visualizer take turns. Your own pick stays saved underneath.",
                                               _shuffle)], 0);
 
-    UILabel *sub = setupLabel(@"How the sung line is set over the cover, and what plays behind the player.",
+    NSMutableArray<UIButton *> *bars = [NSMutableArray array];
+    NSArray<NSString *> *barNames = @[@"Glass", @"Cover blur", @"Solid black", @"Accent tint", @"Minimal", @"Card"];
+    for (NSUInteger i = 0; i < barNames.count; i++)
+        [bars addObject:[self chip:barNames[i] tag:(NSInteger)i action:@selector(barStylePicked:)]];
+    _barChips = bars;
+    [self styleChips:_barChips selected:SGInt(SGRKeyBarStyle, 0)];
+
+    UILabel *sub = setupLabel(@"The bar you see all day, and the cover you see when the phone is locked.",
                               14, UIFontWeightRegular, SGGrey());
     NSMutableArray<UIView *> *step = [NSMutableArray arrayWithObjects:setupEyebrow(@"STEP 3"),
-                                      setupHeading(@"Lock screen & player"), sub, lockCard,
+                                      setupHeading(@"Player & lock screen"), sub, lockCard,
                                       setupSectionTitle(@"ARTWORK LOOK"), [self chipRows:_designChips], nil];
     if (@available(iOS 26.0, *)) {
     } else {
         [step addObject:setupLabel(@"Full-screen lock screen artwork needs iOS 26; the look is saved for then.",
                                    13, UIFontWeightRegular, SGGrey())];
     }
-    [step addObjectsFromArray:@[setupSectionTitle(@"PLAYER"), shuffleCard]];
+    [step addObjectsFromArray:@[setupSectionTitle(@"MINI PLAYER STYLE"), [self chipRows:_barChips],
+                                setupSectionTitle(@"PLAYER"), shuffleCard]];
     [self refreshLockPreview];
     return step;
 }
@@ -807,7 +963,7 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
 
     UILabel *heading = setupHeading(@"You're in.");
     heading.textAlignment = NSTextAlignmentCenter;
-    UILabel *sub = setupLabel(self.needsRestart ? @"Restart Spotify once and it all applies."
+    UILabel *sub = setupLabel(self.needsRestart ? @"Some picks land after a restart. Restart Spotify once and it all applies."
                                                 : @"Everything is set. Hold Home to open settings anytime.",
                               14, UIFontWeightRegular, SGGrey());
     sub.textAlignment = NSTextAlignmentCenter;
@@ -824,8 +980,27 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
         [self summaryRow:@"quote.bubble" color:UIColor.systemPurpleColor title:@"Lyrics Text style"
                    value:SGRLyricsTextStyleNames()[(NSUInteger)MAX(0, MIN(SGRLyricsTextStyleNow(), 6))]],
     ], 14)];
+    static NSString *const edges[] = {@"Blur", @"Solid", @"Off"};
+    static NSString *const coverStyles[] = {@"Rounded", @"Square", @"Circle", @"Bordered", @"Minimal"};
+    static NSString *const barStyles[] = {@"Glass", @"Cover blur", @"Solid black", @"Accent tint", @"Minimal", @"Card"};
+    NSString *backgroundName = SGRBackgroundKindNow() == SGRBackgroundCover ? @"Cover blur"
+        : SGRBackgroundKindNow() == SGRBackgroundGradient
+            ? SGRBackgroundGradientNames()[(NSUInteger)MAX(0, MIN(SGInt(SGRKeyBackgroundGradient, 0), 5))]
+        : SGRBackgroundKindNow() == SGRBackgroundNone ? @"Black" : @"Custom";
+    NSString *fontName = SGAppFontChosen() == SGAppFontMinecraft ? @"Minecraft"
+        : SGAppFontChosen() == SGAppFontRounded ? @"Rounded"
+        : SGAppFontChosen() == SGAppFontMono ? @"Mono"
+        : SGAppFontChosen() == SGAppFontSpotify ? @"Default" : @"Custom";
     [_summary addArrangedSubview:setupSectionTitle(@"SCREENS")];
     [_summary addArrangedSubview:setupCard(@[
+        [self summaryRow:@"rectangle.topthird.inset.filled" color:UIColor.systemGrayColor title:@"Top edge"
+                   value:edges[MAX(0, MIN(SGInt(SGRKeyTopEdge, 0), 2))]],
+        [self summaryRow:@"photo.on.rectangle.angled" color:setupPink() title:@"Background" value:backgroundName],
+        [self summaryRow:@"square.on.square" color:UIColor.systemOrangeColor title:@"Cover style"
+                   value:coverStyles[MAX(0, MIN(SGRArtworkStyle(), 4))]],
+        [self summaryRow:@"textformat" color:UIColor.systemPurpleColor title:@"Font" value:fontName],
+        [self summaryRow:@"play.rectangle.fill" color:UIColor.systemTealColor title:@"Mini player style"
+                   value:barStyles[MAX(0, MIN(SGInt(SGRKeyBarStyle, 0), 5))]],
         [self summaryRow:@"lock.iphone" color:UIColor.systemBlueColor title:@"Artwork look" value:designs[MAX(0, MIN(_design, 4))]],
         [self summaryRow:@"shuffle" color:UIColor.systemTealColor title:@"New background each song" value:_shuffle.on ? @"On" : @"Off"],
         [self summaryRow:@"speaker.slash" color:UIColor.systemRedColor title:@"No ads" value:_ads.on ? @"On" : @"Off"],
@@ -931,14 +1106,182 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
         [_footer.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-8],
     ]];
     [self showStep:0 animated:NO];
+    [self buildLoading];
 }
 
 - (void)viewDidAppear:(BOOL)animated {
     [super viewDidAppear:animated];
+    if (!_loadingDone) {
+        // Loading holds about two seconds at most, tap skips it, and nothing waits on the
+        // network: covers already harvested draw at once, the rest crossfade in or not.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.8 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{ [self finishLoading]; });
+    }
     if (_landed || !_logo) return;
     _landed = YES;
     [_logo prepare];
     [_logo landThen:nil];
+}
+
+// The loading screen over step one: the user's covers as a mosaic under a scrim, the
+// wordmark, equalizer bars in the accent, a shimmer progress line, tap to skip.
+- (void)buildLoading {
+    _loading = [UIView new];
+    _loading.backgroundColor = UIColor.blackColor;
+    _loading.translatesAutoresizingMaskIntoConstraints = NO;
+    [self.view addSubview:_loading];
+    [NSLayoutConstraint activateConstraints:@[
+        [_loading.topAnchor constraintEqualToAnchor:self.view.topAnchor],
+        [_loading.bottomAnchor constraintEqualToAnchor:self.view.bottomAnchor],
+        [_loading.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+        [_loading.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+    ]];
+
+    NSArray<UIImage *> *covers = SGSetupMosaicCovers(SGTopController().view, _songs);
+    UIStackView *mosaic = [UIStackView new];
+    mosaic.axis = UILayoutConstraintAxisVertical;
+    mosaic.spacing = 3;
+    mosaic.translatesAutoresizingMaskIntoConstraints = NO;
+    [_loading addSubview:mosaic];
+    [NSLayoutConstraint activateConstraints:@[
+        [mosaic.topAnchor constraintEqualToAnchor:_loading.topAnchor],
+        [mosaic.leadingAnchor constraintEqualToAnchor:_loading.leadingAnchor],
+        [mosaic.trailingAnchor constraintEqualToAnchor:_loading.trailingAnchor],
+    ]];
+    for (NSUInteger rowIndex = 0; rowIndex < 4; rowIndex++) {
+        UIStackView *row = [UIStackView new];
+        row.spacing = 3;
+        row.distribution = UIStackViewDistributionFillEqually;
+        for (NSUInteger column = 0; column < 4; column++) {
+            NSUInteger index = rowIndex * 4 + column;
+            SGSetupSong *song = _songs.count ? _songs[index % _songs.count] : nil;
+            UIImageView *tile = [UIImageView new];
+            tile.contentMode = UIViewContentModeScaleAspectFill;
+            tile.clipsToBounds = YES;
+            tile.backgroundColor = [UIColor colorWithWhite:0.11 alpha:1];
+            [tile.heightAnchor constraintEqualToAnchor:tile.widthAnchor].active = YES;
+            if (covers.count) tile.image = covers[index % covers.count];
+            else SGSetupSongCover(song, tile, 120);
+            tile.alpha = 0;
+            [row addArrangedSubview:tile];
+            [UIView animateWithDuration:0.6 delay:index * 0.04 options:UIViewAnimationOptionAllowUserInteraction
+                             animations:^{ tile.alpha = 1; } completion:nil];
+        }
+        [mosaic addArrangedSubview:row];
+    }
+    UIView *scrim = [UIView new];
+    scrim.backgroundColor = [UIColor colorWithWhite:0 alpha:0.84];
+    scrim.translatesAutoresizingMaskIntoConstraints = NO;
+    [_loading addSubview:scrim];
+    [NSLayoutConstraint activateConstraints:@[
+        [scrim.topAnchor constraintEqualToAnchor:_loading.topAnchor],
+        [scrim.bottomAnchor constraintEqualToAnchor:_loading.bottomAnchor],
+        [scrim.leadingAnchor constraintEqualToAnchor:_loading.leadingAnchor],
+        [scrim.trailingAnchor constraintEqualToAnchor:_loading.trailingAnchor],
+    ]];
+
+    SGTourLogo *logo = [SGTourLogo new];
+    logo.translatesAutoresizingMaskIntoConstraints = NO;
+    [logo.widthAnchor constraintEqualToConstant:76].active = YES;
+    [logo.heightAnchor constraintEqualToConstant:76].active = YES;
+    UILabel *wordmark = setupLabel(@"Flytify", 30, UIFontWeightBold, UIColor.whiteColor);
+    wordmark.textAlignment = NSTextAlignmentCenter;
+    UILabel *tagline = setupLabel(@"Spotify, in glass.", 14, UIFontWeightRegular, SGGrey());
+    tagline.textAlignment = NSTextAlignmentCenter;
+
+    UIStackView *eq = [UIStackView new];
+    eq.spacing = 5;
+    eq.alignment = UIStackViewAlignmentCenter;
+    NSMutableArray<UIView *> *bars = [NSMutableArray array];
+    for (NSUInteger i = 0; i < 5; i++) {
+        UIView *bar = [UIView new];
+        bar.backgroundColor = setupPink();
+        bar.layer.cornerRadius = 3;
+        [bar.widthAnchor constraintEqualToConstant:6].active = YES;
+        [bar.heightAnchor constraintEqualToConstant:26].active = YES;
+        [bars addObject:bar];
+        [eq addArrangedSubview:bar];
+    }
+    _eqBars = bars;
+
+    UILabel *loading = setupLabel(@"Loading your saved songs", 16, UIFontWeightSemibold, UIColor.whiteColor);
+    loading.textAlignment = NSTextAlignmentCenter;
+    UILabel *sub = setupLabel(@"These covers come from your library \u2014 the songs you've saved and played most.",
+                              13, UIFontWeightRegular, SGGrey());
+    sub.textAlignment = NSTextAlignmentCenter;
+    UIView *track = [UIView new];
+    track.backgroundColor = [UIColor colorWithWhite:1 alpha:0.16];
+    track.layer.cornerRadius = 2;
+    track.clipsToBounds = YES;
+    [track.heightAnchor constraintEqualToConstant:4].active = YES;
+    _loadingBar = [UIView new];
+    _loadingBar.backgroundColor = setupPink();
+    _loadingBar.layer.cornerRadius = 2;
+    _loadingBar.translatesAutoresizingMaskIntoConstraints = NO;
+    [track addSubview:_loadingBar];
+    [NSLayoutConstraint activateConstraints:@[
+        [_loadingBar.topAnchor constraintEqualToAnchor:track.topAnchor],
+        [_loadingBar.bottomAnchor constraintEqualToAnchor:track.bottomAnchor],
+        [_loadingBar.leadingAnchor constraintEqualToAnchor:track.leadingAnchor],
+        [_loadingBar.widthAnchor constraintEqualToConstant:0],
+    ]];
+    UILabel *skip = setupLabel(@"Tap to skip", 13, UIFontWeightRegular, SGGrey());
+    skip.textAlignment = NSTextAlignmentCenter;
+
+    UIStackView *column = [[UIStackView alloc] initWithArrangedSubviews:
+        @[logo, wordmark, tagline, eq, loading, sub, track, skip]];
+    column.axis = UILayoutConstraintAxisVertical;
+    column.alignment = UIStackViewAlignmentCenter;
+    column.spacing = 14;
+    column.translatesAutoresizingMaskIntoConstraints = NO;
+    [_loading addSubview:column];
+    [NSLayoutConstraint activateConstraints:@[
+        [column.centerYAnchor constraintEqualToAnchor:_loading.centerYAnchor],
+        [column.leadingAnchor constraintEqualToAnchor:_loading.leadingAnchor constant:32],
+        [column.trailingAnchor constraintEqualToAnchor:_loading.trailingAnchor constant:-32],
+        [track.widthAnchor constraintEqualToAnchor:column.widthAnchor],
+    ]];
+    [_loading addGestureRecognizer:[[UITapGestureRecognizer alloc] initWithTarget:self
+                                                                           action:@selector(finishLoading)]];
+    _loading.isAccessibilityElement = YES;
+    _loading.accessibilityLabel = @"Loading your saved songs. Tap to skip.";
+    _loading.accessibilityTraits = UIAccessibilityTraitButton;
+
+    if (!UIAccessibilityIsReduceMotionEnabled()) {
+        for (NSUInteger i = 0; i < _eqBars.count; i++) {
+            UIView *bar = _eqBars[i];
+            [UIView animateWithDuration:0.45 + i * 0.07 delay:i * 0.09
+                                options:UIViewAnimationOptionAutoreverse | UIViewAnimationOptionRepeat |
+                                        UIViewAnimationOptionAllowUserInteraction
+                             animations:^{ bar.transform = CGAffineTransformMakeScale(1, 0.35); }
+                             completion:nil];
+        }
+    }
+    [self.view layoutIfNeeded];
+    [UIView animateWithDuration:1.6 delay:0 options:UIViewAnimationOptionCurveEaseInOut
+                     animations:^{
+                         for (NSLayoutConstraint *constraint in self->_loadingBar.superview.constraints) {
+                             if (constraint.firstItem == self->_loadingBar &&
+                                 constraint.firstAttribute == NSLayoutAttributeWidth)
+                                 constraint.constant = self->_loadingBar.superview.bounds.size.width;
+                         }
+                         [self->_loading layoutIfNeeded];
+                     } completion:nil];
+    [logo prepare];
+    [logo landThen:nil];
+}
+
+- (void)finishLoading {
+    if (_loadingDone) return;
+    _loadingDone = YES;
+    UIView *loading = _loading;
+    [UIView animateWithDuration:0.45 animations:^{
+        loading.alpha = 0;
+        loading.transform = CGAffineTransformMakeScale(1.04, 1.04);
+    } completion:^(BOOL finished) {
+        [loading removeFromSuperview];
+    }];
+    _loading = nil;
 }
 
 - (NSArray<UIView *> *)stepViews:(NSInteger)step {
@@ -998,7 +1341,7 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
 - (BOOL)needsRestart {
     return (_redesigned && _redesigned.selected != SGRedesignedUI())
         || (_ads && _ads.on && !adFree())
-        || _lookChanged
+        || _lookChanged || _fontChanged || _topEdgeChanged
         || (_shuffle && _shuffle.on != _shuffleWas);
 }
 
@@ -1120,6 +1463,63 @@ static UIView *setupCard(NSArray<UIView *> *rows, CGFloat spacing) {
 
 - (void)shuffleChanged {
     SGSetEnabled(SGRKeyPlayerBackgroundShuffle, _shuffle.on);
+}
+
+- (void)popChip:(UIButton *)chip {
+    if (UIAccessibilityIsReduceMotionEnabled()) return;
+    chip.transform = CGAffineTransformMakeScale(0.92, 0.92);
+    [UIView animateWithDuration:0.35 delay:0 usingSpringWithDamping:0.55 initialSpringVelocity:0.6
+                        options:UIViewAnimationOptionAllowUserInteraction
+                     animations:^{ chip.transform = CGAffineTransformIdentity; } completion:nil];
+}
+
+- (void)topEdgePicked:(UIButton *)sender {
+    SGSetInt(SGRKeyTopEdge, sender.tag);
+    SGSetInt(@"spotifyglass.topEdge", sender.tag);   // the native look's copy of the same pick
+    _topEdgeChanged = YES;
+    [self styleChips:_topEdgeChips selected:sender.tag];
+    [self popChip:sender];
+}
+
+- (void)autoAccentChanged {
+    SGSetEnabled(SGRKeyPlayerFollowsCover, _autoAccent.on);
+}
+
+- (void)backgroundPicked:(UIButton *)sender {
+    switch (sender.tag) {
+        case 1: SGSetInt(SGRKeyBackgroundKind, SGRBackgroundGradient); SGSetInt(SGRKeyBackgroundGradient, 0); break;
+        case 2: SGSetInt(SGRKeyBackgroundKind, SGRBackgroundGradient); SGSetInt(SGRKeyBackgroundGradient, 1); break;
+        case 3: SGSetInt(SGRKeyBackgroundKind, SGRBackgroundCover); break;
+        default: SGSetInt(SGRKeyBackgroundKind, SGRBackgroundNone); break;
+    }
+    SGRBackgroundChanged();
+    [self styleChips:_backgroundChips selected:sender.tag];
+    [self popChip:sender];
+}
+
+- (void)coverStylePicked:(UIButton *)sender {
+    SGSetInt(SGRKeyCoverStyle, sender.tag == 3 ? 3 : sender.tag);
+    if (_previewCoverImage) {
+        _previewCoverImage.layer.cornerRadius = sender.tag == 1 ? 0 : sender.tag == 2 ? 28 : 12;
+        _previewCoverImage.layer.borderWidth = sender.tag == 3 ? 2 : 0;
+        _previewCoverImage.layer.borderColor = setupPink().CGColor;
+    }
+    [self styleChips:_coverChips selected:sender.tag];
+    [self popChip:sender];
+}
+
+- (void)fontPicked:(UIButton *)sender {
+    SGSetInt(SGKeyAppFont, sender.tag);
+    _fontChanged = YES;
+    [self styleChips:_fontChips selected:sender.tag];
+    [self popChip:sender];
+}
+
+- (void)barStylePicked:(UIButton *)sender {
+    SGSetInt(SGRKeyBarStyle, sender.tag);
+    SGRBarStyleChanged();
+    [self styleChips:_barChips selected:sender.tag];
+    [self popChip:sender];
 }
 
 @end
