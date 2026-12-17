@@ -2,6 +2,7 @@
 #import <Accelerate/Accelerate.h>
 #import <math.h>
 #import <stdatomic.h>
+#import <stdbool.h>
 #import <string.h>
 #import "SGRSpectrum.h"
 

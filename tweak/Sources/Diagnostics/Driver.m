@@ -25,6 +25,7 @@
 #import "Headers/SPTPlayer.h"
 #import <dlfcn.h>
 #import <mach/mach_time.h>
+#import <unistd.h>
 #import <objc/message.h>
 
 static const NSTimeInterval kMainTimeout = 5;

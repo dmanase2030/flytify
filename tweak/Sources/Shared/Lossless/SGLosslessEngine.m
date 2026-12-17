@@ -10,6 +10,7 @@
 #import <Accelerate/Accelerate.h>
 #import <AudioToolbox/AudioToolbox.h>
 #import <stdatomic.h>
+#import <unistd.h>
 
 enum { kIdle, kArmed, kFull };
 enum { kCoarse = 16 };                      // decimation for the coarse search

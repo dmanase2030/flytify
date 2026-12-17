@@ -4,6 +4,7 @@
 #import <dlfcn.h>
 #import <mach-o/dyld.h>
 #import <stdatomic.h>
+#import <unistd.h>
 #import "Core/SGCore.h"
 #import "SGHangSampler.h"
 
