@@ -675,7 +675,18 @@ Redesigned:
                   bar presets' URIs, the library's own pinned items not being reachable from the page; and the filter
                   chips with a wash and rim over Spotify's glass, the chosen one in the accent, a tap moving the
                   highlight where Spotify's chosen state cannot be read. The first screenful of cards staggers in
-                  once, still under Reduce Motion
+                  once, still under Reduce Motion. The grid follows the visual-upgrades mockup: 18pt side margins,
+                  14pt between columns, covers at a 16pt radius (the Cover style setting still wins), title and
+                  artist only under a card (the kind word before a separator is dropped), Liked Songs as a flat
+                  dark-accent tile with a big heart, and the chosen filter chip solid in the accent with a dark or
+                  white label by its lightness. Search tiles draw their art at the tile's size (Kit/SGRArtwork,
+                  downsampled) under the scrim, their titles headline semibold, and result covers upgrade in place.
+                  Loading skeletons (Kit/SGRSkeleton, Appearance > Loading skeleton, spotifyglass.redesign.loadingSkeleton,
+                  on until switched off, applies at once): while Home, Library or Search's list is still empty past a
+                  short grace, the shape of the screen stands in its place -- shelf cards, grid cards or browse tiles
+                  -- with a shimmer over it, still under Reduce Motion; if nothing arrives in six seconds it gives
+                  way to a clean empty state (icon, title, one line). The overlay takes no touches, polls only while
+                  it stands, and comes off the moment real content lands; off, loading is Spotify's blank as before
     Playlist/     the playlist page (Liked Songs and one's own too, all three being the same page) the way the Music
                   app lays one out: the cover full bleed across the top dissolving into the page's field with no seam
                   (a five-stop ease fade and a bottom scrim under the title, the cover drawn square and whole at
