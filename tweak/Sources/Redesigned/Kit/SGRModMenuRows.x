@@ -27,6 +27,14 @@ static BOOL rowShaped(UIView *cell) {
     // carding them again here put a per-row card inside contentView, which ends before the
     // accessory, so switches and chevrons floated outside it and the text scaled twice.
     if (SGIsModCell(cell)) return NO;
+    // Home's section cells are containers (a shelf, the shortcuts grid, a
+    // heading), not rows -- the short ones (shortcuts, heading-only) pass
+    // the height test and were carded, font-scaled and artwork-hunted as
+    // rows, fighting Home's own styling on every scroll layout. Their
+    // content view's class names the section; one string check, no walk.
+    if ([cell isKindOfClass:UICollectionViewCell.class]
+        && [NSStringFromClass(object_getClass(((UICollectionViewCell *)cell).contentView))
+               containsString:@"Home_EvoPageImpl13HomeStructure"]) return NO;
     NSString *name = NSStringFromClass(cell.class);
     if ([name hasPrefix:@"SG"] || [name containsString:@"TabBar"] ||
         [name containsString:@"NowPlaying"] || [name containsString:@"Lyrics"]) return NO;

@@ -153,7 +153,7 @@ NSArray<NSString *> *SGRHomeShelvesSeen(void) {
 }
 
 NSString *SGRHomeShelfHideKey(NSString *identity) {
-    return [SGRKeyHomeShelfHidePrefix stringByAppendingString:identity];
+    return identity.length ? [SGRKeyHomeShelfHidePrefix stringByAppendingString:identity] : SGRKeyHomeShelfHidePrefix;
 }
 
 BOOL SGRHomeShelfHidden(NSString *identity) {

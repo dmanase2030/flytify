@@ -19,7 +19,7 @@ UIViewController *SGRHomeSettingsPage(void) {
         else [NSUserDefaults.standardUserDefaults setObject:sources[(NSUInteger)index] forKey:SGRKeyHomeTopPicksFrom];
     });
     SGModRow *redesign = SGWithTile(SGSwitchRow(@"Home redesign",
-        @"A greeting header, a symbol and Show all on each shelf, tinted shelf panels, and cards that stagger in; off, Home as it was",
+        @"A greeting header, a symbol and Show all on each shelf, and tinted shelf panels; off, Home is stock and no Home hooks run",
         SGRKeyHomeRedesign), @"house.fill",
         [UIColor colorWithRed:0xFF / 255.0 green:0x5C / 255.0 blue:0x8A / 255.0 alpha:1]);
     redesign.isNew = YES;
@@ -62,7 +62,7 @@ UIViewController *SGRHomeSettingsPage(void) {
 
     return [[SGModPage alloc] initWithTitle:@"Home" intro:SGRestartNote sections:@[
         SGNotedSection(nil, @[redesign, look, topPicks, pins, clearPins, from, colour],
-                       @"A shelf Home does not show today leaves Top picks off until it is back. Cards from can name Recents, so recently played gets the large cards."),
+                       @"Top picks tints the first shelf's cards in place. Cards from can name Recents, so recently played gets the tint."),
         SGSection(@"Hide Home sections", @[
             shortcuts,
             dj,

@@ -236,7 +236,6 @@ static void refresh(UIView *tile) {
 }
 
 void SGRHomeTintForCover(UIImage *image, void (^completion)(UIColor *color)) {
-    SGRHomeProbeEnd(SGRHomeProbeTint, SGRHomeProbeBegin());
     UIColor *known = [tints() objectForKey:image];
     if (known) {
         completion(known);
@@ -249,15 +248,17 @@ void SGRHomeTintForCover(UIImage *image, void (^completion)(UIColor *color)) {
 }
 
 void SGRHomeStyleTile(UIView *tile) {
-    CFTimeInterval began = SGRHomeProbeBegin();
     UIImageView *cover = partsOf(tile).cover;
     if (!cover) return;
-    __weak UIView *weakTile = tile;
-    // The block is replaced on every pass, so a cover taken into another tile tells the tile it is in now.
-    SGRObserveImage(cover, ^(UIImageView *view) {
-        UIView *strongTile = weakTile;
-        if (strongTile && [view isDescendantOfView:strongTile]) refresh(strongTile);
-    });
+    // Observe once per cover view, not re-registered on every layout pass.
+    static char kObservedKey;
+    if (objc_getAssociatedObject(cover, &kObservedKey) != tile) {
+        objc_setAssociatedObject(cover, &kObservedKey, tile, OBJC_ASSOCIATION_ASSIGN);
+        __weak UIView *weakTile = tile;
+        SGRObserveImage(cover, ^(UIImageView *view) {
+            UIView *strongTile = weakTile;
+            if (strongTile && [view isDescendantOfView:strongTile]) refresh(strongTile);
+        });
+    }
     refresh(tile);
-    SGRHomeProbeEnd(SGRHomeProbeTiles, began);
 }
