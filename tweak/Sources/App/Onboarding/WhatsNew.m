@@ -73,6 +73,8 @@ static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
               @"Loading screen and onboarding previews use your saved and most-played songs."],
             @[@"books.vertical.fill", @"Library, Search and Loading",
               @"Bigger Library covers, solid accent chips, sharper Search tiles, skeleton loading."],
+            @[@"text.line.first.and.arrowtriangle.forward", @"Queue like Apple Music",
+              @"Tap queue in the player: small cover, shuffle, repeat and AutoMix pills, Continue Playing."],
             @[@"house.fill", @"Home rebuilt",
               @"Home rebuilt lean so scrolling it does not crash; same greeting, pins and shelves."],
         ]},

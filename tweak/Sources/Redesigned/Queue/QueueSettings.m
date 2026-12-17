@@ -1,4 +1,5 @@
-// The redesign's Queue page of Mod Settings: the Queue redesign switch. It is read at launch
+// The redesign's Queue page of Mod Settings: the Queue style choice and the Queue redesign switch.
+// The switch is read at launch
 // (SGRQueueRedesignOn, cached), so a change needs a restart (SGRestartNote, which also makes this page
 // offer the restart once per visit).
 #import "Core/SGCore.h"
@@ -19,10 +20,21 @@ UIViewController *SGRQueueSettingsPage(void) {
         [UIColor colorWithRed:0xFF / 255.0 green:0x5C / 255.0 blue:0x8A / 255.0 alpha:1]);
     redesign.isNew = YES;
 
+    SGModRow *style = SGWithTile(SGChoiceRow(@"Queue style",
+        @"Apple Music-like opens the queue in the player: small cover, shuffle, repeat and AutoMix "
+        @"pills, Continue Playing list. Flytify opens Spotify's queue sheet drawn the redesign's way",
+        SGRKeyQueueStyle, @[@"Apple Music-like", @"Flytify"], 0),
+        @"text.line.first.and.arrowtriangle.forward",
+        [UIColor colorWithRed:0xFF / 255.0 green:0x5C / 255.0 blue:0x8A / 255.0 alpha:1]);
+    style.isNew = YES;
+    style.choiceNotes = @[@"In the player, cover shrinks to the top",
+                          @"Spotify's queue sheet, glass cards"];
+
     return [[SGModPage alloc] initWithTitle:@"Queue" intro:SGRestartNote sections:@[
-        SGNotedSection(nil, @[redesign],
-                       @"The queue itself is Spotify's either way: the same tracks in the same order, "
-                       @"and dragging, swiping and clearing stay Spotify's own, drawn the redesign's "
-                       @"way while this is on."),
+        SGNotedSection(nil, @[style, redesign],
+                       @"The queue itself is Spotify's either way: the same tracks in the same order. "
+                       @"In the player a tap plays that track; dragging to reorder, swiping and "
+                       @"clearing stay in Spotify's queue sheet, drawn the redesign's way while the "
+                       @"Queue redesign switch is on."),
     ] footer:nil];
 }
