@@ -26,6 +26,26 @@ NSArray<SGUpdateChange *> *SGWhatsNewChanges(void) {
 // release; keep it to the highlights a user would notice, one line each.
 static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
     return @[
+        @{@"version": @"1.0.0-beta.15", @"rows": @[
+            @[@"house.fill", @"Home rebuilt",
+              @"Home rebuilt lean so scrolling it does not crash; same greeting, pins and shelves."],
+            @[@"sparkles", @"Setup built around your songs",
+              @"Loading screen and onboarding previews use your saved and most-played songs."],
+            @[@"books.vertical.fill", @"Library, Search and Loading",
+              @"Bigger Library covers, solid accent chips, sharper Search tiles, skeleton loading."],
+            @[@"text.line.first.and.arrowtriangle.forward", @"Queue like Apple Music",
+              @"Tap queue in the player: small cover, shuffle, repeat and AutoMix pills, Continue Playing."],
+            @[@"books.vertical.fill", @"Library like Apple Music",
+              @"Playlists, Artists, Albums, Songs and Downloaded rows you can edit, Recently Added grid, your covers unchanged."],
+            @[@"sidebar.left", @"Drawer crash fixed",
+              @"Opening the drawer no longer crashes; Your plan shows as text."],
+            @[@"magnifyingglass", @"Search and Library overlap fixed",
+              @"Opaque search pages, one search bar, no stuck loading skeleton."],
+            @[@"chart.bar.fill", @"Equalizer beside the title",
+              @"Playing bars sit next to the song name, never on the cover."],
+            @[@"arrow.down.circle.fill", @"Scroll crash fixed",
+              @"Redesigned UI scrolling no longer loops layout or piles up covers."],
+        ]},
         @{@"version": @"1.0.0-beta.14", @"rows": @[
             @[@"pin.fill", @"Pin to Home",
               @"Hold a song, playlist, album or artist to pin it up top on Home."],
@@ -67,18 +87,6 @@ static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
               @"Text scale and frostier or clearer glass, in Appearance."],
             @[@"play.rectangle.fill", @"Now Playing bar styles",
               @"Glass, Cover blur, Solid, Accent, Minimal or Card, with cover shape and progress picks."],
-            @[@"arrow.down.circle.fill", @"Scroll crash fixed",
-              @"Redesigned UI scrolling no longer loops layout or piles up covers."],
-            @[@"sparkles", @"Setup built around your songs",
-              @"Loading screen and onboarding previews use your saved and most-played songs."],
-            @[@"books.vertical.fill", @"Library, Search and Loading",
-              @"Bigger Library covers, solid accent chips, sharper Search tiles, skeleton loading."],
-            @[@"text.line.first.and.arrowtriangle.forward", @"Queue like Apple Music",
-              @"Tap queue in the player: small cover, shuffle, repeat and AutoMix pills, Continue Playing."],
-            @[@"books.vertical.fill", @"Library like Apple Music",
-              @"Playlists, Artists, Albums, Songs and Downloaded rows you can edit, Recently Added grid, your covers unchanged."],
-            @[@"house.fill", @"Home rebuilt",
-              @"Home rebuilt lean so scrolling it does not crash; same greeting, pins and shelves."],
         ]},
     ];
 }

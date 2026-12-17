@@ -1,5 +1,25 @@
 # Changelog
 
+## [1.0.0-beta.15](https://github.com/dmanase2030/flytify/compare/v1.0.0-beta.14...v1.0.0-beta.15) (2026-12-17)
+
+
+### Features
+
+* Home rebuilt lean so scrolling it does not crash
+* Loading screen and onboarding built around your own saved and most-played songs
+* Library, Search and Loading: bigger Library covers, sharper Search tiles, skeleton loading
+* Queue like Apple Music: small cover, shuffle, repeat and AutoMix pills, Continue Playing
+* Library like Apple Music: Playlists, Artists, Albums, Songs and Downloaded rows you can edit, Recently Added grid, your covers unchanged
+
+
+### Bug Fixes
+
+* Drawer crash on open fixed; Your plan row renders as text, not blank bars
+* Search and Library overlap fixed: opaque search pages, single search bar, keyboard hides tab bar and mini player
+* Loading skeleton only on first load, never stuck over Library search
+* Equalizer beside the song title, never a chip on the cover art
+* Missing Objective-C header imports fixed across the tweak
+
 ## [1.0.0-beta.14](https://github.com/dmanase2030/flytify/compare/v1.0.0-beta.13...v1.0.0-beta.14) (2026-12-15)
 
 
