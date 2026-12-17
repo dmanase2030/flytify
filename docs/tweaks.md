@@ -542,12 +542,27 @@ Redesigned:
                   titles' leading edge, and glass behind the sheet, flat in the Mod Settings card color
                   under Reduce Transparency. A sheet the takeover above is holding unseen is left alone;
                   one it shows again after a pick is styled like any other
-    Queue/        Spotify's queue sheet (the bottom sheet queue the glass design forces) drawn the
-                  redesign's way under the Queue redesign switch (spotifyglass.redesign.queue.redesign,
-                  on until switched off, the Queue page's first row; off, the queue as it was before
-                  it): each row on a glass card (flat under Reduce Transparency) with its cover at the
-                  thumbnail radius, the playing track's title in the accent with the equalizer bars over
-                  its cover, still under Reduce Motion and while paused, a visible drag handle at the
+    Queue/        the queue two ways, picked by Queue style on the Queue page
+                  (spotifyglass.redesign.queue.style). Apple Music-like, the default: the player's
+                  queue glyph opens the queue in the player itself (QueuePanel.x) -- the cover morphs
+                  to a thumbnail beside the title, the artist, a star that likes the track and the
+                  player's own menu button, over shuffle, repeat (off, all, one) and AutoMix pills
+                  wired to the player's own commands and Spotify's transition settings, and a
+                  Continue Playing list (From <context> where the header names one): the playing
+                  track first in the accent with the equalizer bars beside its title, then the tracks
+                  to come from the player's state, cover, title and artist, a tap playing that track
+                  through the player's skip-to command and a tap on the playing row pausing or
+                  resuming. The panel stands over the artwork band and the title row only; the
+                  progress bar, controls, volume row and the lyrics/devices/queue footer stay pinned
+                  under it, Spotify's own, and tapping queue again morphs the cover back. No autoplay
+                  toggle and no drag reorder: nothing reachable wires either (the sheet below keeps
+                  Spotify's reorder), so neither is drawn. Flytify: Spotify's queue sheet (the bottom
+                  sheet queue the glass design forces) drawn the redesign's way under the Queue
+                  redesign switch (spotifyglass.redesign.queue.redesign, on until switched off; off,
+                  the queue as it was before it): each row on a glass card (flat under Reduce
+                  Transparency) with its cover at the thumbnail radius, the playing track's title in
+                  the accent with the equalizer bars beside its title, still under Reduce Motion and
+                  while paused, a visible drag handle at the
                   trailing edge over Spotify's own grip, and the Now playing and Next up headings and a
                   Clear queue control, where Spotify shows one, in the redesign's colors. Paint only: the
                   tracks, their order, the reorder drag, swipe to remove and clearing stay Spotify's own
