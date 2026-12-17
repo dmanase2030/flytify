@@ -176,7 +176,7 @@ static UIView *rootOf(UIView *artwork, UIView *cell) {
 // picture (or upscales where nothing names it) instead of copying the thumbnail up.
 static void setCover(SGRLibraryCellParts *parts, UIImageView *source, BOOL circular, CGFloat points) {
     if (parts.likedTile && points > 100) return;   // the flat heart tile stands
-    SGRApplyCoverStyle(parts.cover, points > 100 ? 16 * SGRRadiusScale() : SGRRadiusThumbValue());
+    SGRApplyCoverStyle(parts.cover, points > 100 ? (SGRLibraryAppleStyleOn() ? 10 : 16) * SGRRadiusScale() : SGRRadiusThumbValue());
     UIImage *image = source.image;
     if (image) {
         parts.cover.contentMode = UIViewContentModeScaleAspectFill;
@@ -288,7 +288,7 @@ static void overlay(UIView *cell, SGRLibraryCellParts *parts, SGRLibraryCellMode
     // Liked Songs as a flat dark-accent tile with a big heart, the mockup's first card.
     // Exact title only; a reused cell re-runs this and setCover has already restored art.
     if (parts.likedTile) {
-        SGRApplyCoverStyle(parts.cover, 16 * SGRRadiusScale());
+        SGRApplyCoverStyle(parts.cover, (SGRLibraryAppleStyleOn() ? 10 : 16) * SGRRadiusScale());
         parts.cover.image = [UIImage systemImageNamed:@"heart.fill"
             withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:52
                                                                              weight:UIImageSymbolWeightSemibold]];
@@ -302,6 +302,15 @@ static void overlay(UIView *cell, SGRLibraryCellParts *parts, SGRLibraryCellMode
     parts.subtitle.hidden = !subtitle.length;
 
     CGFloat titleHeight = ceil(parts.title.font.lineHeight);
+    if (mode == SGRLibraryCellModeCard && SGRLibraryAppleStyleOn()) {
+        parts.title.numberOfLines = 2;
+        CGFloat room = size.height - (circular ? floor(size.width * 0.72) : size.width) - 9
+            - (subtitle.length ? ceil(parts.subtitle.font.lineHeight) + 2 : 0);
+        CGSize fit = [parts.title sizeThatFits:CGSizeMake(size.width, titleHeight * 2)];
+        titleHeight = MAX(titleHeight, MIN(ceil(fit.height), MAX(titleHeight, room)));
+    } else {
+        parts.title.numberOfLines = 1;
+    }
     CGFloat subtitleHeight = subtitle.length ? ceil(parts.subtitle.font.lineHeight) : 0;
     if (mode == SGRLibraryCellModeCard) {
         CGFloat coverSide = circular ? floor(size.width * 0.72) : size.width;

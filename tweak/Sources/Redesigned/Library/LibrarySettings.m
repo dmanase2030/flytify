@@ -12,6 +12,10 @@ BOOL SGRLibraryRedesignOn(void) {
     return state == 1;
 }
 
+BOOL SGRLibraryAppleStyleOn(void) {
+    return SGInt(SGRKeyLibraryStyle, 0) == 0;
+}
+
 BOOL SGRLibraryGridMode(void) {
     return SGFlag(SGRKeyLibraryGrid, YES);
 }
@@ -34,8 +38,21 @@ UIViewController *SGRLibrarySettingsPage(void) {
     layout.appliesAtOnce = YES;
     layout.waitsOn = SGRKeyLibraryRedesign;
 
+    SGModRow *style = SGWithTile(SGChoiceRow(@"Library style",
+        @"Apple Music-like puts Playlists, Artists, Albums, Songs and Downloaded rows with an edit "
+        @"mode over a Recently Added grid, your playlist covers staying exactly as they are. "
+        @"Flytify keeps the shortcut row",
+        SGRKeyLibraryStyle, @[@"Apple Music-like", @"Flytify"], 0),
+        @"books.vertical.fill",
+        [UIColor colorWithRed:0xFF / 255.0 green:0x5C / 255.0 blue:0x8A / 255.0 alpha:1]);
+    style.isNew = YES;
+    style.appliesAtOnce = YES;
+    style.waitsOn = SGRKeyLibraryRedesign;
+    style.choiceNotes = @[@"Category rows, edit mode, Recently Added grid",
+                          @"Shortcut pills over the grid"];
+
     return [[SGModPage alloc] initWithTitle:@"Library" intro:SGRestartNote sections:@[
-        SGNotedSection(nil, @[redesign, layout],
+        SGNotedSection(nil, @[redesign, style, layout],
                        @"Your Library itself is Spotify's either way: the same playlists, albums and artists, "
                        @"the same sort, filters, search, taps and long presses, drawn the redesign's way "
                        @"while this is on."),

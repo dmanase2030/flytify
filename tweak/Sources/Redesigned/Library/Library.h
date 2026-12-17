@@ -28,6 +28,14 @@
 BOOL SGRLibraryRedesignOn(void);
 UIViewController *SGRLibrarySettingsPage(void);   // for Mod Settings (App/ModSettings.x)
 
+// Library style: Apple Music-like (category rows with an edit mode over a Recently Added grid,
+// playlist and album covers left exactly Spotify's own) or Flytify (the shortcut row). Read as the
+// page lays out, so a change applies on the next pass.
+#define SGRKeyLibraryStyle @"spotifyglass.redesign.library.style"
+#define SGRKeyLibraryCategoryOrder @"spotifyglass.redesign.library.categories.order"
+#define SGRKeyLibraryCategoryHidden @"spotifyglass.redesign.library.categories.hidden"
+BOOL SGRLibraryAppleStyleOn(void);
+
 // Grid or list, the toggle in the header and the Library page's layout row both writing it: grid until
 // switched to list, read as the page lays out, so a change applies at once and no restart is offered for it.
 #define SGRKeyLibraryGrid @"spotifyglass.redesign.library.grid"
