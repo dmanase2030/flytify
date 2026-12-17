@@ -611,38 +611,29 @@ Redesigned:
                   Hologram, Blueprint), applied at once to the preview, the player and the sideways lyrics;
                   the dim lines and the sweep are unchanged. Laid out on the Mac against
                   harness/lyrics/; the page against harness/lyrics-page/
-    Home/         Home decluttered to music on black (an allow list of its sections: shortcuts, the DJ without its heading and
-                  transcript, the shelves of cards, each with a switch on the Home page of Mod Settings; the previews and the
-                  song suggestions only when switched on), a large title where the filter pills were, the title rising and
-                  fading with the feed as it scrolls, as the Music app's does, the shelves' headings at the Music app's size,
-                  continuous corners on the covers, and, under the Home look switch (the Home page's first row; off, none of
-                  its hooks install and Home is as before it): at the trailing edge a glass pill of the filter (a menu that
-                  drives Spotify's own chips, with the device picker and the top shelf's Show all) and the avatar, Top picks
-                  (the first shelf, or the one Cards from names, found in Spotify's feed model before its cells are built, moved above the shortcuts and drawn as large cards in their
-                  covers' colors with no heading, the page tinted by the first card) and each shortcut tile as a glass pill
-                  in its cover's color with its name in bold on up to two lines; in FLEX builds a meter of each scroll's
-                  frames and the hooks' time (Home.h lists its files). Over that, the Home redesign switch
-                  (spotifyglass.redesign.home.redesign, on until switched off, the Home page's first row; off, Home
-                  as before it): a greeting for the time of day where the tab's name was, the avatar beside it
-                  still opening the drawer, a symbol in the accent before each shelf's heading (from what the
-                  heading says: Recents, Jump back in, mixes, charts, a plain note for a kind not known yet),
-                  Spotify's own Show all in the accent semibold, a rounded panel behind each shelf tinted by its
-                  first cover (Kit/SGRPalette through SGRHomeTintForCover; a shelf whose background view is
-                  Spotify's is left alone, and Top picks keeps the page's color), and the cards staggering in
-                  once, left to right, with a press spring (still under Reduce Motion). Cards from can name
-                  Recents, so recently played gets Top picks' large cards. Hide Home sections is the Home page's
-                  On Home and Shelves switches: Shortcuts, the DJ and one switch per shelf Home has shown in 30
-                  days, each named by its heading (the small line over a title where there is one, so More like
-                  … covers any artist), shown until switched off under
-                  spotifyglass.redesign.home.hide.shelf.<heading>; the identity is the heading's words, so it is
-                  language-bound and a shelf Spotify renames is a new switch
+    Home/         Home rebuilt lean (2026-12-16) after scroll crashes: Spotify lays Home out and the mod only
+                  paints. No compositional-layout hooks or section swap, no KVO scroll-follow, no global label
+                  hooks, no layoutIfNeeded or hierarchy/inset mutation inside layout, no stagger animations;
+                  every styling pass is signature-cached so an unchanged card, heading or header on a scroll
+                  layout pass is one compare. The Home redesign switch
+                  (spotifyglass.redesign.home.redesign, on until switched off) off installs no Home hooks at
+                  all: stock Home. On: sections decluttered by reported height only (shortcuts, the DJ without
+                  its heading and transcript, and the shelves of cards stay unless switched off on the Home
+                  page; previews and song suggestions only when switched on; a dropped section leaves its
+                  section-inset gap), a static greeting header with the avatar at the trailing edge opening
+                  the drawer and, under the Home look switch, a glass filter pill and the page tint, shelf
+                  headings at the Music app's size with a symbol and accent Show all, a tinted panel behind
+                  each shelf, shortcut tiles as tinted pills, continuous cover corners, and Top picks: the
+                  first shelf (or the one Cards from names) with its cards on a surface in their covers'
+                  colors, in place, heading and Show all kept. Hide Home sections switches: Shortcuts, the
+                  DJ, and one per shelf seen in 30 days, named by its heading.
                   Pin to Home (Home/HomePins.m, Pinned on Home on the Home page, on until switched off): holding a
                   song, playlist, album or artist opens its menu with a Pin to Home pill in the header (the player's
                   menu has the same for the song playing); pinned items, twelve at most, newest first, stand as big
-                  cards under the greeting before Top picks, tap opens the item through Spotify's link dispatcher,
-                  holding a pinned card unpins it. The pins are kept in defaults under
-                  spotifyglass.redesign.home.pins; a sheet that names no URI for its item gets no pill rather than
-                  pinning the wrong thing. Clear pins on the Home page takes them all off.
+                  cards in a strip inside the feed's reserved top inset under the greeting, scrolling away with
+                  the page, tap opens the item through Spotify's link dispatcher, holding a pinned card unpins
+                  it. Pins are kept in defaults under spotifyglass.redesign.home.pins; a sheet that names no URI
+                  for its item gets no pill rather than pinning the wrong thing. Clear pins takes them all off.
     Search/       the Browse page decluttered to its category cards (an allow list of the list's cells: the watch feed
                   carousels and promos collapse, and the cards move up by the spacing they leave), the header the way Home
                   has it without the camera, and each card as Liquid Glass tinted by its own color, read off the Box's
