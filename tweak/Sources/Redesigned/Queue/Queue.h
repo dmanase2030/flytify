@@ -10,7 +10,7 @@
 //                       beside the title, shuffle/repeat/AutoMix pills wired to the player's own
 //                       commands, and the Continue Playing list from the player's state, over the
 //                       artwork band while Spotify's scrubber, controls, volume and footer stay pinned
-//     QueueSettings.m   the Queue page of Mod Settings: the Queue style choice and the Queue redesign switch
+//     QueueSettings.m   the Queue page of Mod Settings: which queue the theme gives, and the Queue redesign switch
 //
 // Nothing about the queue itself changes: the same tracks in the same order, and reordering, swiping a
 // row away and clearing the queue stay Spotify's own actions, reached the way Spotify reaches them; this
@@ -29,9 +29,9 @@
 // before it. Read at launch (SGRQueueRedesignOn).
 #define SGRKeyQueueRedesign @"spotifyglass.redesign.queue.redesign"
 BOOL SGRQueueRedesignOn(void);
-// Which queue the player's queue glyph opens: 0 Apple Music-like (QueuePanel.x, in the player, the
-// default), 1 Flytify (Spotify's queue sheet drawn the redesign's way, QueueRows.x). Read as the
-// footer lays out, so a change applies the next time the player opens.
-#define SGRKeyQueueStyle @"spotifyglass.redesign.queue.style"
+// Which queue the player's queue glyph opens follows the theme: the Apple Music theme (Appearance)
+// opens the queue in the player (QueuePanel.x); every other theme, and no theme picked, opens the
+// normal Flytify queue (Spotify's queue sheet drawn the redesign's way, QueueRows.x). Read live as
+// the footer lays out, so picking a theme applies the next time the player opens.
 BOOL SGRQueueAppleStyleOn(void);
 UIViewController *SGRQueueSettingsPage(void);   // for Mod Settings (App/ModSettings.x)

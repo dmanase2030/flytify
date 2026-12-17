@@ -34,7 +34,7 @@ static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
             @[@"books.vertical.fill", @"Library, Search and Loading",
               @"Bigger Library covers, solid accent chips, sharper Search tiles, skeleton loading."],
             @[@"text.line.first.and.arrowtriangle.forward", @"Queue like Apple Music",
-              @"Tap queue in the player: small cover, shuffle, repeat and AutoMix pills, Continue Playing."],
+              @"Pick the Apple Music theme in Appearance: queue in the player, small cover, pills, Continue Playing. Other themes keep the normal queue."],
             @[@"books.vertical.fill", @"Library like Apple Music",
               @"Playlists, Artists, Albums, Songs and Downloaded rows you can edit, Recently Added grid, your covers unchanged."],
             @[@"sidebar.left", @"Drawer crash fixed",
