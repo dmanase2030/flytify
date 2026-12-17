@@ -358,14 +358,6 @@ static NSURL *customIconURL(void) {
         name.font = [UIFont systemFontOfSize:12.5 weight:UIFontWeightSemibold];
         name.textColor = UIColor.whiteColor;
         [inside addArrangedSubview:name];
-        if ([theme[@"name"] isEqualToString:@"Apple Music"]) {
-            // Picking this theme also gives the in-player Apple Music queue; say so on the card.
-            UILabel *queue = [UILabel new];
-            queue.text = @"NEW QUEUE";
-            queue.font = [UIFont systemFontOfSize:8.5 weight:UIFontWeightBold];
-            queue.textColor = SGColorRGB(SGAppleMusicRed);
-            [inside addArrangedSubview:queue];
-        }
         [cards addObject:card];
     }
     UIButton *own = [self cardButton];

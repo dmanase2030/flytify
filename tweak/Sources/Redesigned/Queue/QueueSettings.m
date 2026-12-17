@@ -1,4 +1,4 @@
-// The redesign's Queue page of Mod Settings: the Queue style choice and the Queue redesign switch.
+// The redesign's Queue page of Mod Settings: the Queue redesign switch.
 // The switch is read at launch
 // (SGRQueueRedesignOn, cached), so a change needs a restart (SGRestartNote, which also makes this page
 // offer the restart once per visit).
@@ -21,22 +21,10 @@ UIViewController *SGRQueueSettingsPage(void) {
         [UIColor colorWithRed:0xFF / 255.0 green:0x5C / 255.0 blue:0x8A / 255.0 alpha:1]);
     redesign.isNew = YES;
 
-    // No choice here: the theme decides. Picking Apple Music in Appearance gives the in-player
-    // queue; any other theme keeps the normal one. This row only says which is live.
-    SGModRow *style = SGWithTile(SGStatRow(@"Queue style", ^NSString *{
-        NSString *theme = [NSUserDefaults.standardUserDefaults stringForKey:SGRKeyThemeName];
-        return [theme isEqualToString:@"Apple Music"] ? @"Apple Music theme" : @"Normal";
-    }), @"text.line.first.and.arrowtriangle.forward",
-        [UIColor colorWithRed:0xFF / 255.0 green:0x5C / 255.0 blue:0x8A / 255.0 alpha:1]);
-    style.isNew = YES;
-
     return [[SGModPage alloc] initWithTitle:@"Queue" intro:SGRestartNote sections:@[
-        SGNotedSection(nil, @[style, redesign],
-                       @"Pick the Apple Music theme in Appearance and the queue opens in the player: "
-                       @"small cover, shuffle, repeat and AutoMix pills, Continue Playing list. Any "
-                       @"other theme keeps the normal queue sheet. The queue itself is Spotify's "
-                       @"either way: the same tracks in the same order. In the player a tap plays "
-                       @"that track; dragging to reorder, swiping and clearing stay in Spotify's "
-                       @"queue sheet, drawn the redesign's way while the Queue redesign switch is on."),
+        SGNotedSection(nil, @[redesign],
+                       @"The queue itself is Spotify's: the same tracks in the same order, "
+                       @"dragging to reorder, swiping and clearing in Spotify's queue sheet, "
+                       @"drawn the redesign's way while the Queue redesign switch is on."),
     ] footer:nil];
 }

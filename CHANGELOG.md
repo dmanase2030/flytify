@@ -8,7 +8,6 @@
 * Home rebuilt lean so scrolling it does not crash
 * Loading screen and onboarding built around your own saved and most-played songs
 * Library, Search and Loading: bigger Library covers, sharper Search tiles, skeleton loading
-* Queue like Apple Music: small cover, shuffle, repeat and AutoMix pills, Continue Playing
 * Library like Apple Music: Playlists, Artists, Albums, Songs and Downloaded rows you can edit, Recently Added grid, your covers unchanged
 
 

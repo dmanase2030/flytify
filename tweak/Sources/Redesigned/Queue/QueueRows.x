@@ -49,9 +49,7 @@ static BOOL queueContext(UIView *cell) {
         NSString *identifier = v.accessibilityIdentifier;
         if ([name containsString:@"ContextMenu"] || [name containsString:@"YourLibrary"]
             || [identifier containsString:@"YourLibrary"] || [name containsString:@"SGMod"]
-            || [name containsString:@"SGPage"] || [identifier isEqualToString:@"creator-page"]
-            || [name isEqualToString:@"SGRQueuePanel"]
-            || [identifier hasPrefix:@"flytify.queuePanel"]) {
+            || [name containsString:@"SGPage"] || [identifier isEqualToString:@"creator-page"]) {
             excluded = YES;
         }
         if (namesQueue(name) || namesQueue(identifier)) sawQueue = YES;
