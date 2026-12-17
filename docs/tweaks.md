@@ -542,8 +542,10 @@ Redesigned:
                   titles' leading edge, and glass behind the sheet, flat in the Mod Settings card color
                   under Reduce Transparency. A sheet the takeover above is holding unseen is left alone;
                   one it shows again after a pick is styled like any other
-    Queue/        the queue two ways, picked by Queue style on the Queue page
-                  (spotifyglass.redesign.queue.style). Apple Music-like, the default: the player's
+    Queue/        the queue two ways, picked by the theme: the Apple Music theme (Appearance)
+                  gives the in-player queue; every other theme, and no theme picked, keeps the
+                  normal Flytify queue sheet. The Queue page only reports which is live.
+                  Apple Music theme: the player's
                   queue glyph opens the queue in the player itself (QueuePanel.x) -- the cover morphs
                   to a thumbnail beside the title, the artist, a star that likes the track and the
                   player's own menu button, over shuffle, repeat (off, all, one) and AutoMix pills
