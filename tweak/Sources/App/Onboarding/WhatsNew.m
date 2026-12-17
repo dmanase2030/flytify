@@ -75,6 +75,8 @@ static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
               @"Bigger Library covers, solid accent chips, sharper Search tiles, skeleton loading."],
             @[@"text.line.first.and.arrowtriangle.forward", @"Queue like Apple Music",
               @"Tap queue in the player: small cover, shuffle, repeat and AutoMix pills, Continue Playing."],
+            @[@"books.vertical.fill", @"Library like Apple Music",
+              @"Playlists, Artists, Albums, Songs and Downloaded rows you can edit, Recently Added grid, your covers unchanged."],
             @[@"house.fill", @"Home rebuilt",
               @"Home rebuilt lean so scrolling it does not crash; same greeting, pins and shelves."],
         ]},
