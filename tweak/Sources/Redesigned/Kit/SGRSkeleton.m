@@ -29,6 +29,8 @@ static char kStateKey;
 @property (nonatomic) NSTimeInterval lastCheck;
 @property (nonatomic) BOOL polling;
 @property (nonatomic) BOOL emptyShown;
+@property (nonatomic) NSTimeInterval firstWatch;
+@property (nonatomic) NSTimeInterval suppressUntil;
 @end
 @implementation SGRSkeletonState
 @end
@@ -225,8 +227,19 @@ static void check(SGRSkeletonState *state) {
         removeOverlay(state, YES);
         return;
     }
+    if (now < state.suppressUntil) return;
+    // Only a list that starts empty gets a skeleton: one emptied later by a filter or a
+    // search is an empty result, not a load, and Spotify's own words stand there.
+    if (state.firstWatch && now - state.firstWatch > 10 && !state.overlay) return;
     if (state.emptySince == 0) state.emptySince = now;
     NSTimeInterval emptyFor = now - state.emptySince;
+    if (emptyFor > 12) {
+        // Hard cap: never shimmer or cover a page forever (offline, error, genuine empty).
+        removeOverlay(state, YES);
+        state.emptySince = 0;
+        state.suppressUntil = now + 60;
+        return;
+    }
     if (emptyFor < kGrace) {
         poll(state);
         return;
@@ -278,6 +291,8 @@ void SGRSkeletonWatch(UIView *page, UIScrollView *list, NSString *kind) {
     if (state.list != list) {
         state.list = list;
         state.emptySince = 0;
+        state.firstWatch = [NSDate timeIntervalSinceReferenceDate];
+        state.suppressUntil = 0;
         removeOverlay(state, NO);
     }
     state.kind = kind ?: @"list";

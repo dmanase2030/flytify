@@ -317,7 +317,17 @@ static void styleRow(UIView *cell) {
         leading = rtl ? MAX(0, row.bounds.size.width - CGRectGetMinX(frame) + kHairlineGap)
                       : CGRectGetMaxX(frame) + kHairlineGap;
         BOOL paused = NO;
-        BOOL playing = SGRRowIsPlaying(title.text, subtitle.text, &paused);
+        // A result subtitle reads "Song - SZA": the artist is the last part, and that
+        // is what the playing check compares (album rows pass the artist alone).
+        NSString *artist = subtitle.text;
+        for (NSString *sep in @[@" \u00b7 ", @" \u2022 ", @" - "]) {
+            NSRange cut = [artist rangeOfString:sep options:NSBackwardsSearch];
+            if (cut.location != NSNotFound && cut.location > 0) {
+                artist = [artist substringFromIndex:cut.location + cut.length];
+                break;
+            }
+        }
+        BOOL playing = SGRRowIsPlaying(title.text, artist, &paused);
         NSInteger item = itemOf(cell);
         SGRDecorateTrackRow(cell, &kDecorKey, row, frame, 0, playing, paused, title,
                             item >= 0 && item <= 11 ? item : -1);
@@ -340,6 +350,8 @@ static void press(UIView *cell, BOOL highlighted) {
 }
 
 static void unstyle(UIView *cell) {
+    cell.alpha = 1;
+    cell.transform = CGAffineTransformIdentity;
     SGRRowDecorRestore(cell, &kDecorKey);
     card(cell, NO);
     CALayer *line = objc_getAssociatedObject(cell, &kLineKey);
