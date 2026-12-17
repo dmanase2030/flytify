@@ -2,7 +2,7 @@
 // (SearchSettings.m). Recent searches sit on cards; result rows are drawn the way the album page draws its
 // track rows (Redesigned/Album/AlbumRows.x): no surface of their own, the cover at the Kit's thumbnail
 // radius with a circular one left round, the subtitle in SGRSecondary, a hairline from the text's leading
-// edge, and the playing track's title in the accent with the equalizer bars over its cover
+// edge, and the playing track's title in the accent with the equalizer bars beside its title
 // (Kit/SGRPageChrome). The first screenful staggers in and a row gives under a press, both still under
 // Reduce Motion. Nothing about the search itself changes: Spotify's list, rows, order, recents, results
 // and every tap (a row, its ⋯, a recent's clear button) stay Spotify's; this only paints.

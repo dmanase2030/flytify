@@ -200,7 +200,7 @@ static void logOnce(NSString *what) {
     return result;
 }
 
-// Popular's rows: the playing track's equalizer over its cover and its title in the accent, the
+// Popular's rows: the playing track's equalizer beside its title, the title in the accent, the
 // first screenful staggering in. The cover, title and play count stay Spotify's.
 static void decoratePopular(UIView *cell) {
     UIView *row = SGRFindByIdentifier(cell, @"Components.UI.RetrievalRow*", &kRowKey);
@@ -225,7 +225,6 @@ static void decoratePopular(UIView *cell) {
         }
     }
     CGRect frame = [row convertRect:cover.bounds fromView:cover];
-    // A soft disc under the bars so they read on any cover; only while playing.
     SGRDecorateTrackRow(cell, &kDecorKey, row, frame, 0, playing, paused, title,
                         item > 0 && item <= 14 ? item - 1 : -1);
 }

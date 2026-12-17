@@ -1,6 +1,6 @@
 // Playlist redesign: the track rows on the field, the way the Music app has them -- no surface of their own,
 // the track's cover at the leading edge with rounded corners (Dieu, 2026-12-15: the Favorite Songs layout,
-// cover then title and artist, no number), the playing track's equalizer a small chip on its cover, and a
+// cover then title and artist, no number), the playing track's equalizer beside its title, and a
 // hairline from the text's edge between one row and the next.
 //
 // Tree (trees/clean/playlist/02.txt:164-247): a cell id=Playlist.ItemCell holds an Encore.ListRow painted the
@@ -86,7 +86,7 @@ static void applyRow(UIView *cell) {
     });
 
     // The cover stays, at the cover-size setting's scale; the playing track's equalizer
-    // is the Kit's small chip on it, and its title takes the accent.
+    // are beside its title, and its title takes the accent.
     if (art) {
         if (art.alpha != 1) art.alpha = 1;
         SGRApplyRowCoverSize(art);

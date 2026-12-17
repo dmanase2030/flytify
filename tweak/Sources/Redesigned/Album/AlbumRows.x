@@ -258,7 +258,7 @@ static void applyRow(UIView *cell, UIView *page) {
 
     // Cover rows, the Favorite Songs layout: the album's cover at the leading edge at
     // the cover-size setting's scale, the text moved right for it, the playing track's
-    // equalizer a small chip on the cover and its title in the accent.
+    // equalizer beside its title, the title in the accent.
     UIView *titleBox = SGRFindByIdentifier(row, @"EncoreConsumerMobile.View.Granular.Title", &kTitleKey);
     UILabel *title = onlyLabel(titleBox);
     UILabel *artist = onlyLabel(subtitle);

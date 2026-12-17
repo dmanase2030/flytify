@@ -1,6 +1,6 @@
 // The queue sheet's rows the redesign's way (Queue.h says what and why): each row on a glass card, its
 // cover at the Kit's thumbnail radius, the playing track's title in the accent with the equalizer bars
-// over its cover (Kit/SGRPageChrome, still under Reduce Motion and while paused), and a drag handle drawn
+// beside its title (Kit/SGRPageChrome, still under Reduce Motion and while paused), and a drag handle drawn
 // at the trailing edge where Spotify's own reorder grip sits, so the handle reads at a glance. The handle
 // is paint only and takes no touches: the drag under it stays Spotify's, as do the row's tap, its swipe
 // to remove and any Clear queue control, which is only given the redesign's colors where Spotify already
@@ -216,7 +216,7 @@ static void styleRow(UIView *cell) {
     card(cell, YES);
     handle(cell, YES);
 
-    // The playing track: its title in the accent and the equalizer bars over its cover, the album rows'
+    // The playing track: its title in the accent and the equalizer bars beside its title, the album rows'
     // decor, which stills itself under Reduce Motion and while paused.
     CGRect coverFrame = [cell convertRect:cover.bounds fromView:cover];
     BOOL paused = NO;
