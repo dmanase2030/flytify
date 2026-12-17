@@ -9,8 +9,9 @@
 // Only the queue changes. The player under it is untouched: the panel stands over the artwork band and
 // the title row (faded while it is up, since the panel's header carries the title), and Spotify's
 // progress bar, controls, volume row and footer row -- lyrics, devices, queue -- stay pinned under it
-// exactly as they were, still Spotify's own controls. The Queue style row on the Queue page picks this
-// or Flytify's queue sheet as it was (QueueRows.x); the sheet's rows keep their styling either way.
+// exactly as they were, still Spotify's own controls. This panel shows only under the Apple Music
+// theme (Appearance); any other theme keeps Flytify's queue sheet as it was (QueueRows.x), whose
+// rows keep their styling either way.
 //
 // What is not here, because nothing reachable wires it: an autoplay (infinity) toggle -- Spotify's
 // state names autoplay tracks but offers no switch for them -- and drag reorder, which only the queue
@@ -49,8 +50,12 @@ static __weak UIView *sg_host;        // SPTNowPlayingView
 static __weak UIView *sg_infoRow;     // the title row, faded while the panel is up
 static CGFloat sg_infoAlpha = 1;
 
+// The Apple Music queue shows only under the Apple Music theme (Appearance); every other theme,
+// and no theme picked, keeps the normal Flytify queue sheet. Read live, so picking the theme
+// applies the next time the player lays out, and leaving it closes an open panel there.
 BOOL SGRQueueAppleStyleOn(void) {
-    return SGInt(SGRKeyQueueStyle, 0) == 0;
+    NSString *theme = [NSUserDefaults.standardUserDefaults stringForKey:SGRKeyThemeName];
+    return [theme isEqualToString:@"Apple Music"];
 }
 
 #pragma mark - tracks
