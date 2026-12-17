@@ -733,12 +733,19 @@ App:
                    release brings up on its own a few seconds after Spotify opens, once per release; backup, the
                    signing warning, the date the provisioning profile runs out (on the Mod page, and at the top of
                    Mod Settings for a free Apple ID's week) and the Mod page with the reset
-    Onboarding/    the first-launch setup over Home (Tour.m), five skippable steps in flat black: Welcome (the logo
-                   landing, Start listening, "Hold Home to open settings", and Skip below Start listening), Pick your look
-                   (Redesigned UI or Native, and a No ads switch that sets Hide ads, Hide upsells and Spoof Premium
-                   together; off leaves each as it is), Make it yours (theme preset, accent circles and Lyrics Text style
-                   under a live preview card that follows the picks), Lock screen & player (Artwork look with a preview,
-                   New background each song), and Done, a grouped summary with an "Easy to miss" card of pointers (Split
+    Onboarding/    the first-launch setup over Home (Tour.m, SGSavedSongs.m): a loading screen first (the user's
+                   own saved-song covers as a mosaic, equalizer bars, "Loading your saved songs", tap to skip, about
+                   two seconds at most and never waiting on the network), then five skippable steps in flat black built
+                   around each user's saved and most-played songs, harvested in-app at open (playing/last track, Home
+                   pins, Listening stats top tracks, Home shelf covers, last harvest cached in
+                   spotifyglass.setup.songs; a sample set only when the library names nothing): Welcome (the logo
+                   landing, their top song and the Your plan Flytify pill, Start listening, "Hold Home to open
+                   settings", and Skip below Start listening), Pick your look (their top songs, Redesigned UI or
+                   Native, Top edge, and a No ads switch that sets Hide ads, Hide upsells and Spoof Premium
+                   together; off leaves each as it is), Make it yours (theme preset, accent circles, Automatic
+                   accent, Background, Cover style, Font and Lyrics Text style under a live preview of their top
+                   song that follows the picks), Player & lock screen (Mini player style, Artwork look with a
+                   preview, New background each song), and Done, a grouped summary of every pick with an "Easy to miss" card of pointers (Split
                    Tabs with the redesign picked, Lyrics, AirPods gestures with the Live Activity on iOS 17) ending in
                    Restart now / Later when a pick needs one. Skip on every step asks "Skip setup?" first and only the
                    confirmation marks spotifyglass.setup.seen and dismisses, keeping the picks already made; swipe-down
