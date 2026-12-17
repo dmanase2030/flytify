@@ -23,6 +23,7 @@
 // a track naming none keeps a note placeholder. Nothing walks a subtree per layout: the panel lays out
 // from its own bounds, and the one bounded look for the title row and the context name happens on open.
 #import <objc/runtime.h>
+#import <ImageIO/ImageIO.h>
 #import "Core/SGCore.h"
 #import "Redesigned/Kit/SGRKit.h"
 #import "Redesigned/Player/Player.h"
@@ -112,18 +113,46 @@ static void loadCover(SPTPlayerTrack *track, UIImageView *view) {
         return;
     }
     view.image = SGPlaceholderArtwork(SGRAccent());
-    NSDictionary *metadata = [track respondsToSelector:@selector(metadata)] ? track.metadata : nil;
+    NSDictionary *metadata = [track respondsToSelector:@selector(metadata)] && [track.metadata isKindOfClass:NSDictionary.class]
+        ? track.metadata : nil;
+    // Metadata names the cover as spotify:image:<id> (the usual shape), an https i.scdn.co
+    // address, or a local file cover; the old http-only read left every row a placeholder.
     NSString *address = nil;
-    for (NSString *field in @[@"image_large_url", @"image_url", @"image_xlarge_url"]) {
-        id value = metadata[field];
-        if ([value isKindOfClass:NSString.class] && [value hasPrefix:@"http"]) { address = value; break; }
+    NSMutableArray *candidates = [NSMutableArray array];
+    for (NSString *field in @[@"image_xlarge_url", @"image_large_url", @"image_url",
+                              @"album_image_url", @"image", @"artwork_url"]) {
+        if (metadata[field]) [candidates addObject:metadata[field]];
+    }
+    [candidates addObjectsFromArray:metadata.allValues ?: @[]];
+    for (id value in candidates) {
+        if (![value isKindOfClass:NSString.class] || ![value length]) continue;
+        if ([value hasPrefix:@"spotify:image:"] && [value length] > 14) {
+            address = [@"https://i.scdn.co/image/" stringByAppendingString:[value substringFromIndex:14]];
+            break;
+        }
+        if ([value hasPrefix:@"https://i.scdn.co/"] || [value hasPrefix:@"https://"]) { address = value; break; }
     }
     NSURL *url = address ? [NSURL URLWithString:address] : nil;
-    if (!url) return;
+    if (!url) {
+        SGLog(@"redesign queue: no cover named for %@", titleOf(track));
+        return;
+    }
     __weak UIImageView *weakView = view;
     [[[NSURLSession sharedSession] dataTaskWithURL:url
                                  completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
-        UIImage *image = data.length ? [UIImage imageWithData:data] : nil;
+        UIImage *image = nil;
+        if (data.length) {
+            CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)data, NULL);
+            if (source) {
+                NSDictionary *options = @{(id)kCGImageSourceCreateThumbnailFromImageAlways: @YES,
+                                          (id)kCGImageSourceThumbnailMaxPixelSize: @192,
+                                          (id)kCGImageSourceCreateThumbnailWithTransform: @YES};
+                CGImageRef thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, (__bridge CFDictionaryRef)options);
+                if (thumb) { image = [UIImage imageWithCGImage:thumb]; CGImageRelease(thumb); }
+                CFRelease(source);
+            }
+            if (!image) image = [UIImage imageWithData:data];
+        }
         if (!image) return;
         [coverCache() setObject:image forKey:uri cost:(NSUInteger)(image.size.width * image.size.height * 4)];
         dispatch_async(dispatch_get_main_queue(), ^{
@@ -223,7 +252,8 @@ static void loadCover(SPTPlayerTrack *track, UIImageView *view) {
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    self.backgroundColor = [UIColor colorWithWhite:0 alpha:0.28];
+    self.backgroundColor = [UIColor colorWithWhite:0 alpha:0.78];
+    self.accessibilityIdentifier = @"flytify.queuePanel";
     self.accessibilityLabel = @"Queue";
 
     _thumb = [UIImageView new];
@@ -265,6 +295,8 @@ static void loadCover(SPTPlayerTrack *track, UIImageView *view) {
     _list.dataSource = self;
     _list.delegate = self;
     _list.showsVerticalScrollIndicator = NO;
+    _list.separatorStyle = UITableViewCellSeparatorStyleNone;
+    _list.accessibilityIdentifier = @"flytify.queuePanelList";
     [_list registerClass:UITableViewCell.class forCellReuseIdentifier:@"queue"];
     [self addSubview:_list];
 
@@ -356,7 +388,14 @@ static void loadCover(SPTPlayerTrack *track, UIImageView *view) {
         _likedURI = [uriOf(current) copy];
     }
     [self paintStar];
-    if (current) loadCover(current, _thumb);
+    if (current) {
+        NSString *artURI = nil;
+        UIImage *art = SGRNowPlayingArtwork(&artURI, NULL);
+        if (art && [artURI isEqualToString:uriOf(current)]) {
+            objc_setAssociatedObject(_thumb, &kTokenKey, uriOf(current), OBJC_ASSOCIATION_COPY_NONATOMIC);
+            _thumb.image = art;
+        } else loadCover(current, _thumb);
+    }
     else _thumb.image = SGPlaceholderArtwork(SGRAccent());
     [self paintPills:state];
     [_list reloadData];
@@ -471,6 +510,13 @@ static void loadCover(SPTPlayerTrack *track, UIImageView *view) {
 
     BOOL rtl = cell.effectiveUserInterfaceLayoutDirection == UIUserInterfaceLayoutDirectionRightToLeft;
     CGFloat width = tableView.bounds.size.width;
+    cell.accessibilityIdentifier = @"flytify.queuePanelRow";
+    UIView *card = [[UIView alloc] initWithFrame:CGRectInset(cell.bounds, 12, 3)];
+    card.backgroundColor = [UIColor colorWithWhite:1 alpha:0.10];
+    card.layer.cornerRadius = 14;
+    card.layer.cornerCurve = kCACornerCurveContinuous;
+    card.userInteractionEnabled = NO;
+    [cell.contentView addSubview:card];
     UIImageView *cover = [[UIImageView alloc] initWithFrame:CGRectMake(
         rtl ? width - kMargin - 48 : kMargin, 6, 48, 48)];
     cover.contentMode = UIViewContentModeScaleAspectFill;
@@ -481,7 +527,8 @@ static void loadCover(SPTPlayerTrack *track, UIImageView *view) {
     loadCover(track, cover);
 
     CGFloat textX = rtl ? kMargin : kMargin + 48 + 12;
-    CGFloat textWidth = MAX(0, width - kMargin * 2 - 48 - 12);
+    // The current row reserves 24pt at the trailing end for the bars; the title truncates before them.
+    CGFloat textWidth = MAX(0, width - kMargin * 2 - 48 - 12 - (current ? 24 : 0));
     UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(textX, 10, textWidth, 21)];
     title.font = [UIFont systemFontOfSize:16 weight:current ? UIFontWeightSemibold : UIFontWeightRegular];
     title.textColor = current ? SGRAccent() : SGRPrimary();
@@ -499,10 +546,8 @@ static void loadCover(SPTPlayerTrack *track, UIImageView *view) {
     [cell.contentView addSubview:artist];
 
     if (current) {
-        // The bars beside the title text, measured from the text itself, clear of the row's end.
-        CGFloat text = [title.text sizeWithAttributes:@{NSFontAttributeName: title.font}].width;
-        CGFloat barsX = rtl ? textX + textWidth - MIN(text, textWidth - 24) - 20
-                            : textX + MIN(text, textWidth - 24) + 8;
+        // The bars in the reserved trailing space, never over the title text.
+        CGFloat barsX = rtl ? kMargin : width - kMargin - 12;
         SGRQueueBars *bars = [[SGRQueueBars alloc] initWithFrame:CGRectMake(barsX, 16, 12, 12)];
         bars.playing = SGPlayerState() && !SGPlayerState().isPaused;
         [cell.contentView addSubview:bars];
@@ -585,7 +630,14 @@ static void setOpen(BOOL open, BOOL animated) {
     SGRQueuePanel *view = panel();
     BOOL reduce = UIAccessibilityIsReduceMotionEnabled();
     if (open) {
-        if (SGRPlayerLyricsOpen()) SGRPlayerToggleLyrics();
+        if (SGRPlayerLyricsOpen()) {
+            SGRPlayerToggleLyrics();
+            // A lyrics transition in flight can swallow the toggle; ask again once it settles.
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)),
+                           dispatch_get_main_queue(), ^{
+                if (sg_open && SGRPlayerLyricsOpen()) SGRPlayerToggleLyrics();
+            });
+        }
         sg_open = YES;
         CGFloat bottom = panelBottom(host);
         [view placeIn:host bottom:bottom];
