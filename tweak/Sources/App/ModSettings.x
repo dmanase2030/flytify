@@ -45,6 +45,8 @@
 static const CGFloat kRowHeight = 56;
 static char kRowKey, kInsetKey, kPlanRowKey, kPlanStateKey, kExtraKey;
 static char kPlanFirstKey, kPlanAnchorKey, kPlanRetryKey;
+static char kPlanScanKey, kPlanGenKey, kPlanPendingKey;
+static BOOL sg_inDrawerLayout;
 
 // A page row with its SF Symbol icon and a line saying what the page does.
 static SGModRow *pageRow(NSString *title, NSString *subtitle, NSString *symbol, UIViewController *(^page)(void)) {
@@ -691,9 +693,12 @@ static NSString *planTextOf(UIView *view) {
         [name containsString:@"Encore"] || [name containsString:@"Element"]) {
         if ([view respondsToSelector:@selector(text)]) {
             NSMethodSignature *signature = [view methodSignatureForSelector:@selector(text)];
-            if (signature && signature.methodReturnType[0] == '@') {
-                id text = ((id (*)(id, SEL))objc_msgSend)(view, @selector(text));
-                if ([text isKindOfClass:NSString.class]) return text;
+            if (signature && signature.numberOfArguments == 2 &&
+                signature.methodReturnType[0] == '@') {
+                @try {
+                    id text = ((id (*)(id, SEL))objc_msgSend)(view, @selector(text));
+                    if ([text isKindOfClass:NSString.class]) return text;
+                } @catch (NSException *e) { return nil; }
             }
         }
     }
@@ -724,8 +729,16 @@ static void setPlanText(UIView *view) {
     }
     if ([view respondsToSelector:@selector(setText:)]) {
         NSMethodSignature *signature = [view methodSignatureForSelector:@selector(setText:)];
-        if (signature && signature.numberOfArguments == 3 && signature.methodReturnType[0] == 'v')
-            ((void (*)(id, SEL, id))objc_msgSend)(view, @selector(setText:), @"Flytify");
+        // Argument must really be an object: a setText: taking a BOOL/number would
+        // receive a truncated pointer. Guarded, so a foreign Element view that
+        // throws on the send cannot take the drawer down with it.
+        if (signature && signature.numberOfArguments == 3 &&
+            signature.methodReturnType[0] == 'v' &&
+            [signature getArgumentTypeAtIndex:2][0] == '@') {
+            @try {
+                ((void (*)(id, SEL, id))objc_msgSend)(view, @selector(setText:), @"Flytify");
+            } @catch (NSException *e) {}
+        }
     }
 }
 
@@ -806,20 +819,25 @@ static void placeRows(UICollectionView *list) {
     }
     BOOL drawer = row ? row.drawer : plan.drawer;
     CGFloat width = list.bounds.size.width, bottom = list.contentSize.height;
+    if (!isfinite(width) || !isfinite(bottom) || width <= 0) return;
     CGFloat anchor = drawer && plan ? planAnchorIn(list) : -1;
     if (anchor >= 0)
         objc_setAssociatedObject(list, &kPlanAnchorKey, @(anchor), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     BOOL anchored = anchor >= 0;
     if (row) {
         SGAdoptFonts(list, row);
-        row.hidden = !drawer && bottom <= 0;
-        row.frame = CGRectMake(0, drawer ? -(plan && !anchored ? 2 : 1) * kRowHeight : bottom,
-                               width, kRowHeight);
+        BOOL hidden = !drawer && bottom <= 0;
+        if (row.hidden != hidden) row.hidden = hidden;
+        CGRect frame = CGRectMake(0, drawer ? -(plan && !anchored ? 2 : 1) * kRowHeight : bottom,
+                                  width, kRowHeight);
+        if (!CGRectEqualToRect(row.frame, frame)) row.frame = frame;
     }
     if (plan) {
         SGAdoptFonts(list, plan);
-        plan.hidden = !drawer && bottom <= 0;
-        plan.frame = CGRectMake(0, anchored ? anchor : -kRowHeight, width, kRowHeight);
+        BOOL hidden = !drawer && bottom <= 0;
+        if (plan.hidden != hidden) plan.hidden = hidden;
+        CGRect frame = CGRectMake(0, anchored ? anchor : -kRowHeight, width, kRowHeight);
+        if (!CGRectEqualToRect(plan.frame, frame)) plan.frame = frame;
     }
     if (drawer && plan && anchored) {
         for (UICollectionViewCell *cell in list.visibleCells) {
@@ -836,19 +854,42 @@ static void placeRows(UICollectionView *list) {
 
     CGFloat top = (drawer && row ? kRowHeight : 0) + (plan && !anchored ? kRowHeight : 0);
     CGFloat below = (!drawer && row ? kRowHeight : 0) + (anchored && plan ? kRowHeight : 0);
+    // Inset accounting by delta, never by re-adding: during the drawer animation
+    // Spotify adjusts contentInset on layout passes of its own, and the old code
+    // treated any inset that differed from the one it last applied as fresh --
+    // adding the rows' height again on every pass, growing the inset without
+    // bound until layout never settled. Now Spotify's own change is folded into
+    // the base and only the difference in our extra is ever written, once.
     UIEdgeInsets inset = list.contentInset;
+    if (!isfinite(inset.top) || !isfinite(inset.bottom)) return;
     NSValue *applied = objc_getAssociatedObject(list, &kInsetKey);
     NSValue *extra = objc_getAssociatedObject(list, &kExtraKey);
-    if (applied && extra && UIEdgeInsetsEqualToEdgeInsets(inset, applied.UIEdgeInsetsValue)) {
-        if (extra.CGPointValue.x == top && extra.CGPointValue.y == below) return;
-        inset.top -= extra.CGPointValue.x;
-        inset.bottom -= extra.CGPointValue.y;
+    UIEdgeInsets base = inset;
+    if (applied && extra) {
+        UIEdgeInsets was = applied.UIEdgeInsetsValue;
+        if (UIEdgeInsetsEqualToEdgeInsets(inset, was)) {
+            // Spotify left the inset alone: the base is applied minus our extra.
+            base.top = was.top - extra.CGPointValue.x;
+            base.bottom = was.bottom - extra.CGPointValue.y;
+        } else if (extra.CGPointValue.x == top && extra.CGPointValue.y == below) {
+            // Spotify moved the inset itself (the open animation does) and our
+            // extra is unchanged: accept where it stands and record it, rather
+            // than adding the rows' height on top again every pass.
+            objc_setAssociatedObject(list, &kInsetKey,
+                [NSValue valueWithUIEdgeInsets:inset], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            return;
+        } else {
+            base.top = inset.top - extra.CGPointValue.x;
+            base.bottom = inset.bottom - extra.CGPointValue.y;
+        }
     }
-    inset.top += top;
-    inset.bottom += below;
-    objc_setAssociatedObject(list, &kInsetKey, [NSValue valueWithUIEdgeInsets:inset], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    UIEdgeInsets desired = base;
+    desired.top += top;
+    desired.bottom += below;
+    objc_setAssociatedObject(list, &kInsetKey, [NSValue valueWithUIEdgeInsets:desired], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     objc_setAssociatedObject(list, &kExtraKey, [NSValue valueWithCGPoint:CGPointMake(top, below)], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-    list.contentInset = inset;
+    if (!UIEdgeInsetsEqualToEdgeInsets(list.contentInset, desired))
+        list.contentInset = desired;
 }
 
 static void syncPlanRow(UICollectionView *list, BOOL drawer, UIView *root);
@@ -860,13 +901,23 @@ static void syncPlanRow(UICollectionView *list, BOOL drawer, UIView *root);
 static void schedulePlanRetries(UICollectionView *list, BOOL drawer, UIView *root) {
     if (objc_getAssociatedObject(list, &kPlanRetryKey)) return;
     objc_setAssociatedObject(list, &kPlanRetryKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    NSInteger gen = [objc_getAssociatedObject(list, &kPlanGenKey) integerValue];
     __weak UICollectionView *weakList = list;
     __weak UIView *weakRoot = root;
-    for (NSNumber *delay in @[@0.05, @0.15, @0.3, @0.65, @1.2]) {
+    NSArray<NSNumber *> *delays = @[@0.05, @0.15, @0.3, @0.65, @1.2];
+    for (NSNumber *delay in delays) {
+        BOOL last = delay == delays.lastObject;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay.doubleValue * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{
             UICollectionView *strongList = weakList;
             if (!strongList) return;
+            // Cancelled by the drawer closing (generation bumped) or the list
+            // leaving its window: a retry must never mutate a closed drawer.
+            if ([objc_getAssociatedObject(strongList, &kPlanGenKey) integerValue] != gen) return;
+            if (last)
+                objc_setAssociatedObject(strongList, &kPlanRetryKey, nil,
+                                         OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+            if (!strongList.window) return;
             syncPlanRow(strongList, drawer, weakRoot ?: strongList);
             placeRows(strongList);
         });
@@ -951,11 +1002,15 @@ static void planTextLanded(UILabel *label) {
             break;
         }
     }
-    if (!list) return;
+    if (!list || objc_getAssociatedObject(list, &kPlanPendingKey)) return;
+    objc_setAssociatedObject(list, &kPlanPendingKey, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     __weak UICollectionView *weakList = list;
     dispatch_async(dispatch_get_main_queue(), ^{
         UICollectionView *strongList = weakList;
         if (!strongList) return;
+        objc_setAssociatedObject(strongList, &kPlanPendingKey, nil,
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        if (!strongList.window) return;
         SGModSettingsRow *row = objc_getAssociatedObject(strongList, &kRowKey);
         syncPlanRow(strongList, row ? row.drawer : NO, strongList);
         placeRows(strongList);
@@ -1031,7 +1086,16 @@ static Class sg_drawerList;
 // Spotify can take the list's subviews away and fill it again while keeping the list itself, so a
 // row that has lost its place is put back rather than a second one made.
 static void attachDrawerRow(UICollectionView *list, UIView *root) {
-    relabelPlanBadge(root ?: list);
+    // Layout passes arrive thick during the open animation; walking the whole
+    // drawer on every one is the hang. The scan runs at most four times a
+    // second -- the retries and the label hook cover a cell filling between.
+    NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
+    NSNumber *lastScan = objc_getAssociatedObject(list, &kPlanScanKey);
+    BOOL scan = !lastScan || now - lastScan.doubleValue >= 0.25;
+    if (scan) {
+        objc_setAssociatedObject(list, &kPlanScanKey, @(now), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        relabelPlanBadge(root ?: list);
+    }
     SGModSettingsRow *row = objc_getAssociatedObject(list, &kRowKey);
     if (!row) {
         row = [[SGModSettingsRow alloc] initWithFrame:CGRectZero];
@@ -1039,13 +1103,26 @@ static void attachDrawerRow(UICollectionView *list, UIView *root) {
         objc_setAssociatedObject(list, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (row.superview != list) [list addSubview:row];
-    syncPlanRow(list, YES, root ?: list);
+    if (scan) syncPlanRow(list, YES, root ?: list);
 }
 
 %hook _TtC23SideDrawer_ListPageImpl18ListViewController
 - (void)viewWillAppear:(BOOL)animated {
     %orig;
+    SGBreadcrumbThrottled(@"drawer.open", 2);
     relabelPlanBadge(((UIViewController *)self).view);
+}
+- (void)viewWillDisappear:(BOOL)animated {
+    %orig;
+    // Closing cancels the plan retries: bump every drawer list's generation
+    // and forget the scan clock, so the next open starts clean.
+    SGForEachView(((UIViewController *)self).view, ^(UIView *v) {
+        if (![v isKindOfClass:UICollectionView.class]) return;
+        NSInteger gen = [objc_getAssociatedObject(v, &kPlanGenKey) integerValue];
+        objc_setAssociatedObject(v, &kPlanGenKey, @(gen + 1), OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(v, &kPlanRetryKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        objc_setAssociatedObject(v, &kPlanScanKey, nil, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    });
 }
 - (void)viewDidAppear:(BOOL)animated {
     %orig;
@@ -1068,6 +1145,12 @@ static void attachDrawerRow(UICollectionView *list, UIView *root) {
 %hook UICollectionView
 - (void)layoutSubviews {
     %orig;
+    // Placing rows writes frames, transforms and the inset, each of which can
+    // schedule another layout of this same list; a nested pass must not walk
+    // and mutate the drawer again from inside the first.
+    if (sg_inDrawerLayout) return;
+    sg_inDrawerLayout = YES;
+    @try {
     if (sg_drawerList && [self isKindOfClass:sg_drawerList]) {
         // The whole drawer, not only the list: Spotify's plan row may sit in a header or a
         // sibling list beside the one the mod's rows ride in.
@@ -1086,6 +1169,9 @@ static void attachDrawerRow(UICollectionView *list, UIView *root) {
     if (row.superview != self) [self addSubview:row];
     if (!row.drawer) syncPlanRow(self, NO, self);
     placeRows(self);
+    } @finally {
+        sg_inDrawerLayout = NO;
+    }
 }
 %end
 
