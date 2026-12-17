@@ -15,7 +15,12 @@ BOOL SGRSkeletonOn(void) {
 // How long an empty list gets before the skeleton shows (a fast load never flashes it), how
 // long the skeleton stands before it admits the page is empty, and the poll while it stands.
 static const NSTimeInterval kGrace = 0.35;
-static const NSTimeInterval kEmptyAfter = 6.0;
+static const NSTimeInterval kEmptyAfter = 4.0;
+static const NSTimeInterval kHardCap = 8.0;
+// A skeleton is for a page's first load only: if the list was not empty within
+// this long of first being watched, whatever empties it later (a filter, a
+// search, a keyboard) is not a load and never gets one.
+static const NSTimeInterval kFirstLoadWindow = 2.5;
 static const NSTimeInterval kPoll = 0.3;
 
 static char kStateKey;
@@ -31,6 +36,10 @@ static char kStateKey;
 @property (nonatomic) BOOL emptyShown;
 @property (nonatomic) NSTimeInterval firstWatch;
 @property (nonatomic) NSTimeInterval suppressUntil;
+@property (nonatomic) BOOL sawContent;    // this list has shown content: never skeleton it again
+@property (nonatomic) BOOL interacted;    // the user touched/scrolled it: not a first load any more
+@property (nonatomic) CGFloat firstOffsetY;
+@property (nonatomic) BOOL offsetSeen;
 @end
 @implementation SGRSkeletonState
 @end
@@ -176,12 +185,32 @@ static void buildEmpty(UIView *overlay, NSString *kind) {
 
 #pragma mark - watching a page
 
+// Content means the data source has items, not merely that a cell happens to
+// be on screen: with the keyboard up, a big header inset, or the list scrolled
+// past its first screen, visibleCells can read empty over a full library --
+// which is how the skeleton used to stand over real content and then declare
+// it "Nothing here yet". Counts are asked defensively; a list mid-reload whose
+// counts throw is treated as having content rather than covered.
 static BOOL listHasContent(UIScrollView *list) {
     if (!list) return YES;
-    if ([list isKindOfClass:UICollectionView.class])
-        return ((UICollectionView *)list).visibleCells.count > 0;
-    if ([list isKindOfClass:UITableView.class])
-        return ((UITableView *)list).visibleCells.count > 0;
+    @try {
+        if ([list isKindOfClass:UICollectionView.class]) {
+            UICollectionView *collection = (UICollectionView *)list;
+            if (collection.visibleCells.count > 0) return YES;
+            for (NSInteger section = 0; section < collection.numberOfSections; section++)
+                if ([collection numberOfItemsInSection:section] > 0) return YES;
+            return NO;
+        }
+        if ([list isKindOfClass:UITableView.class]) {
+            UITableView *table = (UITableView *)list;
+            if (table.visibleCells.count > 0) return YES;
+            for (NSInteger section = 0; section < table.numberOfSections; section++)
+                if ([table numberOfRowsInSection:section] > 0) return YES;
+            return NO;
+        }
+    } @catch (NSException *exception) {
+        return YES;
+    }
     return list.contentSize.height > list.bounds.size.height * 0.6;
 }
 
@@ -223,21 +252,42 @@ static void check(SGRSkeletonState *state) {
     }
     NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
     if (listHasContent(list)) {
+        // Latched: a list that has shown content once never gets a skeleton
+        // again, however it is emptied later (filter, search, keyboard).
+        state.sawContent = YES;
         state.emptySince = 0;
         removeOverlay(state, YES);
         return;
     }
+    if (state.sawContent || state.interacted) {
+        removeOverlay(state, NO);
+        return;
+    }
+    // A touch or a scroll means the user is already in the page; whatever is
+    // happening now is not the first load the skeleton stands in for.
+    if (!state.offsetSeen) {
+        state.offsetSeen = YES;
+        state.firstOffsetY = list.contentOffset.y;
+    }
+    if (list.isDragging || list.isTracking || list.isDecelerating ||
+        fabs(list.contentOffset.y - state.firstOffsetY) > 24) {
+        state.interacted = YES;
+        removeOverlay(state, NO);
+        return;
+    }
     if (now < state.suppressUntil) return;
-    // Only a list that starts empty gets a skeleton: one emptied later by a filter or a
-    // search is an empty result, not a load, and Spotify's own words stand there.
-    if (state.firstWatch && now - state.firstWatch > 10 && !state.overlay) return;
+    // Only a list empty from its first moments gets a skeleton: one emptied
+    // later by a filter or a search is an empty result, not a load, and
+    // Spotify's own words stand there.
+    if (state.firstWatch && now - state.firstWatch > kFirstLoadWindow && !state.overlay) return;
     if (state.emptySince == 0) state.emptySince = now;
     NSTimeInterval emptyFor = now - state.emptySince;
-    if (emptyFor > 12) {
+    if (emptyFor > kHardCap) {
         // Hard cap: never shimmer or cover a page forever (offline, error, genuine empty).
         removeOverlay(state, YES);
         state.emptySince = 0;
         state.suppressUntil = now + 60;
+        state.interacted = YES;   // and never re-arm on this page
         return;
     }
     if (emptyFor < kGrace) {
@@ -245,21 +295,32 @@ static void check(SGRSkeletonState *state) {
         return;
     }
 
-    // The overlay stands over the list's frame in the page, under nothing it can block:
-    // it takes no touches and the page's own header stays above it.
+    // The overlay stands over the list's frame in the page, below the list's
+    // top inset (the header and chips live in that band) and inserted just
+    // above the list's own ancestor in the page, so the page's header -- a
+    // later sibling -- stays over it instead of under a black sheet. It takes
+    // no touches.
     CGRect frame = (list && [list isDescendantOfView:page])
         ? [list convertRect:list.bounds toView:page] : page.bounds;
     if (!isfinite(frame.origin.x) || !isfinite(frame.origin.y) ||
         !isfinite(frame.size.width) || !isfinite(frame.size.height)) return;
-    frame.origin.y += 8;
-    frame.size.height = MAX(0, frame.size.height - 8);
+    CGFloat topInset = isfinite(list.adjustedContentInset.top)
+        ? MIN(MAX(list.adjustedContentInset.top, 0), frame.size.height * 0.6) : 0;
+    frame.origin.y += topInset + 8;
+    frame.size.height = MAX(0, frame.size.height - topInset - 8);
     if (!state.overlay) {
         state.overlay = [UIView new];
         state.overlay.userInteractionEnabled = NO;
         state.overlay.accessibilityElementsHidden = YES;
         state.overlay.backgroundColor = UIColor.blackColor;
         state.overlay.alpha = 0;
-        [page addSubview:state.overlay];
+        UIView *ancestor = list;
+        while (ancestor && ancestor.superview && ancestor.superview != page)
+            ancestor = ancestor.superview;
+        if (ancestor && ancestor.superview == page)
+            [page insertSubview:state.overlay aboveSubview:ancestor];
+        else
+            [page addSubview:state.overlay];
         state.overlay.frame = frame;
         buildShapes(state.overlay, state.kind);
         [UIView animateWithDuration:SGRReduceMotion() ? 0 : 0.2
@@ -269,6 +330,13 @@ static void check(SGRSkeletonState *state) {
         if (!state.emptyShown) buildShapes(state.overlay, state.kind);
     }
     if (emptyFor >= kEmptyAfter && !state.emptyShown) {
+        // The empty words only where there is truly nothing: no items by
+        // count (checked above) and no scrollable content either.
+        if (list.contentSize.height > list.bounds.size.height + 1) {
+            state.sawContent = YES;
+            removeOverlay(state, YES);
+            return;
+        }
         state.emptyShown = YES;
         buildEmpty(state.overlay, state.kind);
     }
@@ -315,10 +383,16 @@ void SGRSkeletonWatch(UIView *page, UIScrollView *list, NSString *kind) {
     if (state.list != list) {
         state.list = list;
         state.emptySince = 0;
-        state.firstWatch = [NSDate timeIntervalSinceReferenceDate];
-        state.suppressUntil = 0;
+        state.offsetSeen = NO;
+        // The latches carry over a list swap on the same page: a search or
+        // filter that hands the page a fresh empty list is not a first load.
+        if (!state.sawContent && !state.interacted) {
+            state.firstWatch = [NSDate timeIntervalSinceReferenceDate];
+            state.suppressUntil = 0;
+        }
         removeOverlay(state, NO);
     }
+    if (!state.firstWatch) state.firstWatch = [NSDate timeIntervalSinceReferenceDate];
     state.kind = kind ?: @"list";
     // Layout passes come thick while scrolling; the clock keeps this to a glance.
     NSTimeInterval now = [NSDate timeIntervalSinceReferenceDate];
