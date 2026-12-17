@@ -6,7 +6,11 @@
 //                       playing track in the accent with the equalizer bars over its cover, a visible drag
 //                       handle at the trailing edge, and the section headings and a Clear queue control,
 //                       where Spotify shows them, in the redesign's colors
-//     QueueSettings.m   the Queue page of Mod Settings: the Queue redesign switch
+//     QueuePanel.x      the queue in the player, the Music app's way: the cover shrunk to a thumbnail
+//                       beside the title, shuffle/repeat/AutoMix pills wired to the player's own
+//                       commands, and the Continue Playing list from the player's state, over the
+//                       artwork band while Spotify's scrubber, controls, volume and footer stay pinned
+//     QueueSettings.m   the Queue page of Mod Settings: the Queue style choice and the Queue redesign switch
 //
 // Nothing about the queue itself changes: the same tracks in the same order, and reordering, swiping a
 // row away and clearing the queue stay Spotify's own actions, reached the way Spotify reaches them; this
@@ -25,4 +29,9 @@
 // before it. Read at launch (SGRQueueRedesignOn).
 #define SGRKeyQueueRedesign @"spotifyglass.redesign.queue.redesign"
 BOOL SGRQueueRedesignOn(void);
+// Which queue the player's queue glyph opens: 0 Apple Music-like (QueuePanel.x, in the player, the
+// default), 1 Flytify (Spotify's queue sheet drawn the redesign's way, QueueRows.x). Read as the
+// footer lays out, so a change applies the next time the player opens.
+#define SGRKeyQueueStyle @"spotifyglass.redesign.queue.style"
+BOOL SGRQueueAppleStyleOn(void);
 UIViewController *SGRQueueSettingsPage(void);   // for Mod Settings (App/ModSettings.x)
