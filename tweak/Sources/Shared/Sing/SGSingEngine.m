@@ -1,6 +1,7 @@
 #import <os/lock.h>
 #import <pthread.h>
 #import <stdatomic.h>
+#import <unistd.h>
 #import "SGSingEngine.h"
 #import "SGSingSeparator.h"
 #import "Shared/AudioEffects/SGDSPEffects.h"

@@ -64,6 +64,7 @@
 #import <os/lock.h>
 #import <pthread.h>
 #import <stdatomic.h>
+#import <unistd.h>
 #import "Core/SGCore.h"
 #import "Core/SGRebind.h"
 #import "Headers/SPTPlayer.h"
