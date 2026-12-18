@@ -61,7 +61,7 @@ UIImage *SGTileImage(NSString *symbol);
 UIImage *SGTileImageWithGlyph(UIImage *glyph, UIColor *glyphColor);
 // The chevron of a row that opens a page, in the tertiary label's gray.
 UIImageView *SGChevronView(void);
-// Tokify-style scalloped seal: accent badge behind a row's symbol, and the seal toggle that
+// Flytify seal scalloped seal: accent badge behind a row's symbol, and the seal toggle that
 // replaces the switch in Mod Settings (outline when off, accent-filled with a check when on).
 UIImage *SGSealCheckImage(BOOL on);
 @interface SGSealToggle : UIControl

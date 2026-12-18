@@ -489,7 +489,7 @@ UIColor *SGCardBackground(void) {
                            alpha:SGMenuBackgroundOn() ? 0.92 : 1];
 }
 
-// Scalloped seal badge (Tokify mockup): nine lobes, accent fill, symbol in the on-accent
+// Scalloped seal badge (Flytify seal design): nine lobes, accent fill, symbol in the on-accent
 // color. A row with a color of its own (warning, link) keeps that color as a tinted seal.
 const CGFloat SGTileRowInset = 14 + 34 + 12;
 static CGFloat tileSide(void) { return 34 * SGRowSizeScale(); }
@@ -597,6 +597,8 @@ UIImage *SGSealCheckImage(BOOL on) {
     }
 }
 - (void)tap {
+    if (SGEnabled(@"spotifyglass.haptics.controls"))
+        [[[UISelectionFeedbackGenerator alloc] init] selectionChanged];
     [self setOn:!_on animated:YES];
     [self sendActionsForControlEvents:UIControlEventValueChanged];
 }
@@ -717,7 +719,7 @@ void SGStyleSegmented(UISegmentedControl *control) {
                            forState:UIControlStateSelected];
 }
 
-// Subpage head, Tokify-style: seal badge centered, index pill, big centered title, gray sub.
+// Subpage head, Flytify seal: seal badge centered, index pill, big centered title, gray sub.
 // Subviews in order: badge, pill, title, subtitle; SGFitPageTitleHeader lays them out.
 static UIFont *pageTitleFont(void) {
     UIFont *font = [UIFont fontWithName:@"SpotifyMixUI-Bold" size:32]
