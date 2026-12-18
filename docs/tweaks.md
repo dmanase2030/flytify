@@ -880,14 +880,14 @@ the simulator by harness/driver/.
 ## Mod Settings
 
 Mod Settings, opened by holding Home on the tab bar or from the first row of the side drawer and the
-last row of Spotify's Settings, wears the Tokify-style redesign under either look: flat black, pink accent (the chosen accent
+last row of Spotify's Settings, wears the Flytify seal redesign under either look: flat black, pink accent (the chosen accent
 wins), scalloped seal badges on every row and seal toggles instead of switches (the Redesigned
 UI row keeps its glow switch), a home with logo seal, BETA pill opening What's new, hero card
-("Make Spotify yours") with real features-on/sections/changed stats and quick-toggle chips
+("Make Spotify yours") with real features-on/pages/changed stats and quick-toggle chips
 (Home/Search/Library/Menu rows), the Redesigned UI card, pill search over every setting
 (results section-labeled, toggles live in results), and every page as a 2-column seal-badge
 card with NEW/value pill; subpages open with a centered seal badge, index pill, title and
-subtitle, grouped seal rows, picker lists with seal options, and a sticky Done pill.
+subtitle, grouped seal rows, picker lists with seal options, and a sticky Done pill lifted over the floating bars (the restart banner stacks above it). Search sticks under the nav bar with an accent focus ring and an empty-state card; warning rows lead the home above the hero.
 The drawer's Your plan pill and the Your plan row in Spotify's Settings read Flytify, rewritten as
 Spotify sets the text so "Spotify Free" is never drawn; exactly one Your plan row stands in each
 place. Where a Spotify version shows no Your plan row of its own, Flytify's own row takes its place
