@@ -35,6 +35,7 @@
 #import "Shared/Haptics/Haptics.h"
 #import "App/About/About.h"
 #import "App/Onboarding/Onboarding.h"
+#import "App/DevMode.h"
 #import "Redesigned/Album/Album.h"
 #import "Redesigned/Artist/Artist.h"
 #import "Redesigned/Search/Search.h"
@@ -53,6 +54,17 @@ static BOOL sg_inDrawerLayout;
 static SGModRow *pageRow(NSString *title, NSString *subtitle, NSString *symbol, UIViewController *(^page)(void)) {
     SGModRow *row = SGWithTile(SGPageRow(title, page), symbol, UIColor.systemGrayColor);
     row.subtitle = subtitle;
+    return row;
+}
+
+// Dev Mode's card: warning-orange seal, DEV pill (the value pill, not NEW).
+static SGModRow *devModeRow(void) {
+    SGModRow *row = SGWithTile(SGPageRow(@"Dev Mode",
+        ^UIViewController *{ return SGDevModePage(); }),
+        @"hammer.fill", UIColor.systemOrangeColor);
+    row.subtitle = @"Diagnostics, breadcrumbs and recovery tools";
+    row.value = ^NSString *{ return @"DEV"; };
+    row.color = UIColor.systemOrangeColor;
     return row;
 }
 
@@ -802,6 +814,7 @@ static UIViewController *modSettingsPage(void) {
                     ^UIViewController *{ return SGLabsPage(); }),
             pageRow(@"All flags", @"Every Spotify flag, searchable", @"flag.fill",
                     ^UIViewController *{ return SGAllFlagsPage(); }),
+            devModeRow(),
         ]),
         SGSection(nil, @[mod]),
     ]];
