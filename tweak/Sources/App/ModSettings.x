@@ -520,7 +520,7 @@ static UIFont *homeFont(CGFloat size, UIFontWeight weight) {
     _name.frame = CGRectMake(x + 66, 14, width - 66 - pillWidth - 8, 26);
     _sub.frame = CGRectMake(x + 66, 40, width - 66 - pillWidth - 8, 18);
 
-    CGFloat y = 8 + 54 + 16;
+    __block CGFloat y = 8 + 54 + 16;
     _heroCard.hidden = _searching;
     _lookCard.hidden = _searching;
     [_warningViews enumerateObjectsUsingBlock:^(UIView *view, NSUInteger i, BOOL *stop) {
@@ -861,7 +861,7 @@ static UIViewController *modSettingsPage(void) {
         weakHeader.cards = cards;
     };
     header.stats = ^NSArray<NSNumber *> *{
-        NSInteger on = 0, changed = 0;
+        __block NSInteger on = 0, changed = 0;
         NSMutableSet<NSString *> *seen = [NSMutableSet set];
         void (^count)(NSString *, BOOL, BOOL) = ^(NSString *key, BOOL fallback, BOOL inverted) {
             if (!key || [seen containsObject:key]) return;
