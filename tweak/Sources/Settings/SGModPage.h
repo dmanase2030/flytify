@@ -74,6 +74,12 @@
 @property (nonatomic) BOOL searchOnly;
 @end
 
+// The Mod Settings home header sticks its search pill under the nav bar as the page
+// scrolls; the page feeds it the scroll offset (Settings cannot import the App header).
+@protocol SGStickySearchHeader <NSObject>
+- (void)applyStickySearchForOffset:(CGFloat)offset insetTop:(CGFloat)insetTop;
+@end
+
 @interface SGModPage : SGPage
 - (instancetype)initWithTitle:(NSString *)title intro:(NSString *)intro sections:(NSArray<SGModSection *> *)sections footer:(NSString *)footer;
 // Asks every row's `visible` again, after something other than a switch on the page changed what it reads.
@@ -95,7 +101,7 @@
 // A restart-requiring change was just made on this page (a custom control of a subclass, the
 // background picker say): offer the restart, once per visit, the way a switch flip does.
 - (void)noteRestartChange:(NSString *)title;
-// Tokify-style subpage chrome: index pill "n / total" in the centered head, and a sticky
+// Flytify seal subpage chrome: index pill "n / total" in the centered head, and a sticky
 // Done pill that pops back. Set before the page is shown; the Mod Settings home turns
 // Done off (it is the root), every subpage keeps it.
 @property (nonatomic) NSInteger pageIndex;

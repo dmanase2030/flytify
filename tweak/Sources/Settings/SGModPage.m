@@ -820,6 +820,7 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     NSString *_pendingRestartTitle;   // a choice picked below, offered when this page is back
     UIView *_restartBanner;           // the Later reminder at the page's foot, built once
     UIButton *_donePill;
+    NSLayoutConstraint *_donePillBottom;
     UILabel *_restartBannerTitle, *_restartBannerNote;
     UIButton *_restartBannerRestart;
     NSLayoutConstraint *_restartBannerBottom;
@@ -873,6 +874,47 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     _search = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
     _shown = [self rowsToShow];
     [self.tableView reloadData];
+    [self refreshSearchEmptyState];
+}
+
+// A search with no hits says so in a card under the header, instead of a blank page.
+- (void)refreshSearchEmptyState {
+    NSUInteger hits = 0;
+    for (NSArray<SGModRow *> *rows in _shown) hits += rows.count;
+    if (!_search.length || hits) {
+        if (self.tableView.tableFooterView != _footer) self.tableView.tableFooterView = _footer;
+        return;
+    }
+    UIView *empty = [UIView new];
+    empty.backgroundColor = SGCardBackground();
+    empty.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.08].CGColor;
+    empty.layer.borderWidth = 1;
+    empty.layer.cornerRadius = 26;
+    empty.layer.cornerCurve = kCACornerCurveContinuous;
+    UILabel *title = [UILabel new];
+    title.text = [NSString stringWithFormat:@"Nothing for \u201c%@\u201d", _search];
+    title.font = [UIFont systemFontOfSize:16 weight:UIFontWeightBold];
+    title.textColor = UIColor.whiteColor;
+    title.textAlignment = NSTextAlignmentCenter;
+    title.numberOfLines = 0;
+    UILabel *note = [UILabel new];
+    note.text = @"Try \u201caccent\u201d, \u201clyrics\u201d or \u201clock\u201d.";
+    note.font = [UIFont systemFontOfSize:13];
+    note.textColor = SGGrey();
+    note.textAlignment = NSTextAlignmentCenter;
+    note.numberOfLines = 0;
+    [empty addSubview:title];
+    [empty addSubview:note];
+    CGFloat width = MAX(280, self.tableView.bounds.size.width - 32);
+    CGFloat titleHeight = ceil([title sizeThatFits:CGSizeMake(width - 48, CGFLOAT_MAX)].height);
+    CGFloat noteHeight = ceil([note sizeThatFits:CGSizeMake(width - 48, CGFLOAT_MAX)].height);
+    title.frame = CGRectMake(24, 26, width - 48, titleHeight);
+    note.frame = CGRectMake(24, 26 + titleHeight + 6, width - 48, noteHeight);
+    empty.frame = CGRectMake(16, 0, width, 26 + titleHeight + 6 + noteHeight + 26);
+    // The footer slot is full width; wrap so the card keeps its side margins.
+    UIView *wrap = [[UIView alloc] initWithFrame:CGRectMake(0, 0, width + 32, empty.bounds.size.height + 8)];
+    [wrap addSubview:empty];
+    self.tableView.tableFooterView = wrap;
 }
 
 // The rows that are to show now fade in where they sit and the others fade out, and whatever came in is
@@ -973,7 +1015,7 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
 // It is a subview of the table itself, pinned to the safe area rather than the content, so it
 // stays put while the rows scroll under it; -layoutRestartBanner lifts it over the floating
 // now playing and tab bars and insets the content by its height, so no row hides behind it.
-// Sticky Done pill (Tokify mockup): accent capsule pinned over the bars, pops back.
+// Sticky Done pill (Flytify seal design): accent capsule pinned over the bars, pops back.
 - (void)buildDonePill {
     UIButtonConfiguration *look = [UIButtonConfiguration filledButtonConfiguration];
     look.baseBackgroundColor = SGPink();
@@ -990,15 +1032,33 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     done.layer.shadowRadius = 14;
     done.layer.shadowOffset = CGSizeMake(0, 6);
     [done addTarget:self action:@selector(doneTapped) forControlEvents:UIControlEventTouchUpInside];
+    [done addTarget:self action:@selector(doneDown) forControlEvents:UIControlEventTouchDown];
+    [done addTarget:self action:@selector(doneUp) forControlEvents:
+        UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
     [self.view addSubview:done];
     UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+    _donePillBottom = [done.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-12];
     [NSLayoutConstraint activateConstraints:@[
         [done.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16],
         [done.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
-        [done.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-76],
+        _donePillBottom,
         [done.heightAnchor constraintGreaterThanOrEqualToConstant:54],
     ]];
     _donePill = done;
+}
+
+- (void)doneDown {
+    if (UIAccessibilityIsReduceMotionEnabled()) return;
+    [UIView animateWithDuration:0.14 animations:^{
+        self->_donePill.transform = CGAffineTransformMakeScale(0.98, 0.98);
+    }];
+}
+
+- (void)doneUp {
+    [UIView animateWithDuration:0.24 delay:0 usingSpringWithDamping:0.55 initialSpringVelocity:0.5
+                        options:UIViewAnimationOptionAllowUserInteraction
+                     animations:^{ self->_donePill.transform = CGAffineTransformIdentity; }
+                     completion:nil];
 }
 
 - (void)doneTapped {
@@ -1182,11 +1242,12 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
 // appears again or the safe area moves (a rotation), never on every layout pass.
 - (void)layoutRestartBanner {
     UITableView *table = self.tableView;
-    CGFloat extra = 0;
+    CGFloat doneHeight = _donePill ? MAX(54, _donePill.bounds.size.height) + 10 : 0;
+    CGFloat extra = doneHeight ? doneHeight + 14 : 0;   // Done pill plus clear room above it
     if (_bannerShown && _restartBanner) {
         CGFloat height = _restartBanner.bounds.size.height;
         if (height < 1) height = [_restartBanner systemLayoutSizeFittingSize:UILayoutFittingCompressedSize].height;
-        extra = ceil(height) + 24;   // the 12pt over the bars, and 12pt clear above the banner
+        extra += ceil(height) + 24;   // the 12pt over the bars/Done, and 12pt clear above the banner
     }
     BOOL ours = _bannerInset > 0 && fabs(table.contentInset.bottom - (_barsInset + _bannerInset)) < 0.5;
     if (!ours || _bannerBarsStale || fabs(table.safeAreaInsets.bottom - _barsSafeBottom) > 0.5) {
@@ -1207,8 +1268,10 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
         table.verticalScrollIndicatorInsets = inset;
         _bannerInset = extra;
     }
-    CGFloat bottom = -(_barsInset + 12);
+    CGFloat bottom = -(_barsInset + 12 + doneHeight);
     if (_restartBannerBottom && fabs(_restartBannerBottom.constant - bottom) > 0.5) _restartBannerBottom.constant = bottom;
+    CGFloat doneBottom = -(_barsInset + 12);
+    if (_donePillBottom && fabs(_donePillBottom.constant - doneBottom) > 0.5) _donePillBottom.constant = doneBottom;
     if (_donePill) [self.view bringSubviewToFront:_donePill];
     if (_bannerShown && _restartBanner) [self.view bringSubviewToFront:_restartBanner];
 }
@@ -1355,6 +1418,9 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     // from the offset (no animation block): animating on every scroll tick lagged the
     // title behind the big one and the two read as a double title mid-transition.
     [self updateNavTitleAlpha];
+    if ([_homeHeader conformsToProtocol:@protocol(SGStickySearchHeader)])
+        [(id<SGStickySearchHeader>)_homeHeader applyStickySearchForOffset:scrollView.contentOffset.y
+                                                                 insetTop:scrollView.adjustedContentInset.top];
 }
 
 - (void)viewWillAppear:(BOOL)animated {
@@ -1364,6 +1430,16 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     if (_refreshHeader) _refreshHeader();
     _shown = [self rowsToShow];
     [self.tableView reloadData];
+    [self refreshSearchEmptyState];
+    if (!_homeHeader && animated && !UIAccessibilityIsReduceMotionEnabled()) {
+        _intro.alpha = 0;
+        _intro.transform = CGAffineTransformMakeTranslation(0, 8);
+        [UIView animateWithDuration:0.32 delay:0 options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction
+                         animations:^{
+                             self->_intro.alpha = 1;
+                             self->_intro.transform = CGAffineTransformIdentity;
+                         } completion:nil];
+    }
     // A Later on another page arms the banner here too; the bars are measured again, as the
     // now playing bar may have come or gone while this page was away.
     _bannerBarsStale = YES;
