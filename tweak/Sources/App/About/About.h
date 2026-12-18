@@ -76,5 +76,9 @@ void SGImportSettings(void);
 // log lines and the config Spotify's server last sent (Shared/AdBlock/Premium.m). No account details or settings
 // values beyond the switches named; the log can name songs played.
 void SGShareDiagnostics(void);
+// The same report as text, for Dev Mode's Copy diagnostics.
+NSString *SGDiagnosticsText(void);
+// AboutSettings.m: the Mod page's reset, confirm first (Dev Mode offers it too).
+void SGConfirmResetSettings(void);
 
 UIViewController *SGAboutPage(void);   // the Mod page

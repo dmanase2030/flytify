@@ -63,7 +63,7 @@ static NSString *breadcrumbLine(NSString *label, NSString *hook, NSString *atKey
                 : [NSString stringWithFormat:@"%@: %@\n", label, hook];
 }
 
-void SGShareDiagnostics(void) {
+NSString *SGDiagnosticsText(void) {
     NSMutableString *text = [NSMutableString string];
     struct utsname machine;
     uname(&machine);
@@ -110,8 +110,12 @@ void SGShareDiagnostics(void) {
                                                 encoding:NSUTF8StringEncoding error:nil];
     [text appendFormat:@"\n\n== config Spotify's server last sent\n%@", config ?: @"(none yet: Spoof Premium is off, or no fetch so far)\n"];
 
+    return text;
+}
+
+void SGShareDiagnostics(void) {
     NSURL *url = [NSURL fileURLWithPath:[NSTemporaryDirectory() stringByAppendingPathComponent:@"flytify-diagnostics.txt"]];
-    [text writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:nil];
+    [SGDiagnosticsText() writeToURL:url atomically:YES encoding:NSUTF8StringEncoding error:nil];
     UIViewController *top = SGTopController();
     UIActivityViewController *sheet = [[UIActivityViewController alloc] initWithActivityItems:@[url] applicationActivities:nil];
     sheet.popoverPresentationController.sourceView = top.view;

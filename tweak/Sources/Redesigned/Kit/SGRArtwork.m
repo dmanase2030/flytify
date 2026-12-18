@@ -86,6 +86,17 @@ static NSCache<NSString *, UIImage *> *cache(void) {
     return sg_cache;
 }
 
+void SGRArtworkClearCache(void) {
+    NSCache<NSString *, UIImage *> *memory = cache();
+    [memory removeAllObjects];
+    [sg_failed removeAllObjects];
+    NSURL *caches = [NSFileManager.defaultManager URLsForDirectory:NSCachesDirectory
+                                                         inDomains:NSUserDomainMask].firstObject;
+    NSURL *disk = [caches URLByAppendingPathComponent:@"spotifyglass-artwork"];
+    [NSFileManager.defaultManager removeItemAtURL:disk error:nil];
+    SGLog(@"artwork: cache cleared");
+}
+
 #pragma mark - naming the picture
 
 // A Spotify image id in a string: spotify:image:<id>, an i.scdn.co URL ending in it, or

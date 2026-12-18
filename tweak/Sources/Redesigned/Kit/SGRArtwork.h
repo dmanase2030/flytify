@@ -49,3 +49,8 @@ void SGRUpgradeArtworkInPlace(UIImageView *view);
 // upgraded from -- so a fetch still in flight for its old picture cannot land on whatever
 // the view shows next. For a reused cell that no longer reads as a row. nil-safe.
 void SGRArtworkClearState(UIImageView *view);
+
+// Dev Mode's clear: the in-memory upgraded covers, the failure latch and the on-disk
+// artwork URL cache. Covers refetch as rows draw; in-flight work is left to land or
+// be refused by its identity checks. Main thread.
+void SGRArtworkClearCache(void);

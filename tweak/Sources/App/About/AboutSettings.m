@@ -23,7 +23,7 @@ static void resetAll(void) {
     SGRestartSpotify();
 }
 
-static void confirmReset(void) {
+void SGConfirmResetSettings(void) {
     UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Reset all settings?"
                                                                   message:@"Every switch goes off, flag overrides and the tab bar layout are cleared, and Spotify restarts as it came, with the mod doing nothing until asked. Spotify's own settings are untouched."
                                                            preferredStyle:UIAlertControllerStyleAlert];
@@ -40,7 +40,7 @@ static SGModRow *withSymbol(SGModRow *row, NSString *symbol) {
 // Which build this is, whether GitHub has a newer release, and where to reach the mod: without these
 // rows a build that is already installed has no way of telling its user that anything moved on.
 UIViewController *SGAboutPage(void) {
-    SGModRow *reset = withSymbol(SGActionRow(@"Reset all settings", nil, ^{ confirmReset(); }), @"trash");
+    SGModRow *reset = withSymbol(SGActionRow(@"Reset all settings", nil, ^{ SGConfirmResetSettings(); }), @"trash");
     reset.color = SGRed();
     NSString *spotify = SGSpotifyVersion();
     if ([SGSpotifyLikelyWorksVersions containsObject:spotify]) spotify = [spotify stringByAppendingString:@", likely works"];
