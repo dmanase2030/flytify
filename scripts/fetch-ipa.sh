@@ -23,7 +23,7 @@ head_kind() {
   case "$magic" in
     504b0304) echo zip; return ;;
   esac
-  if head -c 512 "$1" | grep -qiE '<!doctype|<html|<head'; then echo html; else echo other; fi
+  if head -c 512 "$1" | grep -iE '<!doctype|<html|<head' >/dev/null; then echo html; else echo other; fi
 }
 
 diagnose() { # file
@@ -59,13 +59,13 @@ check_ipa() { # file -> 0 if a real IPA, else prints why and returns 1
     echo "Not an IPA: the file is not a zip archive (an IPA is a zip with a Payload folder)." >&2
     diagnose "$f"; return 1
   fi
-  list="$(zip_list "$f")"
+  list="$(zip_list "$f" | tr -d '\r')"
   if [ -z "$list" ]; then
     echo "Not an IPA: the zip directory cannot be read, so the download is truncated or corrupted ($size bytes)." >&2
     echo "Download it again; if the size keeps changing, the host is cutting the transfer." >&2
     diagnose "$f"; return 1
   fi
-  if ! printf '%s\n' "$list" | grep -qE '^Payload/[^/]+\.app/Info\.plist$'; then
+  if ! printf '%s\n' "$list" | grep -E '^Payload/[^/]+\.app/Info\.plist$' >/dev/null; then
     echo "Not an IPA: it is a zip, but there is no Payload/<App>.app/Info.plist inside." >&2
     echo "That is some other zip, not a decrypted Spotify IPA." >&2
     diagnose "$f"; return 1
@@ -95,12 +95,39 @@ normalize_url() {
       [ -n "$id" ] && [ "$id" != "$url" ] && url="https://drive.google.com/uc?export=download&id=$id" ;;
     *dropbox.com/*dl=0*)
       url="$(printf '%s' "$url" | sed 's/dl=0/dl=1/')" ;;
+    *dropbox.com/*)
+      case "$url" in
+        *dl=1*) ;;
+        *\?*) url="$url&dl=1" ;;
+        *) url="$url?dl=1" ;;
+      esac ;;
+    *drive.google.com/uc?export=view*)
+      url="$(printf '%s' "$url" | sed 's/export=view/export=download/')" ;;
+    *1drv.ms/*|*onedrive.live.com/*)
+      case "$url" in
+        *download=1*) ;;
+        *\?*) url="$url&download=1" ;;
+        *) url="$url?download=1" ;;
+      esac ;;
   esac
   printf '%s' "$url"
 }
 
-download() { # url dest
-  curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 -A "$UA" -o "$2" "$1"
+COOKIE_JAR=""
+download() { # url dest -- resumable: a big IPA over a flaky link continues, not restarts
+  local attempt
+  for attempt in 1 2 3 4 5; do
+    if curl -fsSL -C - --retry 3 --retry-all-errors --retry-delay 3 \
+         --connect-timeout 20 --speed-limit 10240 --speed-time 60 \
+         ${COOKIE_JAR:+-b "$COOKIE_JAR" -c "$COOKIE_JAR"} \
+         -A "$UA" -o "$2" "$1"; then
+      return 0
+    fi
+    # A resumed range the server rejects (416) means start over clean.
+    [ "$attempt" = 2 ] && rm -f "$2"
+    sleep 3
+  done
+  return 1
 }
 
 main() {
@@ -113,21 +140,48 @@ main() {
   [ -n "$url" ] && [ -n "$dest" ] || { echo "usage: fetch-ipa.sh <url> <dest.ipa>" >&2; exit 2; }
   url="$(normalize_url "$url")"
   mkdir -p "$(dirname "$dest")"
+  COOKIE_JAR="$(mktemp)"
+  trap 'rm -f "$COOKIE_JAR"' EXIT
   if ! download "$url" "$dest.part"; then
     rm -f "$dest.part"
     echo "IPA download failed: the link did not return a file (HTTP error or network failure)." >&2
     echo "Check the link is a direct download and has not expired." >&2
     exit 1
   fi
-  # Google Drive puts a virus-scan page in front of big files; confirm=t skips it.
+  # Google Drive puts a virus-scan warning in front of big files: an HTML
+  # form whose action is on drive.usercontent.google.com with hidden
+  # id/export/confirm/uuid fields. Replay that form exactly (with cookies);
+  # confirm=t variants are the fallback. A plain confirm=t is not enough
+  # when Drive wants the uuid from the page.
   if [ "$(head_kind "$dest.part")" = html ]; then
     case "$url" in
-      *drive.google.com/uc*)
-        if download "$url&confirm=t" "$dest.part.confirm" && [ "$(head_kind "$dest.part.confirm")" = zip ]; then
-          mv "$dest.part.confirm" "$dest.part"
-        else
+      *drive.google.com/uc*|*drive.usercontent.google.com/*)
+        local form_url candidate
+        form_url="$(python3 - "$dest.part" <<'PYEOF'
+import html.parser, sys, urllib.parse
+class P(html.parser.HTMLParser):
+    def __init__(self):
+        super().__init__(); self.action=None; self.fields={}
+    def handle_starttag(self, tag, attrs):
+        a=dict(attrs)
+        if tag=="form" and a.get("action"): self.action=a["action"]
+        if tag=="input" and a.get("name"): self.fields[a["name"]]=a.get("value","")
+p=P()
+try: p.feed(open(sys.argv[1],errors="ignore").read())
+except Exception: pass
+if p.action and p.fields:
+    print(p.action + ("&" if "?" in p.action else "?") + urllib.parse.urlencode(p.fields))
+PYEOF
+)"
+        for candidate in "$form_url" "$url&confirm=t" \
+          "https://drive.usercontent.google.com/download?id=$(printf '%s' "$url" | sed -E 's#.*[?&]id=([^&#]+).*#\1#')&export=download&confirm=t"; do
+          [ -n "$candidate" ] || continue
+          if download "$candidate" "$dest.part.confirm" && [ "$(head_kind "$dest.part.confirm")" = zip ]; then
+            mv "$dest.part.confirm" "$dest.part"
+            break
+          fi
           rm -f "$dest.part.confirm"
-        fi ;;
+        done ;;
     esac
   fi
   mv "$dest.part" "$dest"
