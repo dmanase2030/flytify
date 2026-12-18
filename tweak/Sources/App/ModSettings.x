@@ -15,6 +15,7 @@
 //   x 48, 12pt chevron on the right. A pushed page (trees/settings notifications opened.txt) is a
 //   UITableView bg #121212: header with an 11pt gray description at (16, 24), 53pt cells with the
 #import <objc/message.h>
+#import <objc/runtime.h>
 #import "Core/SGCore.h"
 #import "Settings/SGPage.h"
 #import "Settings/SGPageStyle.h"
@@ -55,16 +56,23 @@ static SGModRow *pageRow(NSString *title, NSString *subtitle, NSString *symbol, 
     return row;
 }
 
-// The home header over Mod Settings' sections: the title and version, a search field that
-// filters the sections under it, Redesigned UI as a hero card with its switch, and a
-// quick-access grid for the four pages people open most. Every icon is an SF Symbol on a
-// monochrome tile; the accent color is kept for the switch and the status chip.
+// The Mod Settings home, Tokify-style: logo seal + name + BETA pill (What's new), hero card
+// "Make Spotify yours" with real stats and quick-toggle chips, Redesigned UI hero row with a
+// seal toggle, pill search, then every page as a 2-column seal-badge card. Searching collapses
+// hero and cards so results (the table below, section-labeled) own the screen.
 @interface SGModHomeHeader : UIView <UITextFieldDelegate>
 @property (nonatomic, copy) void (^onSearch)(NSString *text);
 @property (nonatomic, copy) void (^onHero)(BOOL on);
 @property (nonatomic, copy) void (^onInfo)(void);
-@property (nonatomic, copy) void (^onQuick)(NSInteger index);
+@property (nonatomic, copy) void (^onCard)(NSInteger index);
+@property (nonatomic, copy) void (^onChip)(NSString *title);
+@property (nonatomic, copy) void (^onBeta)(void);
+// Card dictionaries: title, subtitle, symbol, pill (may be nil), pillNew.
+@property (nonatomic, copy) NSArray<NSDictionary *> *cards;
+// Real counts for the hero stats: features on, sections, changed.
+@property (nonatomic, copy) NSArray<NSNumber *> *(^stats)(void);
 - (void)refreshHeroOn:(BOOL)on;
+- (void)refreshCards;
 @end
 
 static UILabel *homeLabel(NSString *text, UIFont *font, UIColor *color) {
@@ -77,93 +85,116 @@ static UILabel *homeLabel(NSString *text, UIFont *font, UIColor *color) {
 
 static UIView *homeCard(void) {
     UIView *card = [UIView new];
-    // The same dark card the sections below sit on, so the header and the menus are one design.
     card.backgroundColor = SGCardBackground();
     card.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.07].CGColor;
     card.layer.borderWidth = 1;
-    card.layer.cornerRadius = 18;
+    card.layer.cornerRadius = 26;
     card.layer.cornerCurve = kCACornerCurveContinuous;
     return card;
 }
 
-// An SF Symbol centered on a rounded tile: white on glass, or black on white for the hero.
-static UIView *homeIconTile(NSString *symbol, CGFloat side, BOOL filled) {
-    UIView *tile = [[UIView alloc] initWithFrame:CGRectMake(0, 0, side, side)];
-    tile.backgroundColor = filled ? SGPink() : SGCard2Background();
-    tile.layer.cornerRadius = side * 0.3;
-    tile.layer.cornerCurve = kCACornerCurveContinuous;
-    UIImageSymbolConfiguration *config =
-        [UIImageSymbolConfiguration configurationWithPointSize:side * 0.46 weight:UIImageSymbolWeightSemibold];
-    UIImageView *icon = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol withConfiguration:config]];
-    icon.tintColor = UIColor.whiteColor;
-    icon.contentMode = UIViewContentModeCenter;
-    icon.frame = tile.bounds;
-    [tile addSubview:icon];
-    return tile;
+static UIFont *homeFont(CGFloat size, UIFontWeight weight) {
+    UIFont *font = [UIFont systemFontOfSize:size weight:weight];
+    return [[UIFontMetrics metricsForTextStyle:UIFontTextStyleBody] scaledFontForFont:font];
 }
 
 @implementation SGModHomeHeader {
-    UILabel *_eyebrow, *_title, *_subtitle, *_version, *_heroTitle, *_heroSubtitle, *_quickLabel;
+    UIImageView *_logo;
+    UILabel *_name, *_sub, *_heroHead, *_heroSub, *_statOn, *_statSections, *_statChanged;
+    UILabel *_heroTitle, *_heroSubtitle;
+    UIButton *_betaPill, *_infoButton;
     UITextField *_search;
-    UIView *_heroCard, *_heroTile;
-    UISwitch *_heroSwitch;
-    UIButton *_infoButton;
-    NSArray<UILabel *> *_chips;
-    NSArray<UIView *> *_gridCards;
-    NSArray<UILabel *> *_gridTitles, *_gridSubtitles;
-    NSArray<UIView *> *_gridTiles;
+    UIView *_heroCard, *_lookCard;
+    SGSealToggle *_heroToggle;
+    NSArray<UILabel *> *_chips;          // status chips in the look card
+    NSArray<UIButton *> *_quickChips;    // real toggles in the hero
+    NSArray<UIView *> *_cardViews;
+    BOOL _searching;
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
     if (!(self = [super initWithFrame:frame])) return nil;
-    UIColor *secondary = [UIColor colorWithWhite:1 alpha:0.55];
-    _eyebrow = homeLabel(@"FLYTIFY", [UIFont systemFontOfSize:12 weight:UIFontWeightHeavy], SGGrey());
-    _title = homeLabel(@"Mod Settings", [UIFont systemFontOfSize:32 weight:UIFontWeightHeavy], UIColor.whiteColor);
-    _subtitle = homeLabel(@"Everything Flytify can change.",
-                          [UIFont systemFontOfSize:14], SGGrey());
-    _version = homeLabel(@"MOD", [UIFont systemFontOfSize:11 weight:UIFontWeightHeavy], SGPink());
-    _version.textAlignment = NSTextAlignmentCenter;
-    _version.backgroundColor = UIColor.clearColor;
-    _version.layer.borderColor = SGPink().CGColor;
-    _version.layer.borderWidth = 1;
-    _version.clipsToBounds = YES;
+    UIColor *secondary = [UIColor colorWithWhite:1 alpha:0.58];
 
-    _search = [UITextField new];
-    _search.backgroundColor = SGCardBackground();
-    _search.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.08].CGColor;
-    _search.layer.borderWidth = 1;
-    _search.layer.cornerRadius = 12;
-    _search.layer.cornerCurve = kCACornerCurveContinuous;
-    _search.textColor = UIColor.whiteColor;
-    _search.font = [UIFont systemFontOfSize:16];
-    _search.tintColor = SGPink();
-    _search.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Search settings"
-        attributes:@{NSForegroundColorAttributeName: [UIColor colorWithWhite:1 alpha:0.42]}];
-    _search.returnKeyType = UIReturnKeySearch;
-    _search.autocorrectionType = UITextAutocorrectionTypeNo;
-    _search.spellCheckingType = UITextSpellCheckingTypeNo;
-    _search.clearButtonMode = UITextFieldViewModeWhileEditing;
-    _search.delegate = self;
-    UIImageView *magnifier = [[UIImageView alloc] initWithImage:
-        [UIImage systemImageNamed:@"magnifyingglass"
-                withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold]]];
-    magnifier.tintColor = [UIColor colorWithWhite:1 alpha:0.42];
-    magnifier.contentMode = UIViewContentModeCenter;
-    magnifier.frame = CGRectMake(0, 0, 38, 20);
-    _search.leftView = magnifier;
-    _search.leftViewMode = UITextFieldViewModeAlways;
-    [_search addTarget:self action:@selector(searchChanged) forControlEvents:UIControlEventEditingChanged];
+    _logo = [[UIImageView alloc] initWithImage:SGTileImage(@"sparkles")];
+    _logo.contentMode = UIViewContentModeScaleAspectFit;
+    _logo.isAccessibilityElement = NO;
+    _name = homeLabel(@"Flytify", homeFont(21, UIFontWeightHeavy), UIColor.whiteColor);
+    _sub = homeLabel([NSString stringWithFormat:@"Mod settings \u00b7 version %s", SG_VERSION],
+                     homeFont(12.5, UIFontWeightRegular), secondary);
+    _betaPill = [UIButton buttonWithType:UIButtonTypeSystem];
+    NSString *version = @(SG_VERSION);
+    NSString *beta = [version containsString:@"beta."]
+        ? [@"BETA " stringByAppendingString:[version componentsSeparatedByString:@"beta."].lastObject]
+        : @"WHAT'S NEW";
+    [_betaPill setTitle:beta forState:UIControlStateNormal];
+    _betaPill.titleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightHeavy];
+    [_betaPill setTitleColor:SGPink() forState:UIControlStateNormal];
+    _betaPill.backgroundColor = [SGPink() colorWithAlphaComponent:0.1];
+    _betaPill.layer.borderColor = [SGPink() colorWithAlphaComponent:0.45].CGColor;
+    _betaPill.layer.borderWidth = 1;
+    _betaPill.layer.cornerRadius = 18;
+    _betaPill.accessibilityLabel = @"What's new";
+    [_betaPill addTarget:self action:@selector(betaTapped) forControlEvents:UIControlEventTouchUpInside];
 
     _heroCard = homeCard();
-    _heroTile = homeIconTile(@"sparkles", 42, YES);
-    _heroTitle = homeLabel(@"Redesigned UI", [UIFont systemFontOfSize:17 weight:UIFontWeightSemibold], UIColor.whiteColor);
+    NSMutableAttributedString *head = [[NSMutableAttributedString alloc]
+        initWithString:@"Make Spotify " attributes:@{NSForegroundColorAttributeName: UIColor.whiteColor}];
+    [head appendAttributedString:[[NSAttributedString alloc] initWithString:@"yours."
+        attributes:@{NSForegroundColorAttributeName: SGPink()}]];
+    _heroHead = [UILabel new];
+    _heroHead.attributedText = head;
+    _heroHead.font = homeFont(27, UIFontWeightHeavy);
+    _heroHead.numberOfLines = 2;
+    _heroSub = homeLabel(@"Accent colours, a cleaner feed, your name in lights. Every setting below is live.",
+                         homeFont(13, UIFontWeightRegular), secondary);
+    _heroSub.numberOfLines = 0;
+    _statOn = homeLabel(@"0", homeFont(19, UIFontWeightHeavy), SGPink());
+    _statSections = homeLabel(@"0", homeFont(19, UIFontWeightHeavy), UIColor.whiteColor);
+    _statChanged = homeLabel(@"0", homeFont(19, UIFontWeightHeavy), UIColor.whiteColor);
+    for (UIView *view in @[_heroHead, _heroSub, _statOn, _statSections, _statChanged])
+        [_heroCard addSubview:view];
+    for (NSString *text in @[@"features on", @"sections", @"changed"]) {
+        UILabel *label = homeLabel(text, homeFont(11, UIFontWeightSemibold),
+                                   [UIColor colorWithWhite:1 alpha:0.45]);
+        label.tag = 41;
+        [_heroCard addSubview:label];
+    }
+    // Quick chips: real redesign toggles, stored the moment they are tapped.
+    NSArray<NSArray<NSString *> *> *quick = @[
+        @[@"Home", @"spotifyglass.redesign.home.redesign"],
+        @[@"Search", @"spotifyglass.redesign.search.redesign"],
+        @[@"Library", @"spotifyglass.redesign.library.redesign"],
+        @[@"Menu rows", SGKeyModMenuRows],
+    ];
+    NSMutableArray<UIButton *> *quickChips = [NSMutableArray array];
+    for (NSArray<NSString *> *chip in quick) {
+        UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
+        [button setTitle:chip[0] forState:UIControlStateNormal];
+        button.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightBold];
+        button.layer.cornerRadius = 18;
+        button.layer.borderWidth = 1;
+        button.accessibilityLabel = chip[0];
+        objc_setAssociatedObject(button, @selector(quickChipTapped:), chip[1],
+                                 OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        [button addTarget:self action:@selector(quickChipTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [quickChips addObject:button];
+        [_heroCard addSubview:button];
+    }
+    _quickChips = quickChips;
+    [self refreshQuickChips];
+
+    _lookCard = homeCard();
+    UIImageView *lookBadge = [[UIImageView alloc] initWithImage:SGTileImage(@"sparkles")];
+    lookBadge.contentMode = UIViewContentModeScaleAspectFit;
+    lookBadge.tag = 42;
+    _heroTitle = homeLabel(@"Redesigned UI", homeFont(17, UIFontWeightBold), UIColor.whiteColor);
     _heroSubtitle = homeLabel(@"Home, Search, Library, player and more.",
-                              [UIFont systemFontOfSize:12], secondary);
+                              homeFont(12.5, UIFontWeightRegular), secondary);
     _heroSubtitle.numberOfLines = 2;
-    _heroSwitch = [UISwitch new];
-    _heroSwitch.onTintColor = SGPink();
-    _heroSwitch.accessibilityLabel = @"Redesigned UI";
-    [_heroSwitch addTarget:self action:@selector(heroToggled) forControlEvents:UIControlEventValueChanged];
+    _heroToggle = [SGSealToggle new];
+    _heroToggle.accessibilityLabel = @"Redesigned UI";
+    [_heroToggle addTarget:self action:@selector(heroToggled) forControlEvents:UIControlEventValueChanged];
     _infoButton = [UIButton buttonWithType:UIButtonTypeSystem];
     [_infoButton setImage:[UIImage systemImageNamed:@"info.circle"
         withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:17 weight:UIImageSymbolWeightRegular]]
@@ -181,120 +212,262 @@ static UIView *homeIconTile(NSString *symbol, CGFloat side, BOOL filled) {
         chip.backgroundColor = [UIColor colorWithWhite:1 alpha:0.08];
         chip.clipsToBounds = YES;
         [chips addObject:chip];
-        [_heroCard addSubview:chip];
+        [_lookCard addSubview:chip];
     }
     _chips = chips;
-    for (UIView *view in @[_heroTile, _heroTitle, _heroSubtitle, _infoButton, _heroSwitch])
-        [_heroCard addSubview:view];
+    for (UIView *view in @[lookBadge, _heroTitle, _heroSubtitle, _infoButton, _heroToggle])
+        [_lookCard addSubview:view];
 
-    _quickLabel = homeLabel(@"QUICK ACCESS", [UIFont systemFontOfSize:11 weight:UIFontWeightBold],
-                            [UIColor colorWithWhite:1 alpha:0.42]);
-    NSArray<NSString *> *titles = @[@"Appearance", @"Tab bar", @"Player", @"Lyrics"];
-    NSArray<NSString *> *subtitles = @[@"", @"", @"", @""];
-    NSArray<NSString *> *symbols = @[@"paintpalette.fill", @"rectangle.bottomthird.inset.filled",
-                                     @"play.fill", @"quote.bubble.fill"];
-    NSMutableArray<UIView *> *cards = [NSMutableArray array];
-    NSMutableArray<UILabel *> *gridTitles = [NSMutableArray array];
-    NSMutableArray<UILabel *> *gridSubtitles = [NSMutableArray array];
-    NSMutableArray<UIView *> *gridTiles = [NSMutableArray array];
-    [titles enumerateObjectsUsingBlock:^(NSString *title, NSUInteger i, BOOL *stop) {
-        UIView *card = homeCard();
-        UIView *tile = homeIconTile(symbols[i], 42, NO);
-        UILabel *name = homeLabel(title, [UIFont systemFontOfSize:11.5 weight:UIFontWeightSemibold], [UIColor colorWithRed:0xD1/255.0 green:0xD1/255.0 blue:0xD6/255.0 alpha:1]);
-        name.textAlignment = NSTextAlignmentCenter;
-        UILabel *note = homeLabel(subtitles[i], [UIFont systemFontOfSize:12], secondary);
-        note.numberOfLines = 2;
-        UIButton *tap = [UIButton buttonWithType:UIButtonTypeCustom];
-        tap.tag = (NSInteger)i;
-        tap.accessibilityLabel = title;
-        [tap addTarget:self action:@selector(quickTapped:) forControlEvents:UIControlEventTouchUpInside];
-        for (UIView *view in @[tile, name, note, tap]) [card addSubview:view];
-        [cards addObject:card];
-        [gridTitles addObject:name];
-        [gridSubtitles addObject:note];
-        [gridTiles addObject:tile];
-        [self addSubview:card];
-    }];
-    _gridCards = cards;
-    _gridTitles = gridTitles;
-    _gridSubtitles = gridSubtitles;
-    _gridTiles = gridTiles;
+    _search = [UITextField new];
+    _search.backgroundColor = SGCardBackground();
+    _search.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.08].CGColor;
+    _search.layer.borderWidth = 1;
+    _search.layer.cornerRadius = 24;
+    _search.layer.cornerCurve = kCACornerCurveContinuous;
+    _search.textColor = UIColor.whiteColor;
+    _search.font = [UIFont systemFontOfSize:16];
+    _search.tintColor = SGPink();
+    _search.attributedPlaceholder = [[NSAttributedString alloc] initWithString:@"Search every setting"
+        attributes:@{NSForegroundColorAttributeName: [UIColor colorWithWhite:1 alpha:0.42]}];
+    _search.returnKeyType = UIReturnKeySearch;
+    _search.autocorrectionType = UITextAutocorrectionTypeNo;
+    _search.spellCheckingType = UITextSpellCheckingTypeNo;
+    _search.clearButtonMode = UITextFieldViewModeWhileEditing;
+    _search.delegate = self;
+    UIImageView *magnifier = [[UIImageView alloc] initWithImage:
+        [UIImage systemImageNamed:@"magnifyingglass"
+                withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold]]];
+    magnifier.tintColor = [UIColor colorWithWhite:1 alpha:0.42];
+    magnifier.contentMode = UIViewContentModeCenter;
+    magnifier.frame = CGRectMake(0, 0, 42, 20);
+    _search.leftView = magnifier;
+    _search.leftViewMode = UITextFieldViewModeAlways;
+    [_search addTarget:self action:@selector(searchChanged) forControlEvents:UIControlEventEditingChanged];
 
-    for (UIView *view in @[_eyebrow, _title, _subtitle, _version, _search, _heroCard, _quickLabel])
+    for (UIView *view in @[_logo, _name, _sub, _betaPill, _heroCard, _lookCard, _search])
         [self addSubview:view];
     return self;
 }
 
+- (void)refreshQuickChips {
+    for (UIButton *button in _quickChips) {
+        NSString *key = objc_getAssociatedObject(button, @selector(quickChipTapped:));
+        BOOL on = SGFlag(key, YES);
+        button.backgroundColor = on ? SGPink() : [UIColor colorWithWhite:1 alpha:0.07];
+        [button setTitleColor:on ? SGOnAccent() : [UIColor colorWithWhite:1 alpha:0.62]
+                     forState:UIControlStateNormal];
+        button.layer.borderColor = on ? UIColor.clearColor.CGColor
+                                      : [UIColor colorWithWhite:1 alpha:0.1].CGColor;
+        button.accessibilityValue = on ? @"On" : @"Off";
+        button.accessibilityTraits = UIAccessibilityTraitButton | (on ? UIAccessibilityTraitSelected : 0);
+    }
+}
+
+- (void)quickChipTapped:(UIButton *)button {
+    NSString *key = objc_getAssociatedObject(button, @selector(quickChipTapped:));
+    SGSetEnabled(key, !SGFlag(key, YES));
+    [self refreshQuickChips];
+    [self refreshStats];
+    if (_onChip) _onChip([button titleForState:UIControlStateNormal]);
+}
+
+- (void)refreshStats {
+    NSArray<NSNumber *> *stats = _stats ? _stats() : nil;
+    if (stats.count < 3) return;
+    _statOn.text = stats[0].stringValue;
+    _statSections.text = stats[1].stringValue;
+    _statChanged.text = stats[2].stringValue;
+}
+
+- (void)setCards:(NSArray<NSDictionary *> *)cards {
+    _cards = [cards copy];
+    [self refreshCards];
+}
+
+- (void)refreshCards {
+    for (UIView *view in _cardViews) [view removeFromSuperview];
+    NSMutableArray<UIView *> *views = [NSMutableArray array];
+    [_cards enumerateObjectsUsingBlock:^(NSDictionary *card, NSUInteger i, BOOL *stop) {
+        UIView *view = homeCard();
+        UIImageView *badge = [[UIImageView alloc] initWithImage:SGTileImage(card[@"symbol"])];
+        badge.contentMode = UIViewContentModeScaleAspectFit;
+        badge.tag = 43;
+        UILabel *title = homeLabel(card[@"title"], homeFont(16.5, UIFontWeightBold), UIColor.whiteColor);
+        title.numberOfLines = 2;
+        title.tag = 44;
+        UILabel *sub = homeLabel(card[@"subtitle"], homeFont(12.5, UIFontWeightRegular),
+                                 [UIColor colorWithWhite:1 alpha:0.58]);
+        sub.numberOfLines = 3;
+        sub.tag = 45;
+        UIButton *tap = [UIButton buttonWithType:UIButtonTypeCustom];
+        tap.tag = (NSInteger)i;
+        tap.accessibilityLabel = card[@"title"];
+        tap.accessibilityHint = card[@"subtitle"];
+        [tap addTarget:self action:@selector(cardTapped:) forControlEvents:UIControlEventTouchUpInside];
+        [tap addTarget:self action:@selector(cardDown:) forControlEvents:UIControlEventTouchDown];
+        [tap addTarget:self action:@selector(cardUp:) forControlEvents:
+            UIControlEventTouchUpInside | UIControlEventTouchUpOutside | UIControlEventTouchCancel];
+        for (UIView *part in @[badge, title, sub, tap]) [view addSubview:part];
+        NSString *pillText = card[@"pill"];
+        if (pillText.length) {
+            UILabel *pill = homeLabel(pillText, [UIFont systemFontOfSize:10.5 weight:UIFontWeightHeavy],
+                                      [card[@"pillNew"] boolValue] ? SGOnAccent() : SGPink());
+            pill.textAlignment = NSTextAlignmentCenter;
+            pill.backgroundColor = [card[@"pillNew"] boolValue] ? SGPink()
+                                                                : [UIColor colorWithWhite:1 alpha:0.08];
+            pill.clipsToBounds = YES;
+            pill.tag = 46;
+            [view addSubview:pill];
+        }
+        [views addObject:view];
+        [self addSubview:view];
+    }];
+    _cardViews = views;
+    [self refreshStats];
+    [self setNeedsLayout];
+}
+
+- (NSInteger)columnsForWidth:(CGFloat)width {
+    return (width < 340 || SGAccessibilityTextSize()) ? 1 : 2;
+}
+
+- (CGFloat)cardHeight {
+    return 138 * MIN(1.45, MAX(1, SGTextScale()));
+}
+
 - (CGSize)sizeThatFits:(CGSize)size {
-    return CGSizeMake(size.width, 452);
+    CGFloat width = size.width > 0 ? size.width : 390;
+    CGFloat height = 8 + 54 + 16;                    // logo row
+    if (!_searching) height += 196 + 12 + 104 + 12;  // hero + look card
+    height += 48 + 14;                               // search
+    if (!_searching && _cardViews.count) {
+        NSInteger columns = [self columnsForWidth:width];
+        NSInteger rows = (_cardViews.count + columns - 1) / columns;
+        height += rows * [self cardHeight] + (rows - 1) * 12 + 18;
+    }
+    return CGSizeMake(width, height);
 }
 
 - (void)layoutSubviews {
     [super layoutSubviews];
     CGFloat x = 16, width = self.bounds.size.width - 32;
-    [_version sizeToFit];
-    CGFloat versionWidth = _version.bounds.size.width + 18;
-    _version.frame = CGRectMake(x + width - versionWidth, 10, versionWidth, 24);
-    _version.layer.cornerRadius = 12;
-    _eyebrow.frame = CGRectMake(x, 10, width - versionWidth - 8, 14);
-    _title.frame = CGRectMake(x, 26, width, 36);
-    _subtitle.frame = CGRectMake(x, 64, width, 18);
-    _search.frame = CGRectMake(x, 94, width, 40);
+    _logo.frame = CGRectMake(x, 8, 54, 54);
+    [_betaPill sizeToFit];
+    CGFloat pillWidth = _betaPill.bounds.size.width + 26;
+    _betaPill.frame = CGRectMake(x + width - pillWidth, 17, pillWidth, 36);
+    _name.frame = CGRectMake(x + 66, 14, width - 66 - pillWidth - 8, 26);
+    _sub.frame = CGRectMake(x + 66, 40, width - 66 - pillWidth - 8, 18);
 
-    _heroCard.frame = CGRectMake(x, 144, width, 112);
-    _heroTile.frame = CGRectMake(16, 16, 42, 42);
-    CGFloat switchWidth = 51;
-    _heroSwitch.frame = CGRectMake(width - 16 - switchWidth, 20, switchWidth, 31);
-    _infoButton.frame = CGRectMake(width - 16 - switchWidth - 38, 20, 30, 31);
-    CGFloat textWidth = width - 70 - switchWidth - 54;
-    _heroTitle.frame = CGRectMake(70, 18, textWidth, 22);
-    _heroSubtitle.frame = CGRectMake(70, 42, textWidth, 32);
-    CGFloat chipX = 16;
-    for (UILabel *chip in _chips) {
-        [chip sizeToFit];
-        CGFloat chipWidth = chip.bounds.size.width + 16;
-        chip.frame = CGRectMake(chipX, 112 - 16 - 24, chipWidth, 24);
-        chip.layer.cornerRadius = 12;
-        chipX += chipWidth + 6;
+    CGFloat y = 8 + 54 + 16;
+    _heroCard.hidden = _searching;
+    _lookCard.hidden = _searching;
+    if (!_searching) {
+        _heroCard.frame = CGRectMake(x, y, width, 196);
+        _heroHead.frame = CGRectMake(20, 18, width - 40, 36);
+        _heroSub.frame = CGRectMake(20, 56, width - 60, 36);
+        CGFloat statY = 104, statWidth = (width - 40) / 3;
+        NSArray<UILabel *> *stats = @[_statOn, _statSections, _statChanged];
+        NSMutableArray<UILabel *> *statLabels = [NSMutableArray array];
+        for (UIView *view in _heroCard.subviews) if (view.tag == 41) [statLabels addObject:(UILabel *)view];
+        [stats enumerateObjectsUsingBlock:^(UILabel *label, NSUInteger i, BOOL *stop) {
+            label.frame = CGRectMake(20 + i * statWidth, statY, statWidth - 8, 24);
+            if (i < statLabels.count)
+                statLabels[i].frame = CGRectMake(20 + i * statWidth, statY + 24, statWidth - 8, 15);
+        }];
+        CGFloat chipX = 20;
+        for (UIButton *chip in _quickChips) {
+            [chip sizeToFit];
+            CGFloat chipWidth = chip.bounds.size.width + 28;
+            if (chipX + chipWidth > width - 12) chipWidth = width - 12 - chipX;
+            chip.frame = CGRectMake(chipX, 152, chipWidth, 36);
+            chipX += chipWidth + 8;
+        }
+        y += 196 + 12;
+
+        _lookCard.frame = CGRectMake(x, y, width, 104);
+        [_lookCard viewWithTag:42].frame = CGRectMake(16, 16, 46, 46);
+        _heroToggle.frame = CGRectMake(width - 16 - 44, 18, 44, 44);
+        _infoButton.frame = CGRectMake(width - 16 - 44 - 36, 24, 30, 31);
+        CGFloat textWidth = width - 74 - 44 - 44;
+        _heroTitle.frame = CGRectMake(74, 20, textWidth, 22);
+        _heroSubtitle.frame = CGRectMake(74, 44, textWidth, 32);
+        CGFloat lookChipX = 16;
+        for (UILabel *chip in _chips) {
+            [chip sizeToFit];
+            CGFloat chipWidth = chip.bounds.size.width + 16;
+            chip.frame = CGRectMake(lookChipX, 104 - 14 - 24, chipWidth, 24);
+            chip.layer.cornerRadius = 12;
+            lookChipX += chipWidth + 6;
+        }
+        y += 104 + 12;
     }
+    _search.frame = CGRectMake(x, y, width, 48);
+    y += 48 + 14;
 
-    _quickLabel.frame = CGRectMake(x, 272, width, 16);
-    CGFloat cardWidth = (width - 24) / 4, cardHeight = 84;
-    [_gridCards enumerateObjectsUsingBlock:^(UIView *card, NSUInteger i, BOOL *stop) {
-        CGFloat cardX = x + i * (cardWidth + 8);
-        card.frame = CGRectMake(cardX, 296, cardWidth, cardHeight);
-        card.layer.cornerRadius = 16;
-        self->_gridTiles[i].frame = CGRectMake((cardWidth - 42) / 2, 13, 42, 42);
-        self->_gridTitles[i].frame = CGRectMake(2, 62, cardWidth - 4, 16);
-        self->_gridSubtitles[i].frame = CGRectZero;
-        card.subviews.lastObject.frame = card.bounds;
+    NSInteger columns = [self columnsForWidth:self.bounds.size.width];
+    CGFloat gap = 12, cardWidth = (width - (columns - 1) * gap) / columns;
+    CGFloat cardHeight = [self cardHeight];
+    [_cardViews enumerateObjectsUsingBlock:^(UIView *card, NSUInteger i, BOOL *stop) {
+        card.hidden = self->_searching;
+        if (self->_searching) return;
+        CGFloat cardX = x + (i % columns) * (cardWidth + gap);
+        CGFloat cardY = y + (i / columns) * (cardHeight + gap);
+        card.frame = CGRectMake(cardX, cardY, cardWidth, cardHeight);
+        [card viewWithTag:43].frame = CGRectMake(15, 15, 47, 47);
+        UILabel *pill = (UILabel *)[card viewWithTag:46];
+        if (pill) {
+            [pill sizeToFit];
+            CGFloat pillWidth = MIN(cardWidth - 90, pill.bounds.size.width + 18);
+            pill.frame = CGRectMake(cardWidth - 14 - pillWidth, 14, pillWidth, 22);
+            pill.layer.cornerRadius = 11;
+        }
+        UILabel *cardTitle = (UILabel *)[card viewWithTag:44];
+        CGFloat titleHeight = MIN(46, ceil([cardTitle sizeThatFits:CGSizeMake(cardWidth - 30, CGFLOAT_MAX)].height));
+        cardTitle.frame = CGRectMake(15, 70, cardWidth - 30, titleHeight);
+        [card viewWithTag:45].frame = CGRectMake(15, 70 + titleHeight + 3, cardWidth - 30,
+                                                 MAX(0, cardHeight - 70 - titleHeight - 12));
+        for (UIView *part in card.subviews)
+            if ([part isKindOfClass:UIButton.class]) part.frame = card.bounds;
     }];
 }
 
 - (void)refreshHeroOn:(BOOL)on {
-    _heroSwitch.on = on;
+    [_heroToggle setOn:on animated:NO];
     UILabel *chip = _chips.firstObject;
     chip.text = on ? @"On" : @"Off";
     chip.textColor = on ? SGPink() : [UIColor colorWithWhite:1 alpha:0.72];
     chip.backgroundColor = on ? [SGPink() colorWithAlphaComponent:0.16]
                               : [UIColor colorWithWhite:1 alpha:0.08];
+    [self refreshQuickChips];
+    [self refreshStats];
     [self setNeedsLayout];
 }
 
 - (void)heroToggled {
-    [self refreshHeroOn:_heroSwitch.isOn];
-    if (_onHero) _onHero(_heroSwitch.isOn);
+    if (_onHero) _onHero(_heroToggle.on);
 }
 
-- (void)infoTapped {
-    if (_onInfo) _onInfo();
+- (void)infoTapped { if (_onInfo) _onInfo(); }
+- (void)betaTapped { if (_onBeta) _onBeta(); }
+- (void)cardTapped:(UIButton *)button { if (_onCard) _onCard(button.tag); }
+
+- (void)cardDown:(UIButton *)button {
+    if (UIAccessibilityIsReduceMotionEnabled()) return;
+    [UIView animateWithDuration:0.16 animations:^{
+        button.superview.transform = CGAffineTransformMakeScale(0.965, 0.965);
+    }];
 }
 
-- (void)quickTapped:(UIButton *)button {
-    if (_onQuick) _onQuick(button.tag);
+- (void)cardUp:(UIButton *)button {
+    [UIView animateWithDuration:0.22 delay:0 usingSpringWithDamping:0.6 initialSpringVelocity:0.4
+                        options:UIViewAnimationOptionAllowUserInteraction
+                     animations:^{ button.superview.transform = CGAffineTransformIdentity; }
+                     completion:nil];
 }
 
 - (void)searchChanged {
+    _searching = _search.text.length > 0;
+    [self setNeedsLayout];
     if (_onSearch) _onSearch(_search.text ?: @"");
 }
 
@@ -304,7 +477,6 @@ static UIView *homeIconTile(NSString *symbol, CGFloat side, BOOL filled) {
 }
 
 @end
-
 
 
 static UIViewController *modSettingsPage(void) {
@@ -425,21 +597,69 @@ static UIViewController *modSettingsPage(void) {
         ]),
         SGSection(nil, @[mod]),
     ]];
+    // Tokify home: the header's cards are the sections. The table below only joins while
+    // searching (every row findable, section-labeled), except warnings, which always show.
+    [sections enumerateObjectsUsingBlock:^(SGModSection *section, NSUInteger i, BOOL *stop) {
+        section.searchOnly = !(i == 0 && warnings.count);
+    }];
     SGModPage *page = [[SGModPage alloc] initWithTitle:@"Flytify" intro:nil sections:sections footer:nil];
     page.tiles = YES;
+    page.showsDone = NO;   // the root: no Done pill
 
-    // The header drives the same rows the Look section carries: the hero switch stores and
-    // restarts the way the row's does, and the grid opens the same pages.
+    // Cards are the same page rows the sections carry, in section order, minus the
+    // Redesigned UI row (the hero card is that switch). Visibility follows the stored look.
+    NSMutableArray<SGModRow *> *cardRows = [NSMutableArray array];
+    for (SGModSection *section in sections) {
+        for (SGModRow *row in section.rows)
+            if (row.page && ![row.title isEqualToString:@"Redesigned UI"]) [cardRows addObject:row];
+    }
+    NSArray<SGModRow *> *allCardRows = [cardRows copy];
+    NSArray<SGModRow *> *(^visibleCards)(void) = ^NSArray<SGModRow *> *{
+        NSMutableArray<SGModRow *> *visible = [NSMutableArray array];
+        for (SGModRow *row in allCardRows)
+            if (!row.visible || row.visible()) [visible addObject:row];
+        return visible;
+    };
+
     SGModRow *hero = SGRedesignedUIRow();
     SGModHomeHeader *header = [SGModHomeHeader new];
     __weak SGModPage *weakPage = page;
     __weak SGModHomeHeader *weakHeader = header;
-    header.onSearch = ^(NSString *text) { [weakPage applySearchText:text]; };
+    void (^refreshCards)(void) = ^{
+        NSMutableArray<NSDictionary *> *cards = [NSMutableArray array];
+        for (SGModRow *row in visibleCards()) {
+            NSString *pill = row.isNew ? @"NEW" : (row.value ? row.value() : nil);
+            [cards addObject:@{
+                @"title": row.title ?: @"",
+                @"subtitle": row.subtitle ?: @"",
+                @"symbol": row.symbol ?: SGSymbolForTitle(row.title),
+                @"pill": pill ?: @"",
+                @"pillNew": @(row.isNew),
+            }];
+        }
+        weakHeader.cards = cards;
+    };
+    header.stats = ^NSArray<NSNumber *> *{
+        NSInteger on = 0, changed = 0;
+        for (SGModSection *section in sections) for (SGModRow *row in section.rows) {
+            if (!row.key || row.page) continue;
+            BOOL value = SGFlag(row.key, row.defaultOn) != row.inverted;
+            if (value) on++;
+            if (value != row.defaultOn) changed++;
+        }
+        return @[@(on), @(visibleCards().count), @(changed)];
+    };
+    header.onSearch = ^(NSString *text) {
+        [weakPage applySearchText:text];
+        [weakPage.view setNeedsLayout];
+    };
     header.onHero = ^(BOOL on) {
         SGSetEnabled(hero.key, on);
         if (hero.changed) hero.changed(on);
         [weakHeader refreshHeroOn:SGFlag(hero.key, hero.defaultOn)];
+        refreshCards();
         [weakPage refreshVisibility];
+        [weakPage.view setNeedsLayout];
     };
     header.onInfo = ^{
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:hero.title
@@ -447,19 +667,25 @@ static UIViewController *modSettingsPage(void) {
         [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
         [weakPage presentViewController:alert animated:YES completion:nil];
     };
-    header.onQuick = ^(NSInteger index) {
-        UIViewController *target = nil;
-        switch (index) {
-            case 0: target = SGAppearancePage(); break;
-            case 1: target = SGNavbarPage(); break;
-            case 2: target = SGPlayerSettingsPage(); break;
-            default: target = SGLyricsSettingsPage(); break;
+    header.onBeta = ^{ SGShowWhatsNew(); };
+    header.onChip = ^(NSString *title) { [weakPage noteRestartChange:title]; };
+    header.onCard = ^(NSInteger index) {
+        NSArray<SGModRow *> *visible = visibleCards();
+        if (index < 0 || index >= (NSInteger)visible.count) return;
+        UIViewController *target = visible[(NSUInteger)index].page();
+        if ([target isKindOfClass:SGModPage.class]) {
+            ((SGModPage *)target).pageIndex = index + 1;
+            ((SGModPage *)target).pageTotal = (NSInteger)visible.count;
         }
         if (weakPage.navigationController)
             [weakPage.navigationController pushViewController:target animated:YES];
         else SGShowPage(weakPage, target);
     };
-    page.refreshHeader = ^{ [header refreshHeroOn:SGFlag(hero.key, hero.defaultOn)]; };
+    page.refreshHeader = ^{
+        [header refreshHeroOn:SGFlag(hero.key, hero.defaultOn)];
+        refreshCards();
+    };
+    refreshCards();
     [header refreshHeroOn:SGFlag(hero.key, hero.defaultOn)];
     page.homeHeader = header;
     return page;
