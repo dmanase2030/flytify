@@ -28,7 +28,7 @@ static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
     return @[
         @{@"version": @"1.0.0-beta.15", @"rows": @[
             @[@"slider.horizontal.3", @"Mod Settings, remade",
-              @"Hero stats, quick chips, seal badges and toggles, section cards, Done pill."],
+              @"Hero stats, quick chips, seal badges and toggles, section cards, sticky search, Done pill."],
             @[@"house.fill", @"Home rebuilt",
               @"Home rebuilt lean so scrolling it does not crash; same greeting, pins and shelves."],
             @[@"sparkles", @"Setup built around your songs",
