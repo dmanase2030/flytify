@@ -61,6 +61,13 @@ UIImage *SGTileImage(NSString *symbol);
 UIImage *SGTileImageWithGlyph(UIImage *glyph, UIColor *glyphColor);
 // The chevron of a row that opens a page, in the tertiary label's gray.
 UIImageView *SGChevronView(void);
+// Tokify-style scalloped seal: accent badge behind a row's symbol, and the seal toggle that
+// replaces the switch in Mod Settings (outline when off, accent-filled with a check when on).
+UIImage *SGSealCheckImage(BOOL on);
+@interface SGSealToggle : UIControl
+@property (nonatomic) BOOL on;
+- (void)setOn:(BOOL)on animated:(BOOL)animated;
+@end
 // The separator inset of a row led by a tile, so the hairline starts under the title as in Settings.
 extern const CGFloat SGTileRowInset;
 // A gray note in a wrapper view, for a table header or footer; SGFitNote sizes it to its text.
@@ -82,6 +89,7 @@ void SGStyleSegmented(UISegmentedControl *control); // mockup seg: #0d0d0f track
 UIView *SGSectionHeader(UITableView *table, NSString *title);
 // Mockup page header: 32pt heavy title, 14pt gray subtitle, 16pt side margins.
 UIView *SGPageTitleHeader(NSString *title, NSString *subtitle);
+UIView *SGPageTitleHeaderIndexed(NSString *title, NSString *subtitle, NSString *indexText);
 CGFloat SGPageTitleHeaderHeight(NSString *subtitle, CGFloat width);
 void SGFitPageTitleHeader(UITableView *table, UIView *header, NSString *subtitle);
 UIView *SGSectionFooter(UITableView *table, NSString *text);

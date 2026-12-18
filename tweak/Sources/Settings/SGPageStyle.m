@@ -489,25 +489,46 @@ UIColor *SGCardBackground(void) {
                            alpha:SGMenuBackgroundOn() ? 0.92 : 1];
 }
 
-// 32pt with a 9pt continuous corner and the glyph at 17pt; a row's title starts 12pt after it,
-// so the separator under a card's rows lines up with the titles, not the tiles.
-const CGFloat SGTileRowInset = 14 + 30 + 12;
-static CGFloat tileSide(void) { return 30 * SGRowSizeScale(); }
+// Scalloped seal badge (Tokify mockup): nine lobes, accent fill, symbol in the on-accent
+// color. A row with a color of its own (warning, link) keeps that color as a tinted seal.
+const CGFloat SGTileRowInset = 14 + 34 + 12;
+static CGFloat tileSide(void) { return 34 * SGRowSizeScale(); }
 
-// One monochrome tile for every row: a white SF Symbol on a white-10% rounded square, whatever
-// color the row asked for, so every menu reads as one surface and not a rainbow of Settings
-// tiles. A row that carries a color of its own (a warning, a link, a source that is off) tints
-// its glyph and the tile under it instead, so the color still says what it said.
+static UIBezierPath *sealPath(CGRect box) {
+    CGFloat cx = CGRectGetMidX(box), cy = CGRectGetMidY(box);
+    CGFloat r = MIN(box.size.width, box.size.height) / 2;
+    CGFloat depth = r * 0.12;
+    NSInteger lobes = 9;
+    UIBezierPath *path = [UIBezierPath bezierPath];
+    for (NSInteger i = 0; i < lobes; i++) {
+        CGFloat a = (CGFloat)i / lobes * M_PI * 2 - M_PI_2;
+        CGFloat a2 = (CGFloat)(i + 1) / lobes * M_PI * 2 - M_PI_2;
+        CGFloat am = (a + a2) / 2;
+        CGPoint start = CGPointMake(cx + cos(a) * (r - depth), cy + sin(a) * (r - depth));
+        CGPoint ctrl = CGPointMake(cx + cos(am) * (r + depth * 1.15), cy + sin(am) * (r + depth * 1.15));
+        CGPoint end = CGPointMake(cx + cos(a2) * (r - depth), cy + sin(a2) * (r - depth));
+        if (i == 0) [path moveToPoint:start];
+        [path addQuadCurveToPoint:end controlPoint:ctrl];
+    }
+    [path closePath];
+    return path;
+}
+
+static UIColor *onColor(UIColor *color) {
+    CGFloat light = luminance(color);
+    return (light + 0.05) / 0.05 >= 1.05 / (light + 0.05) ? UIColor.blackColor : UIColor.whiteColor;
+}
+
 static UIImage *tileImage(UIImage *glyph, UIColor *glyphColor, UIColor *tileColor) {
     CGRect box = CGRectMake(0, 0, tileSide(), tileSide());
-    UIImage *tinted = [glyph imageWithTintColor:glyphColor ?: UIColor.whiteColor
-                                  renderingMode:UIImageRenderingModeAlwaysOriginal];
+    UIColor *fill = tileColor ?: SGPink();
+    UIColor *ink = glyphColor ?: onColor(fill);
+    UIImage *tinted = [glyph imageWithTintColor:ink renderingMode:UIImageRenderingModeAlwaysOriginal];
     UIImage *tile = [[[UIGraphicsImageRenderer alloc] initWithSize:box.size] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
-        [(tileColor ?: SGCard2Background()) setFill];
-        [[UIBezierPath bezierPathWithRoundedRect:box cornerRadius:8 * SGRowSizeScale()] fill];
-        // A wide glyph is fitted inside the square's padding rather than over its edge.
+        [fill setFill];
+        [sealPath(CGRectInset(box, 1, 1)) fill];
         CGSize size = tinted.size;
-        CGFloat room = 18 * SGRowSizeScale();
+        CGFloat room = 16 * SGRowSizeScale();
         CGFloat fit = size.width && size.height ? MIN(1, MIN(room / size.width, room / size.height)) : 1;
         size = CGSizeMake(size.width * fit, size.height * fit);
         [tinted drawInRect:CGRectMake((box.size.width - size.width) / 2, (box.size.height - size.height) / 2, size.width, size.height)];
@@ -516,8 +537,8 @@ static UIImage *tileImage(UIImage *glyph, UIColor *glyphColor, UIColor *tileColo
 }
 
 UIImage *SGTileImageTinted(NSString *symbol, UIColor *color) {
-    (void)color;   // monochrome on purpose, see above
-    return tileImage(symbolImage(symbol, 18 * SGRowSizeScale(), UIImageSymbolWeightMedium), nil, nil);
+    (void)color;   // accent seal on purpose, see above
+    return tileImage(symbolImage(symbol, 16 * SGRowSizeScale(), UIImageSymbolWeightSemibold), nil, nil);
 }
 
 UIImage *SGTileImage(NSString *symbol) {
@@ -525,8 +546,64 @@ UIImage *SGTileImage(NSString *symbol) {
 }
 
 UIImage *SGTileImageWithGlyph(UIImage *glyph, UIColor *glyphColor) {
-    return tileImage(glyph ?: symbolImage(nil, 18 * SGRowSizeScale(), UIImageSymbolWeightMedium), glyphColor, nil);
+    return tileImage(glyph ?: symbolImage(nil, 16 * SGRowSizeScale(), UIImageSymbolWeightSemibold),
+                     glyphColor ? onColor(SGPink()) : nil, nil);
 }
+
+UIImage *SGSealCheckImage(BOOL on) {
+    CGRect box = CGRectMake(0, 0, 36, 36);
+    UIImage *image = [[[UIGraphicsImageRenderer alloc] initWithSize:box.size] imageWithActions:^(UIGraphicsImageRendererContext *ctx) {
+        UIBezierPath *seal = sealPath(CGRectInset(box, 2, 2));
+        if (on) {
+            [SGPink() setFill];
+            [seal fill];
+            UIBezierPath *tick = [UIBezierPath bezierPath];
+            [tick moveToPoint:CGPointMake(11.5, 18.5)];
+            [tick addLineToPoint:CGPointMake(16, 23)];
+            [tick addLineToPoint:CGPointMake(25, 13.5)];
+            tick.lineWidth = 3;
+            tick.lineCapStyle = kCGLineCapRound;
+            tick.lineJoinStyle = kCGLineJoinRound;
+            [onColor(SGPink()) setStroke];
+            [tick stroke];
+        } else {
+            [[UIColor colorWithWhite:1 alpha:0.28] setStroke];
+            seal.lineWidth = 1.6;
+            [seal stroke];
+        }
+    }];
+    return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
+
+@implementation SGSealToggle
+- (instancetype)initWithFrame:(CGRect)frame {
+    if (!(self = [super initWithFrame:CGRectMake(0, 0, 44, 44)])) return nil;
+    self.backgroundColor = UIColor.clearColor;
+    self.accessibilityTraits = UIAccessibilityTraitButton;
+    [self addTarget:self action:@selector(tap) forControlEvents:UIControlEventTouchUpInside];
+    return self;
+}
+- (CGSize)intrinsicContentSize { return CGSizeMake(44, 44); }
+- (void)setOn:(BOOL)on { [self setOn:on animated:NO]; }
+- (void)setOn:(BOOL)on animated:(BOOL)animated {
+    _on = on;
+    self.accessibilityValue = on ? @"On" : @"Off";
+    [self setNeedsDisplay];
+    if (animated && !UIAccessibilityIsReduceMotionEnabled()) {
+        self.transform = CGAffineTransformMakeScale(0.82, 0.82);
+        [UIView animateWithDuration:0.32 delay:0 usingSpringWithDamping:0.45 initialSpringVelocity:0.6
+                            options:UIViewAnimationOptionAllowUserInteraction
+                         animations:^{ self.transform = CGAffineTransformIdentity; } completion:nil];
+    }
+}
+- (void)tap {
+    [self setOn:!_on animated:YES];
+    [self sendActionsForControlEvents:UIControlEventValueChanged];
+}
+- (void)drawRect:(CGRect)rect {
+    [SGSealCheckImage(_on) drawInRect:CGRectMake((rect.size.width - 36) / 2, (rect.size.height - 36) / 2, 36, 36)];
+}
+@end
 
 UIImageView *SGChevronView(void) {
     UIImageView *chevron = SGSymbolView(@"chevron.right", 12, UIImageSymbolWeightSemibold, 16);
@@ -566,13 +643,15 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
     content.secondaryTextProperties.numberOfLines = 0;
     content.secondaryTextProperties.lineBreakMode = NSLineBreakByWordWrapping;
     content.textToSecondaryTextVerticalPadding = 1;
-    CGFloat pad = 10 * SGRowSizeScale();
+    CGFloat pad = 11 * SGRowSizeScale();
     content.directionalLayoutMargins = NSDirectionalEdgeInsetsMake(pad, 14, pad, 14);
     BOOL tiled = title.length && !(symbolName && !symbolName.length);
     if (tiled) {
         NSString *symbol = symbolName.length ? symbolName : SGSymbolForTitle(title);
-        content.image = tileImage(symbolImage(symbol, 18 * SGRowSizeScale(), UIImageSymbolWeightMedium), color,
-                                  color ? [color colorWithAlphaComponent:0.14] : nil);
+        content.image = color
+            ? tileImage(symbolImage(symbol, 16 * SGRowSizeScale(), UIImageSymbolWeightSemibold), color,
+                        [color colorWithAlphaComponent:0.16])
+            : SGTileImage(symbol);
         content.imageProperties.maximumSize = CGSizeMake(tileSide(), tileSide());
         content.imageProperties.reservedLayoutSize = CGSizeMake(tileSide(), tileSide());
         content.imageToTextPadding = 12;
@@ -588,7 +667,7 @@ void SGFillCell(UITableViewCell *cell, NSString *title, NSString *subtitle, UICo
     cell.selectedBackgroundView = selected;
     cell.accessoryView = nil;
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
-    cell.separatorInset = UIEdgeInsetsMake(0, tiled ? 14 + tileSide() + 12 : 14, 0, 0);
+    cell.separatorInset = UIEdgeInsetsMake(0, tiled ? SGTileRowInset : 14, 0, 0);
 }
 
 // The "New" pill as a drawn attachment: pink rounded rect, white word, sized off the subtitle
@@ -638,9 +717,8 @@ void SGStyleSegmented(UISegmentedControl *control) {
                            forState:UIControlStateSelected];
 }
 
-// The mockup page header every submenu opens with: the page's name at 32pt heavy over its intro
-// at 14pt gray, 16pt side margins. The labels are the wrapper's two subviews, title first;
-// SGFitPageTitleHeader sizes them to the table's width, as SGFitNote does for a note.
+// Subpage head, Tokify-style: seal badge centered, index pill, big centered title, gray sub.
+// Subviews in order: badge, pill, title, subtitle; SGFitPageTitleHeader lays them out.
 static UIFont *pageTitleFont(void) {
     UIFont *font = [UIFont fontWithName:@"SpotifyMixUI-Bold" size:32]
         ?: [UIFont systemFontOfSize:32 weight:UIFontWeightHeavy];
@@ -648,48 +726,79 @@ static UIFont *pageTitleFont(void) {
 }
 static UIFont *pageSubtitleFont(void) { return scaled(UIFontTextStyleSubheadline, 14); }
 
-UIView *SGPageTitleHeader(NSString *title, NSString *subtitle) {
+UIView *SGPageTitleHeaderIndexed(NSString *title, NSString *subtitle, NSString *indexText) {
+    UIImageView *badge = [[UIImageView alloc] initWithImage:SGTileImage(SGSymbolForTitle(title))];
+    badge.contentMode = UIViewContentModeScaleAspectFit;
+    badge.isAccessibilityElement = NO;
+    UILabel *pill = [UILabel new];
+    pill.text = indexText;
+    pill.font = [UIFont systemFontOfSize:12 weight:UIFontWeightBold];
+    pill.textColor = SGPink();
+    pill.textAlignment = NSTextAlignmentCenter;
+    pill.backgroundColor = [SGPink() colorWithAlphaComponent:0.13];
+    pill.layer.borderColor = [SGPink() colorWithAlphaComponent:0.3].CGColor;
+    pill.layer.borderWidth = 1;
+    pill.clipsToBounds = YES;
+    pill.hidden = !indexText.length;
     UILabel *titleLabel = [UILabel new];
     titleLabel.text = title;
     titleLabel.font = pageTitleFont();
     titleLabel.adjustsFontForContentSizeCategory = YES;
     titleLabel.textColor = UIColor.whiteColor;
+    titleLabel.textAlignment = NSTextAlignmentCenter;
     titleLabel.numberOfLines = 0;
     UILabel *subtitleLabel = [UILabel new];
     subtitleLabel.text = subtitle;
     subtitleLabel.font = pageSubtitleFont();
     subtitleLabel.adjustsFontForContentSizeCategory = YES;
     subtitleLabel.textColor = SGGrey();
+    subtitleLabel.textAlignment = NSTextAlignmentCenter;
     subtitleLabel.numberOfLines = 0;
     UIView *header = [UIView new];
-    [header addSubview:titleLabel];
-    [header addSubview:subtitleLabel];
+    for (UIView *view in @[badge, pill, titleLabel, subtitleLabel]) [header addSubview:view];
     return header;
 }
 
+UIView *SGPageTitleHeader(NSString *title, NSString *subtitle) {
+    return SGPageTitleHeaderIndexed(title, subtitle, nil);
+}
+
 CGFloat SGPageTitleHeaderHeight(NSString *subtitle, CGFloat width) {
-    CGFloat inner = MAX(1, width - 32);
-    CGFloat height = 6 + textHeight(@"Ag", pageTitleFont(), inner);
-    if (subtitle.length) height += 3 + textHeight(subtitle, pageSubtitleFont(), inner);
-    return height + 14;
+    CGFloat inner = MAX(1, width - 48);
+    CGFloat height = 10 + 54 + 10 + textHeight(@"Ag", pageTitleFont(), inner);
+    if (subtitle.length) height += 6 + textHeight(subtitle, pageSubtitleFont(), inner);
+    return height + 18;
 }
 
 void SGFitPageTitleHeader(UITableView *table, UIView *header, NSString *subtitle) {
-    UILabel *titleLabel = header.subviews.firstObject;
-    UILabel *subtitleLabel = header.subviews.count > 1 ? header.subviews[1] : nil;
+    if (header.subviews.count < 4) return;
+    UIImageView *badge = header.subviews[0];
+    UILabel *pill = header.subviews[1];
+    UILabel *titleLabel = header.subviews[2];
+    UILabel *subtitleLabel = header.subviews[3];
     titleLabel.font = pageTitleFont();
     subtitleLabel.font = pageSubtitleFont();
     CGFloat width = table.bounds.size.width;
-    CGFloat inner = MAX(1, width - 32);
+    CGFloat inner = MAX(1, width - 48);
+    CGFloat y = 10;
+    badge.frame = CGRectMake((width - 54) / 2, y, 54, 54);
+    y += 54 + 10;
+    if (!pill.hidden) {
+        [pill sizeToFit];
+        CGFloat pillWidth = pill.bounds.size.width + 24;
+        pill.frame = CGRectMake((width - pillWidth) / 2, y, pillWidth, 24);
+        pill.layer.cornerRadius = 12;
+        y += 24 + 10;
+    }
     CGFloat titleHeight = ceil([titleLabel sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height);
-    titleLabel.frame = CGRectMake(16, 6, inner, titleHeight);
-    CGFloat y = 6 + titleHeight;
+    titleLabel.frame = CGRectMake(24, y, inner, titleHeight);
+    y += titleHeight;
     if (subtitle.length) {
         CGFloat subtitleHeight = ceil([subtitleLabel sizeThatFits:CGSizeMake(inner, CGFLOAT_MAX)].height);
-        subtitleLabel.frame = CGRectMake(16, y + 3, inner, subtitleHeight);
-        y += 3 + subtitleHeight;
+        subtitleLabel.frame = CGRectMake(24, y + 6, inner, subtitleHeight);
+        y += 6 + subtitleHeight;
     } else subtitleLabel.frame = CGRectZero;
-    CGSize size = CGSizeMake(width, y + 14);
+    CGSize size = CGSizeMake(width, y + 18);
     if (CGSizeEqualToSize(header.bounds.size, size)) return;
     header.frame = (CGRect){header.frame.origin, size};
     if (header == table.tableHeaderView) table.tableHeaderView = header;

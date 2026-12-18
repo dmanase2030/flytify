@@ -95,6 +95,12 @@
 // A restart-requiring change was just made on this page (a custom control of a subclass, the
 // background picker say): offer the restart, once per visit, the way a switch flip does.
 - (void)noteRestartChange:(NSString *)title;
+// Tokify-style subpage chrome: index pill "n / total" in the centered head, and a sticky
+// Done pill that pops back. Set before the page is shown; the Mod Settings home turns
+// Done off (it is the root), every subpage keeps it.
+@property (nonatomic) NSInteger pageIndex;
+@property (nonatomic) NSInteger pageTotal;
+@property (nonatomic) BOOL showsDone;
 @end
 
 // The restart alert itself, for a custom settings page that is not an SGModPage (All flags, the
