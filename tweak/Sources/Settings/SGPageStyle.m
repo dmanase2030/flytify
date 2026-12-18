@@ -1,3 +1,4 @@
+// Mod Settings UI: hero home, section cards, seal badges and toggles (beta 15).
 #import "SGPageStyle.h"
 #import "Core/SGCore.h"
 #import <objc/runtime.h>
