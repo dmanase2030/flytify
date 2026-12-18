@@ -202,11 +202,12 @@ SGModRow *SGPageRow(NSString *title, UIViewController *(^page)(void)) {
     NSUInteger index = (NSUInteger)path.row;
     SGFillCell(cell, _choices[index], index < _notes.count ? _notes[index] : nil, nil, nil);
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-    if (path.row == SGInt(_key, _fallback)) {
-        UIImageView *tick = SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16);
-        tick.tintColor = SGPink();
-        cell.accessoryView = tick;
-    }
+    BOOL picked = path.row == SGInt(_key, _fallback);
+    UIImageView *seal = [[UIImageView alloc] initWithImage:SGSealCheckImage(picked)];
+    seal.frame = CGRectMake(0, 0, 36, 36);
+    seal.isAccessibilityElement = NO;
+    cell.accessoryView = seal;
+    cell.accessibilityTraits = UIAccessibilityTraitButton | (picked ? UIAccessibilityTraitSelected : 0);
     return cell;
 }
 
@@ -818,6 +819,7 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     BOOL _restartPrompted;            // this visit has had its restart offer; Later is not nagged
     NSString *_pendingRestartTitle;   // a choice picked below, offered when this page is back
     UIView *_restartBanner;           // the Later reminder at the page's foot, built once
+    UIButton *_donePill;
     UILabel *_restartBannerTitle, *_restartBannerNote;
     UIButton *_restartBannerRestart;
     NSLayoutConstraint *_restartBannerBottom;
@@ -831,7 +833,8 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
 - (instancetype)initWithTitle:(NSString *)title intro:(NSString *)intro sections:(NSArray<SGModSection *> *)sections footer:(NSString *)footer {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
     self.title = title;
-    _tiles = YES;   // every menu's rows lead with their icon tile, as the main page's do
+    _tiles = YES;   // every menu's rows lead with their seal badge
+    _showsDone = YES;
     // A page that says its changes apply after a restart offers one when they are made.
     _needsRestart = [intro containsString:@"restart Spotify"];
     _sections = sections;
@@ -970,6 +973,40 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
 // It is a subview of the table itself, pinned to the safe area rather than the content, so it
 // stays put while the rows scroll under it; -layoutRestartBanner lifts it over the floating
 // now playing and tab bars and insets the content by its height, so no row hides behind it.
+// Sticky Done pill (Tokify mockup): accent capsule pinned over the bars, pops back.
+- (void)buildDonePill {
+    UIButtonConfiguration *look = [UIButtonConfiguration filledButtonConfiguration];
+    look.baseBackgroundColor = SGPink();
+    look.baseForegroundColor = SGOnAccent();
+    look.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+    look.contentInsets = NSDirectionalEdgeInsetsMake(14, 0, 14, 0);
+    look.attributedTitle = [[NSAttributedString alloc] initWithString:@"Done"
+        attributes:@{NSFontAttributeName: [UIFont systemFontOfSize:17 weight:UIFontWeightBold]}];
+    UIButton *done = [UIButton buttonWithConfiguration:look primaryAction:nil];
+    done.accessibilityLabel = @"Done";
+    done.translatesAutoresizingMaskIntoConstraints = NO;
+    done.layer.shadowColor = UIColor.blackColor.CGColor;
+    done.layer.shadowOpacity = 0.45;
+    done.layer.shadowRadius = 14;
+    done.layer.shadowOffset = CGSizeMake(0, 6);
+    [done addTarget:self action:@selector(doneTapped) forControlEvents:UIControlEventTouchUpInside];
+    [self.view addSubview:done];
+    UILayoutGuide *safe = self.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [done.leadingAnchor constraintEqualToAnchor:safe.leadingAnchor constant:16],
+        [done.trailingAnchor constraintEqualToAnchor:safe.trailingAnchor constant:-16],
+        [done.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-76],
+        [done.heightAnchor constraintGreaterThanOrEqualToConstant:54],
+    ]];
+    _donePill = done;
+}
+
+- (void)doneTapped {
+    if (self.navigationController.viewControllers.count > 1)
+        [self.navigationController popViewControllerAnimated:YES];
+    else [self dismissViewControllerAnimated:YES completion:nil];
+}
+
 - (void)buildRestartBanner {
     UIView *banner = [UIView new];
     banner.backgroundColor = [UIColor colorWithRed:0x2A/255.0 green:0x15/255.0 blue:0x1D/255.0 alpha:1];
@@ -1172,6 +1209,7 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     }
     CGFloat bottom = -(_barsInset + 12);
     if (_restartBannerBottom && fabs(_restartBannerBottom.constant - bottom) > 0.5) _restartBannerBottom.constant = bottom;
+    if (_donePill) [self.view bringSubviewToFront:_donePill];
     if (_bannerShown && _restartBanner) [self.view bringSubviewToFront:_restartBanner];
 }
 
@@ -1265,7 +1303,11 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
         navTitle.alpha = 0;
         self.navigationItem.titleView = navTitle;
     }
+    if (!_homeHeader && _pageTotal > 0)
+        _intro = SGPageTitleHeaderIndexed(self.title, _introText,
+            [NSString stringWithFormat:@"%ld / %ld", (long)_pageIndex, (long)_pageTotal]);
     self.tableView.tableHeaderView = _homeHeader ?: _intro;
+    if (_showsDone) [self buildDonePill];
     self.tableView.tableFooterView = _footer;
     [self buildRestartBanner];
     [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(pendingRestartChanged:)
@@ -1307,6 +1349,7 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
 // The table puts its cells over the banner as they are reused; scrolling is when that happens,
 // and no layout pass is owed for it, so the banner is kept in front here too.
 - (void)scrollViewDidScroll:(UIScrollView *)scrollView {
+    if (_donePill) [self.view bringSubviewToFront:_donePill];
     if (_bannerShown && _restartBanner) [self.view bringSubviewToFront:_restartBanner];
     // Mockup nav: centered title fades in once the big title scrolls away. Set straight
     // from the offset (no animation block): animating on every scroll tick lagged the
@@ -1463,7 +1506,13 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     UITableViewCell *cell = SGDequeueCell(table, row.checked ? @"checked" : @"row");
     // SGFillCell leads the row with its icon tile: the row's own symbol where its page set
     // one, its title's topic where it did not, a warning row's in red.
-    SGFillCell(cell, row.title, row.subtitle, row.color, row.symbol);
+    NSString *subtitle = row.subtitle;
+    if (_search.length) {
+        NSString *where = _sections[(NSUInteger)path.section].title;
+        if (where.length) subtitle = subtitle.length
+            ? [NSString stringWithFormat:@"%@ \u00b7 %@", where, subtitle] : where;
+    }
+    SGFillCell(cell, row.title, subtitle, row.color, row.symbol);
     UIListContentConfiguration *content = (UIListContentConfiguration *)cell.contentConfiguration;
     if (SGAccessibilityTextSize() && row.value) content.secondaryText = stackedValue(row);
     if (row.color) content.secondaryTextProperties.color = row.color;
@@ -1488,17 +1537,17 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
             glow.accessibilityLabel = row.title;
             toggle = glow;
         } else {
-            UISwitch *plain = [UISwitch new];
-            plain.onTintColor = SGPink();
-            plain.on = on;
-            toggle = plain;
+            SGSealToggle *seal = [SGSealToggle new];
+            seal.on = on;
+            seal.accessibilityLabel = row.title;
+            toggle = seal;
         }
         toggle.enabled = !locked;
         // A disabled switch would swallow the tap; letting it through is what gets the row asked.
         toggle.userInteractionEnabled = !locked;
         [toggle addTarget:self action:@selector(toggled:) forControlEvents:UIControlEventValueChanged];
         cell.accessoryView = row.info ? [self infoButtonBeside:toggle] : toggle;
-        cell.selectionStyle = locked ? UITableViewCellSelectionStyleDefault : UITableViewCellSelectionStyleNone;
+        cell.selectionStyle = UITableViewCellSelectionStyleDefault;   // tapping the row flips the seal too
     } else if (row.page) {
         UIView *link = row.value && !SGAccessibilityTextSize() ? valueAndChevron(row.value()) : SGChevronView();
         cell.accessoryView = row.info ? [self infoButtonBeside:link] : link;
@@ -1513,10 +1562,10 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
     }
     if (row.checked) {
         BOOL checked = row.checked();
-        // SGChoicePage's checkmark.
-        UIImageView *tick = checked ? SGSymbolView(@"checkmark", 13, UIImageSymbolWeightSemibold, 16) : nil;
-        tick.tintColor = SGPink();
-        cell.accessoryView = tick;
+        UIImageView *seal = [[UIImageView alloc] initWithImage:SGSealCheckImage(checked)];
+        seal.frame = CGRectMake(0, 0, 36, 36);
+        seal.isAccessibilityElement = NO;
+        cell.accessoryView = seal;
         cell.accessibilityTraits = UIAccessibilityTraitButton | (checked ? UIAccessibilityTraitSelected : 0);
     }
     BOOL waiting = [self isWaiting:row];
@@ -1538,6 +1587,21 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
         return;
     }
     if (row.page) [self.navigationController pushViewController:row.page() animated:YES];
+    if (row.key && !row.page) {
+        [table deselectRowAtIndexPath:path animated:YES];
+        UITableViewCell *cell = [table cellForRowAtIndexPath:path];
+        for (UIControl *control in controlsIn(cell)) {
+            if ([control isKindOfClass:SGSealToggle.class] || [control isKindOfClass:UISwitch.class]
+                || [control isKindOfClass:SGGlowSwitch.class]) {
+                if ([control isKindOfClass:SGSealToggle.class])
+                    [(SGSealToggle *)control setOn:![(SGSealToggle *)control on] animated:YES];
+                else [(UISwitch *)control setOn:![(UISwitch *)control isOn] animated:YES];
+                [self toggled:control];
+                break;
+            }
+        }
+        return;
+    }
     if (!row.action) return;
     row.action();
     [table deselectRowAtIndexPath:path animated:YES];
@@ -1608,7 +1672,8 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
 
 // A UISwitch or an SGGlowSwitch, both answering isOn.
 - (void)toggled:(UIControl *)toggle {
-    BOOL on = [(UISwitch *)toggle isOn];
+    BOOL on = [toggle isKindOfClass:SGSealToggle.class] ? [(SGSealToggle *)toggle on]
+                                                         : [(UISwitch *)toggle isOn];
     NSIndexPath *path = [self pathOf:toggle];
     if (!path) return;
     SGModRow *row = [self rowAt:path];
