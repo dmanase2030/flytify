@@ -1017,14 +1017,16 @@ playlist header, buttons and pills to hide, and the Library flags. Then Premium,
 an Ad and upsell flags page under them, every switch there forcing a flag Spotify ships on to off;
 Spoof Premium; Block telemetry; Clean shared links; then what the ad
 blocking and the telemetry blocking have stopped) and Labs (features Spotify built and did not ship,
-AI Chat (Martini) first). Dev Mode (Advanced, DEV pill, orange seal) is off until its toggle
+AI Chat (Martini) first). Dev Mode (Advanced, DEV pill, orange seal) leads with a hero card (DEV ON/OFF status,
+stored-key and flag-override counts, last breadcrumb age) and is off until its toggle
 (spotifyglass.dev.mode) is switched on; off, the page shows only that toggle, on, it shows
-build facts (Flytify/Spotify/iOS/device/look, stored-key and flag-override counts), Share and
+build facts (Flytify/Spotify/iOS/device/look, stored-key and flag-override counts, tap to copy), Share and
 Copy diagnostics (the Mod page's report as text), last and previous crash breadcrumbs with
 copy, All flags and copyable flag overrides, Export/Import settings, Replay setup, What's
 new, Restart Spotify (confirmed), and the confirmed destructive clears: artwork cache
 (memory, failure latch and the on-disk spotifyglass-artwork URL cache), Home pins, listening
-stats, and Reset all settings. No safe-mode or performance-overlay row: a one-launch safe
+stats, and Reset all settings; the Cache group also reads the artwork cache size on disk,
+pinned-card and recorded-play counts. No safe-mode or performance-overlay row: a one-launch safe
 mode needs a launch-gate audit the hooks do not have, and a display-link overlay would drag
 120 Hz transitions. Last, All flags, Spotify's remote-config flags with a search field and an
 Auto / Off / On control per flag (a text field for the number and text ones), and Mod: Updates
