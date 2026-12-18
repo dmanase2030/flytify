@@ -28,7 +28,7 @@ static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
     return @[
         @{@"version": @"1.0.0-beta.15", @"rows": @[
             @[@"hammer.fill", @"Dev Mode",
-              @"Advanced page: diagnostics, breadcrumbs, flag overrides, cache and data clearing."],
+              @"Hero status card, diagnostics, breadcrumbs with age, flags, cache size and clearing."],
             @[@"slider.horizontal.3", @"Mod Settings, remade",
               @"Hero stats, quick chips, seal badges and toggles, section cards, sticky search, Done pill."],
             @[@"house.fill", @"Home rebuilt",
