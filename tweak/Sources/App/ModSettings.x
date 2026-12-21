@@ -72,6 +72,16 @@ static SGModRow *devModeRow(void) {
 // "Make Spotify yours" with real stats and quick-toggle chips, Redesigned UI hero row with a
 // seal toggle, pill search, then every page as a 2-column seal-badge card. Searching collapses
 // hero and cards so results (the table below, section-labeled) own the screen.
+@interface SGSearchField : UITextField
+@end
+@implementation SGSearchField
+- (CGRect)textRectForBounds:(CGRect)b { return CGRectMake(48, 0, MAX(0, b.size.width - 48 - 44), b.size.height); }
+- (CGRect)editingRectForBounds:(CGRect)b { return [self textRectForBounds:b]; }
+- (CGRect)placeholderRectForBounds:(CGRect)b { return [self textRectForBounds:b]; }
+- (CGRect)leftViewRectForBounds:(CGRect)b { return CGRectMake(17, (b.size.height - 20) / 2, 20, 20); }
+- (CGRect)rightViewRectForBounds:(CGRect)b { return CGRectMake(b.size.width - 44, (b.size.height - 42) / 2, 42, 42); }
+@end
+
 @interface SGModHomeHeader : UIView <UITextFieldDelegate, SGStickySearchHeader>
 @property (nonatomic, copy) void (^onSearch)(NSString *text);
 @property (nonatomic, copy) void (^onHero)(BOOL on);
@@ -187,7 +197,7 @@ static UIFont *homeFont(CGFloat size, UIFontWeight weight) {
     _heroCard.clipsToBounds = YES;
     _ghost = [[UIImageView alloc] initWithImage:SGTileImage(@"sparkles")];
     _ghost.contentMode = UIViewContentModeScaleAspectFit;
-    _ghost.alpha = 0.13;
+    _ghost.alpha = 0.10;
     _ghost.isAccessibilityElement = NO;
     [_heroCard addSubview:_ghost];
     NSMutableAttributedString *head = [[NSMutableAttributedString alloc]
@@ -224,7 +234,8 @@ static UIFont *homeFont(CGFloat size, UIFontWeight weight) {
         UIButton *button = [UIButton buttonWithType:UIButtonTypeCustom];
         [button setTitle:chip[0] forState:UIControlStateNormal];
         button.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightBold];
-        button.layer.cornerRadius = 18;
+        button.layer.cornerRadius = 20;
+        button.titleLabel.lineBreakMode = NSLineBreakByClipping;
         button.layer.borderWidth = 1;
         button.accessibilityLabel = chip[0];
         objc_setAssociatedObject(button, @selector(quickChipTapped:), chip[1],
@@ -270,11 +281,11 @@ static UIFont *homeFont(CGFloat size, UIFontWeight weight) {
     for (UIView *view in @[lookBadge, _heroTitle, _heroSubtitle, _infoButton, _heroToggle])
         [_lookCard addSubview:view];
 
-    _search = [UITextField new];
+    _search = [SGSearchField new];
     _search.backgroundColor = SGCardBackground();
     _search.layer.borderColor = [UIColor colorWithWhite:1 alpha:0.08].CGColor;
     _search.layer.borderWidth = 1;
-    _search.layer.cornerRadius = 24;
+    _search.layer.cornerRadius = 26;
     _search.layer.cornerCurve = kCACornerCurveContinuous;
     _search.textColor = UIColor.whiteColor;
     _search.font = [UIFont systemFontOfSize:16];
@@ -302,7 +313,7 @@ static UIFont *homeFont(CGFloat size, UIFontWeight weight) {
                 withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:15 weight:UIImageSymbolWeightSemibold]]];
     _magnifier.tintColor = [UIColor colorWithWhite:1 alpha:0.42];
     _magnifier.contentMode = UIViewContentModeCenter;
-    _magnifier.frame = CGRectMake(0, 0, 42, 20);
+    _magnifier.frame = CGRectMake(0, 0, 20, 20);
     _search.leftView = _magnifier;
     _search.leftViewMode = UITextFieldViewModeAlways;
     [_search addTarget:self action:@selector(searchChanged) forControlEvents:UIControlEventEditingChanged];
@@ -364,8 +375,8 @@ static UIFont *homeFont(CGFloat size, UIFontWeight weight) {
     CGFloat x = 20;
     NSInteger rows = 1;
     for (UIButton *chip in _quickChips) {
-        [chip sizeToFit];
-        CGFloat chipWidth = chip.bounds.size.width + 28;
+        CGFloat chipWidth = ceil([[chip titleForState:UIControlStateNormal]
+            sizeWithAttributes:@{NSFontAttributeName: chip.titleLabel.font}].width) + 36;
         if (x > 20 && x + chipWidth > width - 16) { rows++; x = 20; }
         x += chipWidth + 8;
     }
@@ -375,7 +386,7 @@ static UIFont *homeFont(CGFloat size, UIFontWeight weight) {
 - (CGFloat)heroHeightForWidth:(CGFloat)width {
     CGFloat head = homeTextHeight(@"Make Spotify yours.", homeFont(27, UIFontWeightHeavy), width - 40);
     CGFloat sub = homeTextHeight(_heroSub.text, homeFont(13, UIFontWeightRegular), width - 60);
-    CGFloat chips = [self quickChipRowsForWidth:width] * 36 + ([self quickChipRowsForWidth:width] - 1) * 8;
+    CGFloat chips = [self quickChipRowsForWidth:width] * 40 + ([self quickChipRowsForWidth:width] - 1) * 9;
     return 18 + head + 6 + sub + 16 + 44 + 14 + chips + 16;
 }
 
@@ -441,7 +452,7 @@ static UIFont *homeFont(CGFloat size, UIFontWeight weight) {
         title.tag = 44;
         UILabel *sub = homeLabel(card[@"subtitle"], homeFont(12.5, UIFontWeightRegular),
                                  [UIColor colorWithWhite:1 alpha:0.58]);
-        sub.numberOfLines = 3;
+        sub.numberOfLines = 2;
         sub.tag = 45;
         UIButton *tap = [UIButton buttonWithType:UIButtonTypeCustom];
         tap.tag = (NSInteger)i;
@@ -489,7 +500,7 @@ static UIFont *homeFont(CGFloat size, UIFontWeight weight) {
 }
 
 - (CGFloat)cardHeight {
-    return 138 * MIN(1.45, MAX(1, SGTextScale()));
+    return 122 * MIN(1.45, MAX(1, SGTextScale()));
 }
 
 - (CGSize)sizeThatFits:(CGSize)size {
@@ -500,7 +511,7 @@ static UIFont *homeFont(CGFloat size, UIFontWeight weight) {
         for (NSDictionary *warning in _warnings) height += [self warningHeight:warning width:inner] + 12;
         height += [self heroHeightForWidth:inner] + 12 + [self lookHeightForWidth:inner] + 12;
     }
-    height += 48 + 14;                               // search
+    height += 52 + 14;                               // search
     if (!_searching && _cardViews.count) {
         NSInteger columns = [self columnsForWidth:width];
         NSInteger rows = (_cardViews.count + columns - 1) / columns;
@@ -544,7 +555,7 @@ static UIFont *homeFont(CGFloat size, UIFontWeight weight) {
     if (!_searching) {
         CGFloat heroHeight = [self heroHeightForWidth:width];
         _heroCard.frame = CGRectMake(x, y, width, heroHeight);
-        _ghost.frame = CGRectMake(width - 118, -34, 150, 150);
+        _ghost.frame = CGRectMake(width - 124, 10, 104, 104);
         CGFloat headHeight = homeTextHeight(@"Make Spotify yours.", homeFont(27, UIFontWeightHeavy), width - 40);
         _heroHead.frame = CGRectMake(20, 18, width - 40, headHeight);
         CGFloat subHeight = homeTextHeight(_heroSub.text, homeFont(13, UIFontWeightRegular), width - 60);
@@ -560,11 +571,11 @@ static UIFont *homeFont(CGFloat size, UIFontWeight weight) {
         }];
         CGFloat chipX = 20, chipY = statY + 44 + 14;
         for (UIButton *chip in _quickChips) {
-            [chip sizeToFit];
-            CGFloat chipWidth = chip.bounds.size.width + 28;
-            if (chipX > 20 && chipX + chipWidth > width - 16) { chipX = 20; chipY += 44; }
-            chip.frame = CGRectMake(chipX, chipY, MIN(chipWidth, width - 40), 36);
-            chipX += chipWidth + 8;
+            CGFloat chipWidth = ceil([[chip titleForState:UIControlStateNormal]
+                sizeWithAttributes:@{NSFontAttributeName: chip.titleLabel.font}].width) + 36;
+            if (chipX > 20 && chipX + chipWidth > width - 16) { chipX = 20; chipY += 49; }
+            chip.frame = CGRectMake(chipX, chipY, MIN(chipWidth, width - 40), 40);
+            chipX += chipWidth + 9;
         }
         y += heroHeight + 12;
 
@@ -589,10 +600,10 @@ static UIFont *homeFont(CGFloat size, UIFontWeight weight) {
         y += lookHeight + 12;
     }
     _searchBaseY = y;
-    _search.bounds = CGRectMake(0, 0, width, 48);
-    _search.center = CGPointMake(x + width / 2, y + 24 + _stickyShift);
+    _search.bounds = CGRectMake(0, 0, width, 52);
+    _search.center = CGPointMake(x + width / 2, y + 26 + _stickyShift);
     [self bringSubviewToFront:_search];
-    y += 48 + 14;
+    y += 52 + 14;
 
     NSInteger columns = [self columnsForWidth:self.bounds.size.width];
     CGFloat gap = 12, cardWidth = (width - (columns - 1) * gap) / columns;
@@ -603,7 +614,7 @@ static UIFont *homeFont(CGFloat size, UIFontWeight weight) {
         CGFloat cardX = x + (i % columns) * (cardWidth + gap);
         CGFloat cardY = y + (i / columns) * (cardHeight + gap);
         card.frame = CGRectMake(cardX, cardY, cardWidth, cardHeight);
-        [card viewWithTag:43].frame = CGRectMake(15, 15, 47, 47);
+        [card viewWithTag:43].frame = CGRectMake(15, 14, 40, 40);
         UILabel *pill = (UILabel *)[card viewWithTag:46];
         if (pill) {
             [pill sizeToFit];
@@ -613,9 +624,9 @@ static UIFont *homeFont(CGFloat size, UIFontWeight weight) {
         }
         UILabel *cardTitle = (UILabel *)[card viewWithTag:44];
         CGFloat titleHeight = MIN(46, ceil([cardTitle sizeThatFits:CGSizeMake(cardWidth - 30, CGFLOAT_MAX)].height));
-        cardTitle.frame = CGRectMake(15, 70, cardWidth - 30, titleHeight);
-        [card viewWithTag:45].frame = CGRectMake(15, 70 + titleHeight + 3, cardWidth - 30,
-                                                 MAX(0, cardHeight - 70 - titleHeight - 12));
+        cardTitle.frame = CGRectMake(15, 64, cardWidth - 30, titleHeight);
+        [card viewWithTag:45].frame = CGRectMake(15, 64 + titleHeight + 3, cardWidth - 30,
+                                                 MAX(0, cardHeight - 64 - titleHeight - 10));
         for (UIView *part in card.subviews)
             if ([part isKindOfClass:UIButton.class]) part.frame = card.bounds;
     }];
