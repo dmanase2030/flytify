@@ -561,6 +561,7 @@ static void loadLibrary(void (^done)(NSArray<SGLocalTrack *> *tracks)) {
 @property (nonatomic, strong) NSArray<SGLocalTrack *> *shown;
 @property (nonatomic, strong) UISearchBar *search;
 @property (nonatomic, strong) UISegmentedControl *sort;
+@property (nonatomic, strong) UILabel *storage;
 @property (nonatomic, strong) UIView *bar;
 @property (nonatomic, strong) UIImageView *barCover;
 @property (nonatomic, strong) UILabel *barTitle;
@@ -614,12 +615,17 @@ static UIButton *barButton(NSString *symbol, CGFloat size, id target, SEL action
     _sort.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [_sort addTarget:self action:@selector(refilter) forControlEvents:UIControlEventValueChanged];
     [header addSubview:_sort];
+    _storage = [[UILabel alloc] initWithFrame:CGRectMake(16, 92, header.bounds.size.width - 32, 20)];
+    _storage.font = [UIFont systemFontOfSize:12];
+    _storage.textColor = [UIColor colorWithWhite:1 alpha:0.5];
+    _storage.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    [header addSubview:_storage];
     UILabel *note = [[UILabel alloc] initWithFrame:CGRectMake(16, 92, header.bounds.size.width - 32, 20)];
     note.text = @"Music files you own, imported from Files. Nothing is downloaded.";
     note.font = [UIFont systemFontOfSize:12];
     note.textColor = [UIColor colorWithWhite:1 alpha:0.5];
     note.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    [header addSubview:note];
+    note.hidden = YES;
     UILabel *autoplayLabel = [[UILabel alloc] initWithFrame:CGRectMake(16, 116, header.bounds.size.width - 90, 24)];
     autoplayLabel.text = @"Play next song automatically";
     autoplayLabel.font = [UIFont systemFontOfSize:14];
@@ -749,6 +755,14 @@ static UIButton *barButton(NSString *symbol, CGFloat size, id target, SEL action
     __weak SGLocalPage *weakSelf = self;
     loadLibrary(^(NSArray<SGLocalTrack *> *tracks) {
         weakSelf.all = tracks;
+        unsigned long long bytes = 0;
+        for (SGLocalTrack *track in tracks) {
+            NSString *path = [storeDirectory() stringByAppendingPathComponent:track.fileName ?: @""];
+            bytes += [[NSFileManager.defaultManager attributesOfItemAtPath:path error:nil][NSFileSize] unsignedLongLongValue];
+        }
+        NSString *size = [NSByteCountFormatter stringFromByteCount:(long long)bytes countStyle:NSByteCountFormatterCountStyleFile];
+        weakSelf.storage.text = [NSString stringWithFormat:@"%@ \u00b7 %lu file%@ \u00b7 imported from Files, nothing downloaded",
+                                 size, (unsigned long)tracks.count, tracks.count == 1 ? @"" : @"s"];
         [weakSelf refilter];
     });
 }
