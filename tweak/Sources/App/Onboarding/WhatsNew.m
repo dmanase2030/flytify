@@ -26,6 +26,12 @@ NSArray<SGUpdateChange *> *SGWhatsNewChanges(void) {
 // release; keep it to the highlights a user would notice, one line each.
 static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
     return @[
+        @{@"version": @"1.0.0-beta.16", @"rows": @[
+            @[@"slider.horizontal.3", @"Mod Settings menu, fixed",
+              @"Compact section cards, chips that fit, search icon clear of the text, Local files card."],
+            @[@"folder.fill", @"Local files",
+              @"Import, sort, storage size and delete for music files you own."],
+        ]},
         @{@"version": @"1.0.0-beta.15", @"rows": @[
             @[@"hammer.fill", @"Dev Mode",
               @"Hero status card, diagnostics, breadcrumbs with age, flags, cache size and clearing."],

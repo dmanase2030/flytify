@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.0-beta.16](https://github.com/dmanase2030/flytify/compare/v1.0.0-beta.15...v1.0.0-beta.16) (2026-12-21)
+
+
+### Features
+
+* Mod Settings menu matching the approved mockup: compact 122pt section cards, 40pt seals, auto-width quick chips, inset search field, clear room over the mini player and tab bar
+* Local files card and page: import, list, storage size, sort and delete wired to the existing player
+
+
 ## [1.0.0-beta.15](https://github.com/dmanase2030/flytify/compare/v1.0.0-beta.14...v1.0.0-beta.15) (2026-12-17)
 
 
