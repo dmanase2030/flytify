@@ -1243,7 +1243,7 @@ static void showWaiting(UITableViewCell *cell, BOOL waiting, NSString *switchTit
 - (void)layoutRestartBanner {
     UITableView *table = self.tableView;
     CGFloat doneHeight = _donePill ? MAX(54, _donePill.bounds.size.height) + 10 : 0;
-    CGFloat extra = doneHeight ? doneHeight + 14 : 0;   // Done pill plus clear room above it
+    CGFloat extra = doneHeight ? doneHeight + 14 : 18;   // Done pill, or clear room over the mini player/tab bar on the root
     if (_bannerShown && _restartBanner) {
         CGFloat height = _restartBanner.bounds.size.height;
         if (height < 1) height = [_restartBanner systemLayoutSizeFittingSize:UILayoutFittingCompressedSize].height;
