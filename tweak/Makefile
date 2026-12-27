@@ -15,9 +15,9 @@ PACKAGE_VERSION := $(subst -,~,$(SG_VERSION))
 include $(THEOS)/makefiles/common.mk
 
 # The What's new sheet's text, this version's section of CHANGELOG.md, as a gitignored header that
-# App/Onboarding/WhatsNew.m reads. A copy of tweak/ without the scripts beside it builds without it.
+# App/WhatsNew/WhatsNew.m reads. A copy of tweak/ without the scripts beside it builds without it.
 ifneq ($(wildcard ../scripts/whats-new.sh),)
-$(shell ../scripts/whats-new.sh $(SG_VERSION) ../CHANGELOG.md Sources/App/Onboarding/SGWhatsNewNotes.h)
+$(shell ../scripts/whats-new.sh $(SG_VERSION) ../CHANGELOG.md Sources/App/WhatsNew/SGWhatsNewNotes.h)
 endif
 
 TWEAK_NAME := spotifyglass

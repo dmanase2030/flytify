@@ -289,7 +289,6 @@ NSString *SGSymbolForTitle(NSString *title) {
             @[@"include betas", @"arrow.clockwise"],
             @[@"prepare after updates", @"arrow.clockwise"],
             @[@"licenses", @"doc.text.fill"],
-            @[@"welcome tour", @"map.fill"],
             @[@"github", @"chevron.left.forwardslash.chevron.right"],
             @[@"link", @"link"],
             @[@"icon", @"square.grid.2x2.fill"],

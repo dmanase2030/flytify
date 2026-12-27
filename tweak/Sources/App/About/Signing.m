@@ -9,7 +9,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
 #import "About.h"
-#import "App/Onboarding/Onboarding.h"
+#import "App/WhatsNew/WhatsNew.h"
 #import <dlfcn.h>
 
 
@@ -102,8 +102,8 @@ void SGCheckSigningOnce(void) {
                                                                   usingBlock:^(NSNotification *note) {
         [NSNotificationCenter.defaultCenter removeObserver:token];
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-            // The welcome tour has the screen; it shows the fix when it goes.
-            if (SGOnboardingShowing()) sg_fixPending = YES;
+            // What's new has the screen; it shows the fix when it goes.
+            if (SGWhatsNewShowing()) sg_fixPending = YES;
             else showFix();
         });
     }];

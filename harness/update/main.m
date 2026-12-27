@@ -7,8 +7,8 @@
 #import <UIKit/UIKit.h>
 #import "App/About/About.h"
 
-// Spotify's welcome tour is not built here, and nothing holds the screen against the notice.
-BOOL SGOnboardingShowing(void) {
+// What's new is not built here, and nothing holds the screen against the notice.
+BOOL SGWhatsNewShowing(void) {
     return NO;
 }
 

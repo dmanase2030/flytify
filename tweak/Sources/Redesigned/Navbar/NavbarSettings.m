@@ -396,7 +396,7 @@ typedef NS_ENUM(NSInteger, SGRNavbarSection) {
 // (the circle shows or hides one, the handle drags it, a tap on one of the mod's own opens it in the Add a
 // Tab sheet to edit or remove), then adding one, going back to Spotify's tabs and splitting tabs apart.
 // Spotify's own tabs are named by their label and drawn by Spotify, so they can be hidden but not renamed,
-// given another icon or removed. Mod Settings and the welcome tour show the same editor.
+// given another icon or removed. Mod Settings shows the editor.
 @interface SGRNavbarPage : SGPage
 @end
 
@@ -765,6 +765,3 @@ UIViewController *SGRNavbarSettingsPage(void) {
     return [SGRNavbarPage new];
 }
 
-UIViewController *SGRNavbarEditorPage(void) {
-    return [SGRNavbarPage new];
-}

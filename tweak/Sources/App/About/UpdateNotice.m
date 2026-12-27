@@ -1,12 +1,12 @@
 // The one thing the mod says for itself, unasked: a release newer than this build is out. Nobody
 // opens Mod Settings to look, so the check runs on its own a few seconds after Spotify comes up and
 // a release nobody has been told about brings a sheet -- once per release, and never over the
-// welcome tour, the signing fix or anything else holding the screen, which it waits out. Tell me
+// What's new, the signing fix or anything else holding the screen, which it waits out. Tell me
 // when one is out on the Updates page switches it off; the page and the row are still there.
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
 #import "About.h"
-#import "App/Onboarding/Onboarding.h"
+#import "App/WhatsNew/WhatsNew.h"
 
 static NSString *const kTold = @"spotifyglass.update.told";
 static const NSTimeInterval kSettle = 6;   // after the app comes up, for its own screens to land
@@ -43,9 +43,9 @@ static void offerWhenClear(NSInteger tries) {
     if (!version || !SGEnabled(SGKeyUpdateNotice)) return;
     if ([[NSUserDefaults.standardUserDefaults stringForKey:kTold] isEqualToString:version]) return;
     UIViewController *top = SGTopController();
-    // The tour, the signing sheet and Spotify's own alerts own the screen first; a sheet presented
+    // What's new, the signing sheet and Spotify's own alerts own the screen first; a sheet presented
     // from one of them lands nowhere, so this one waits its turn and gives up rather than nagging.
-    if (!top || SGOnboardingShowing() || [top isKindOfClass:UIAlertController.class]) {
+    if (!top || SGWhatsNewShowing() || [top isKindOfClass:UIAlertController.class]) {
         if (tries <= 0) {
             SGLog(@"update notice: the screen stayed busy, %@ waits for Mod Settings", version);
             return;

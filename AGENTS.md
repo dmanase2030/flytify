@@ -5,7 +5,10 @@ A Theos tweak (Objective-C + Logos) injected into the decrypted Spotify iOS app.
 
 ## Two looks, never both
 
-**Redesigned UI** (the first row of Mod Settings) picks one of two looks, read once at launch:
+**Redesigned UI** (the first row of Mod Settings) picks one of two looks, read once at launch. It is
+the default: an install that never picked gets the redesign, a stored off (Legacy picked) stays
+Legacy, and below iOS 26 a fresh install starts Legacy until the switch is turned on through its
+warning. There is no first-launch setup.
 
 - **Native**: Spotify's own screens with the mod's tweaks on them (hide switches, glass header buttons,
   Home gradient, AMOLED switch, accent color...).
@@ -28,7 +31,7 @@ the native look with both switches off. The native look's floor is iOS 16.1, whi
 Spotify 9.1.78's own. Flytify is made for Spotify 9.1.78 and supports 9.1.88 and 9.1.90, the daily test build;
 9.1.92, 9.1.94, 9.1.98, 9.2.0, 9.2.2, 9.2.4 and 9.2.6 likely work but are not device-tested yet, so they are
 not called supported. The install warning leaves both lists alone, and About says "likely works" on the second.
-A new version goes in one of the two lists in `App/Onboarding/Onboarding.h` (`SGSpotifySupportedVersions`,
+A new version goes in one of the two lists in `App/WhatsNew/WhatsNew.h` (`SGSpotifySupportedVersions`,
 `SGSpotifyLikelyWorksVersions`), moves to supported once tested on a phone, and the warning's text and About follow. The IPA build reads
 Spotify's flag table from the IPA it builds, and again when the version changes.
 
@@ -39,7 +42,7 @@ Spotify's flag table from the IPA it builds, and again when the version changes.
 | `Shared/` | behavior and data, either look | none |
 | `Native/` | Spotify's screens tweaked | `if (!SGNativeUI()) return;` |
 | `Redesigned/` | the redesign (`Kit/` + parts) | `if (!SGRedesignedUI()) return;` |
-| `App/` | Mod Settings root and combined pages, Mod page, tour | none |
+| `App/` | Mod Settings root and combined pages, Mod page, What's new | none |
 | `Core/`, `Settings/`, `Headers/`, `Diagnostics/` | infrastructure | none |
 
 Rules:
@@ -76,7 +79,7 @@ Rules:
   `version.txt` and fill `CHANGELOG.md`; `chore:`, `refactor:` and `docs:` stay out). Merging its
   release PR tags `vX.Y.Z` and builds the tweak to check it compiles; nothing is attached. Never edit `version.txt` by hand.
   Every release also adds a What's new entry: a new version block at the top of `SGWhatsNewEntries` in
-  `tweak/Sources/App/Onboarding/WhatsNew.m` (symbol, title, one-line subtitle per highlight), so the
+  `tweak/Sources/App/WhatsNew/WhatsNew.m` (symbol, title, one-line subtitle per highlight), so the
   update sheet on first load always lists what the version brought.
 - Known traps: anything pushed onto Spotify's nav stack must conform to `SPTPageController`
   (`Settings/SGPage.m`). Setting `hidden` on views inside Spotify's `OverflowStackView` or its Encore

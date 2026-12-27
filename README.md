@@ -48,9 +48,10 @@ not find, whose hooks are then inactive.
 | Legacy look | iOS 16.1+ |
 | Live Activity | iOS 17+ |
 
-The redesign is `UIGlassEffect`, which only exists from iOS 26. Below that the Redesigned UI switch
-turns it on only after a warning that it is untested there, and a launch with it that hangs goes back
-to Spotify's own screens with everything else the mod adds on top. Both live in Settings → Mod Settings.
+The redesign is `UIGlassEffect`, which only exists from iOS 26, and it is the default look: a fresh
+install opens in it, with no setup to go through. Below iOS 26 the Redesigned UI switch turns it on
+only after a warning that it is untested there, and a launch with it that hangs goes back to
+Spotify's own screens with everything else the mod adds on top. Both live in Settings → Mod Settings.
 
 ## Build it
 

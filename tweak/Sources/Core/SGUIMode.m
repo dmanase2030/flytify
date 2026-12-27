@@ -59,7 +59,10 @@ BOOL SGNativeUI(void) {
 }
 
 BOOL SGRedesignedUIStored(void) {
-    // The stored switch is left alone rather than turned off: a phone updated to iOS 26 gets the
-    // redesign it was last asked for back. Below 26 it counts only with the warning accepted.
-    return SGFlag(SGKeyRedesign, NO) && (SGRedesignAvailable() || SGFlag(SGKeyRedesignUntested, NO));
+    // The redesign is the default look: an install that never picked gets it, while a stored NO
+    // (Legacy picked in Mod Settings, or the below-26 fallback) stays Legacy. The stored switch is
+    // left alone rather than turned off: a phone updated to iOS 26 gets the redesign it was last
+    // asked for back. Below 26 it counts only with the warning accepted, so a fresh install there
+    // starts Legacy until the switch is turned on through its warning.
+    return SGFlag(SGKeyRedesign, YES) && (SGRedesignAvailable() || SGFlag(SGKeyRedesignUntested, NO));
 }

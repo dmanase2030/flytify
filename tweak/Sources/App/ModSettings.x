@@ -34,7 +34,7 @@
 #import "Shared/Sing/Sing.h"
 #import "Shared/Haptics/Haptics.h"
 #import "App/About/About.h"
-#import "App/Onboarding/Onboarding.h"
+#import "App/WhatsNew/WhatsNew.h"
 #import "App/DevMode.h"
 #import "Redesigned/Album/Album.h"
 #import "Redesigned/Artist/Artist.h"

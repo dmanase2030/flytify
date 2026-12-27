@@ -62,7 +62,7 @@ NSString *SGSigningAppIdentifier(void);      // App ID without the team prefix, 
 BOOL SGSigningOpensFromLockScreen(void);     // YES when unreadable, so a build that works stays quiet
 SGModRow *SGSigningWarningRow(void);          // nil while the signature is sound
 void SGCheckSigningOnce(void);
-void SGShowSigningFixIfPending(void);   // the sheet the tour held back, if any
+void SGShowSigningFixIfPending(void);   // the sheet What's new held back, if any
 // When the provisioning profile the build is signed with runs out, read from embedded.mobileprovision:
 // nil without one. A free Apple ID's lasts a week, after which Spotify no longer opens.
 BOOL SGSigningWeekLong(void);

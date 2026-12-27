@@ -9,7 +9,7 @@
 #import "Settings/SGPageStyle.h"
 #import "DevMode.h"
 #import "App/About/About.h"
-#import "App/Onboarding/Onboarding.h"
+#import "App/WhatsNew/WhatsNew.h"
 #import "Shared/Flags/Flags.h"
 #import "Shared/ListeningStats/ListeningStats.h"
 #import "Shared/ListeningStats/SGPlayLog.h"
@@ -281,18 +281,16 @@ UIViewController *SGDevModePage(void) {
                 toast(@"Flag overrides copied");
             }), @"doc.on.doc.fill"),
         ], @"Overrides force Spotify flags; copy them before resetting."),
-        SGNotedSection(@"Backup and replay", @[
+        SGNotedSection(@"Backup", @[
             devRow(SGActionRow(@"Export settings", nil, ^{ SGExportSettings(); }), @"square.and.arrow.up"),
             devRow(SGActionRow(@"Import settings", nil, ^{ SGImportSettings(); }), @"square.and.arrow.down"),
-            devRow(SGActionRow(@"Replay setup", @"The first-launch setup, again",
-                ^{ SGShowOnboarding(); }), @"map.fill"),
             devRow(SGActionRow(@"What's new", @"What this version brought",
                 ^{ SGShowWhatsNew(); }), @"sparkles"),
             devRow(SGActionRow(@"Restart Spotify", @"Close Spotify so switches read afresh", ^{
                 confirm(@"Restart Spotify?", @"Spotify closes; open it again to come back.",
                         @"Restart", ^{ SGRestartSpotify(); });
             }), @"arrow.clockwise"),
-        ], @"Export before you reset. Replay never touches your settings."),
+        ], @"Export before you reset."),
         SGNotedSection(@"Cache and data", @[
             devRow(SGStatActionRow(@"Artwork cache", @"On disk, tap to copy the size",
                 ^NSString *{ return cacheSizeText(); },

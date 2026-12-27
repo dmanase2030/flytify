@@ -1,7 +1,7 @@
 #import "Core/SGCore.h"
 #import "Settings/SGPageStyle.h"
 #import "About.h"
-#import "App/Onboarding/Onboarding.h"
+#import "App/WhatsNew/WhatsNew.h"
 #import "Shared/AutoMix/AutoMix.h"
 #import "Shared/Lossless/LosslessQuality.h"
 
@@ -55,15 +55,12 @@ UIViewController *SGAboutPage(void) {
     betas.changed = ^(BOOL on) { SGCheckForUpdate(YES); };
     NSMutableArray<SGModRow *> *links = [NSMutableArray array];
     if (SGRepoURL) [links addObject:withSymbol(SGLinkRow(@"GitHub", nil, SGRepoURL), @"chevron.left.forwardslash.chevron.right")];
-    SGModRow *replay = withSymbol(SGActionRow(@"Replay setup", @"The first-launch setup, again", ^{ SGShowOnboarding(); }), @"map");
-    replay.isNew = YES;
-    [links addObjectsFromArray:@[
-        withSymbol(SGPageRow(@"Licenses", ^UIViewController *{ return SGLicensesPage(); }), @"doc.text"),
-        replay,
-    ]];
     SGModRow *whatsNew = withSymbol(SGActionRow(@"What's new", @"What this version brought", ^{ SGShowWhatsNew(); }), @"sparkles");
     whatsNew.isNew = YES;
-    [links insertObject:whatsNew atIndex:links.count - 1];
+    [links addObjectsFromArray:@[
+        withSymbol(SGPageRow(@"Licenses", ^UIViewController *{ return SGLicensesPage(); }), @"doc.text"),
+        whatsNew,
+    ]];
     NSMutableArray<SGModRow *> *build = [NSMutableArray arrayWithObjects:updates, betas,
         SGStatRow(@"Version", ^NSString *{ return @(SG_VERSION); }),
         SGStatRow(@"Spotify", ^NSString *{ return spotify; }), nil];

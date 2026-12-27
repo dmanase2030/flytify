@@ -77,7 +77,8 @@ static SGModRow *untestedRow(void) {
 
 SGModRow *SGRedesignedUIRow(void) {
     if (!SGRedesignAvailable()) return untestedRow();
-    SGModRow *redesign = SGOptionRow(@"Redesigned UI", nil, SGKeyRedesign);
+    // SGSwitchRow, not SGOptionRow: the redesign is on until switched off (Core/SGUIMode.m).
+    SGModRow *redesign = SGSwitchRow(@"Redesigned UI", nil, SGKeyRedesign);
     redesign.offersOwnRestart = YES;   // offerRestart below is its prompt
     redesign.info = SGRedesignedUIInfo;
     redesign.changed = ^(BOOL on) {

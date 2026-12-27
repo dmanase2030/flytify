@@ -1,5 +1,5 @@
 #!/bin/sh
-# Writes the What's new sheet's text (App/Onboarding/WhatsNew.m) as an Objective-C header: the section
+# Writes the What's new sheet's text (App/WhatsNew/WhatsNew.m) as an Objective-C header: the section
 # of CHANGELOG.md that Release Please wrote for VERSION, as it stands, for App/About/Update.m's parser.
 # The sections that came over with the fork are upstream's releases, not this one's, and are left out
 # (their heading links to skopevoj/spoti.pw); a build with no section of its own gets an empty string.

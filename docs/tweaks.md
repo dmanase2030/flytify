@@ -19,7 +19,7 @@
     tweak/Sources/Native/       tweaks on Spotify's own screens, running only while Redesigned UI is off
     tweak/Sources/Redesigned/   the redesign, running only while Redesigned UI is on
     tweak/Sources/App/          what brings the layers together: Mod Settings' root and composed pages, the Mod page,
-                                backup and signing, the welcome tour
+                                backup and signing, What's new
     tweak/Sources/Diagnostics/  screen dumps, the tree server, the phone driver and the main thread hang sampler of FLEX builds
     extension/LiveActivity/     the Live Activity widget, a WidgetKit extension of its own
     extension/AppGroups/        a dylib loaded by Spotify and its home screen widget that moves Spotify's App Groups
@@ -42,21 +42,22 @@ recorded trees: both are read out of Spotify's own binary and belong to whoever 
 
 ## Layers
 
-The mod has two looks, picked by Redesigned UI at the top of Mod Settings: Spotify's own screens with the mod's
-tweaks on them, or the redesign, which starts from a clean sheet. What does not draw on Spotify's
+The mod has two looks, picked by Redesigned UI at the top of Mod Settings: the redesign, which starts
+from a clean sheet and is the default an install that never picked gets (a stored off stays Legacy;
+below iOS 26 a fresh install starts Legacy until the switch is turned on through its warning), or
+Spotify's own screens with the mod's tweaks on them. There is no first-launch setup. What does not draw on Spotify's
 screens works under both. So the sources are four layers, each a directory of features:
 
     Shared/       works the same with either look
     Native/       Spotify's own screens tweaked; every %ctor starts with `if (!SGNativeUI()) return;`
     Redesigned/   the redesign; every %ctor starts with `if (!SGRedesignedUI()) return;`
-    App/          Mod Settings' root and the pages that combine the layers, the Mod page, the tour
+    App/          Mod Settings' root and the pages that combine the layers, the Mod page, What's new
 
 `SGRedesignAvailable()` (Core/SGUIMode.h) says whether the OS has the redesign's material, iOS 26 and up:
 it is Liquid Glass, and `UIGlassEffect` is the system's, so on an older OS the glass calls fall back to a
 blur and the redesign runs untested against an older UIKit (issue #37, an iOS 17 scene-update watchdog).
 Below 26 the Redesigned UI switch stores `SGKeyRedesignUntested` instead, and turning it on shows what
-the redesign risks there and restarts Spotify from the alert; the tour offers the redesign card too, Legacy
-picked, with the same warning under the cards. `SGRedesignedUIStored()` answers YES below 26 only with
+the redesign risks there and restarts Spotify from the alert. `SGRedesignedUIStored()` answers YES below 26 only with
 that key set. A launch with the redesign below 26 leaves a mark that the main queue takes off after 15 s
 or as Spotify first leaves the front, so a launch that hung is followed by one in the native look, with both switches off. The stored key
 is left alone on iOS 26, so a phone that updates gets its redesign back.
@@ -757,41 +758,23 @@ App:
                    release brings up on its own a few seconds after Spotify opens, once per release; backup, the
                    signing warning, the date the provisioning profile runs out (on the Mod page, and at the top of
                    Mod Settings for a free Apple ID's week) and the Mod page with the reset
-    Onboarding/    the first-launch setup over Home (Tour.m, SGSavedSongs.m): a loading screen first (the user's
-                   own saved-song covers as a mosaic, equalizer bars, "Loading your saved songs", tap to skip, about
-                   two seconds at most and never waiting on the network), then five skippable steps in flat black built
-                   around each user's saved and most-played songs, harvested in-app at open (playing/last track, Home
-                   pins, Listening stats top tracks, Home shelf covers, last harvest cached in
-                   spotifyglass.setup.songs; a sample set only when the library names nothing): Welcome (the logo
-                   landing, their top song and the Your plan Flytify pill, Start listening, "Hold Home to open
-                   settings", and Skip below Start listening), Pick your look (their top songs, Redesigned UI or
-                   Native, Top edge, and a No ads switch that sets Hide ads, Hide upsells and Spoof Premium
-                   together; off leaves each as it is), Make it yours (theme preset, accent circles, Automatic
-                   accent, Background, Cover style, Font and Lyrics Text style under a live preview of their top
-                   song that follows the picks), Player & lock screen (Mini player style, Artwork look with a
-                   preview, New background each song), and Done, a grouped summary of every pick with an "Easy to miss" card of pointers (Split
-                   Tabs with the redesign picked, Lyrics, AirPods gestures with the Live Activity on iOS 17) ending in
-                   Restart now / Later when a pick needs one. Skip on every step asks "Skip setup?" first and only the
-                   confirmation marks spotifyglass.setup.seen and dismisses, keeping the picks already made; swipe-down
-                   skips the same way. An install that already had the welcome tour (spotifyglass.onboarding.seen) never
-                   sees setup: it is marked seen silently and What's new keeps its turn. Mod > Replay setup shows it again;
-                   on the first load of every new version instead, What's new (WhatsNew.m): flat black, pink accent,
+    WhatsNew/      What's new (WhatsNew.m) on the first load of every new version: flat black, pink accent,
                    "What's new / Flytify <version>" with the Your plan Flytify pill, highlight rows with icon
                    tiles, and Start listening. Its rows are curated per version in WhatsNew.m, newest first, and
                    every release adds an entry at the top of SGWhatsNewEntries; a build with no entry of its own
                    shows the newest entry rather than nothing (the CHANGELOG.md section scripts/whats-new.sh
                    writes is only a fallback if the list were empty). Any version change counts, upgrade or
                    downgrade; same version never reshows. Dismissing the sheet (Start listening or swipe down)
-                   marks spotifyglass.whatsnew.seen; first install shows setup instead and marks it seen, so the
-                   two never stack. The Mod page offers Replay setup and What's new (New badge) again anytime. Environment.m says once per install state, a few seconds in, when
+                   marks spotifyglass.whatsnew.seen. The Mod page offers What's new (New badge) again anytime.
+                   Environment.m says once per install state, a few seconds in, when
                    EeveeSpotify is injected too (a dyld image named so, or its settings page's Swift class) or Spotify is not the version the mod is
-                   supports (SGSpotifySupportedVersions in Onboarding.h: 9.1.78, which it is made for, 9.1.88 and 9.1.90, the tested ones) or likely works on (SGSpotifyLikelyWorksVersions: 9.1.92, 9.1.94, 9.1.98, 9.2.0, 9.2.2, 9.2.4 and 9.2.6, expected to work but not device-tested yet, so About says "likely works" and neither list gets the warning; a version moves to supported once tested on a phone), and when a redesign below iOS 26 did not start, and when the install lacks the app
+                   supports (SGSpotifySupportedVersions in WhatsNew.h: 9.1.78, which it is made for, 9.1.88 and 9.1.90, the tested ones) or likely works on (SGSpotifyLikelyWorksVersions: 9.1.92, 9.1.94, 9.1.98, 9.2.0, 9.2.2, 9.2.4 and 9.2.6, expected to work but not device-tested yet, so About says "likely works" and neither list gets the warning; a version moves to supported once tested on a phone), and when a redesign below iOS 26 did not start, and when the install lacks the app
                    changes the IPA build makes, as with a .deb injected by hand: Spotify's own glass opt-out set (9.1.88's
                    UIDesignRequiresCompatibility, under the redesign), or NSSupportsLiveActivities or MusicHapticsSupported
                    missing, each named in the warning and the last two under Live Activity and Vibrations too; all but
                    the third stay as red rows at the top of Mod Settings. What Chroma left in Spotify's storage when Vitrine
                    replaced it (its Karaoke model and saved lock screen videos, never its listening history or audio
-                   effects) is offered for deleting once, and stays a row there until it goes. Laid out on the simulator by harness/onboarding/
+                   effects) is offered for deleting once, and stays a row there until it goes. Laid out on the simulator by harness/whats-new/
 
 Every key a feature stores starts with `spotifyglass.`, whatever it holds: Reset all settings on
 the Mod page removes by that prefix and has no list to keep up to date. It leaves `SGKeyStock` behind,
@@ -914,7 +897,7 @@ Typewriter), each weight taken as the family's nearest face; and Your fonts, the
 together) added from Files, refused when their faces name more than one family, copied to Application Support/Vitrine/Font
 and registered again at each launch, each weight taken as the family's nearest face, Spotify's font coming back when
 the files are gone. Swiping the row deletes the family. An import from before families (one file under
-spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Then the App icon. Last, Top edge, a visual picker of three mini phone tops — Blur, the soft scroll edge both looks have always drawn and the default; Solid, iOS 27's hard flat band under the navigation bar; Off, no edge effect, content running to the top — stored per look (spotifyglass.topEdge / spotifyglass.redesign.topEdge), read at launch by each look's EdgeEffect copy, the redesigned player's list keeping no top edge either way. In the redesign the page also has Corner radius (spotifyglass.redesign.cornerRadius), a 0 to 28 pt slider, 16 as shipped, for the card radius of Redesigned/Kit/SGRTokens.h, the artwork, cover and thumbnail radii keeping their share of it, so Home, Search, Library, album, playlist and artist pages, the Queue, the context menu and the now playing bar all follow, 0 square; Cover size (spotifyglass.redesign.coverSize), Small, Medium as shipped or Large, scaling a list row's cover in Search, Library, the Queue and an artist's Popular rows and the sticky header's cover (album and playlist rows' covers following it too); and Haptics (spotifyglass.redesign.haptics, on until switched off) with Haptic strength (spotifyglass.redesign.haptics.strength), Light, Medium or Strong, a tap on the redesign's Kit buttons, its rows and cards and the glass tab bar (Redesigned/Kit/SGRHaptics.h), applying at once, the system's own haptics setting still governing whether anything is felt, and playback's taps staying with Vibrations > Controls. Corner radius and Cover size are read as screens lay out and offer the restart for the views already standing. In the redesign the page leads with a live preview card showing the song actually playing (or paused) — its cover, title, artist, progress and play state, following track changes while the page is open, and "Nothing playing" over a note placeholder when there is none — restyled live by the theme, accent and font picks under it. Everything else on the page applies after a restart. The newest rows carry a small pink New pill after their title (SGModRow.isNew, drawn by SGMarkCellNew): Search redesign and its Search page, Library redesign, its layout row and its Library page, Lyrics Text style, Lock screen Artwork look, Player New background each song, Mod Replay setup, Appearance Top edge, Corner radius, Cover size, Haptics and Haptic strength, and Tab bar Icon size; clearing those flags removes every badge. Redesigned UI, the main page's
+spotifyglass.font.file) moves to spotifyglass.font.files and the family name on first use. Then the App icon. Last, Top edge, a visual picker of three mini phone tops — Blur, the soft scroll edge both looks have always drawn and the default; Solid, iOS 27's hard flat band under the navigation bar; Off, no edge effect, content running to the top — stored per look (spotifyglass.topEdge / spotifyglass.redesign.topEdge), read at launch by each look's EdgeEffect copy, the redesigned player's list keeping no top edge either way. In the redesign the page also has Corner radius (spotifyglass.redesign.cornerRadius), a 0 to 28 pt slider, 16 as shipped, for the card radius of Redesigned/Kit/SGRTokens.h, the artwork, cover and thumbnail radii keeping their share of it, so Home, Search, Library, album, playlist and artist pages, the Queue, the context menu and the now playing bar all follow, 0 square; Cover size (spotifyglass.redesign.coverSize), Small, Medium as shipped or Large, scaling a list row's cover in Search, Library, the Queue and an artist's Popular rows and the sticky header's cover (album and playlist rows' covers following it too); and Haptics (spotifyglass.redesign.haptics, on until switched off) with Haptic strength (spotifyglass.redesign.haptics.strength), Light, Medium or Strong, a tap on the redesign's Kit buttons, its rows and cards and the glass tab bar (Redesigned/Kit/SGRHaptics.h), applying at once, the system's own haptics setting still governing whether anything is felt, and playback's taps staying with Vibrations > Controls. Corner radius and Cover size are read as screens lay out and offer the restart for the views already standing. In the redesign the page leads with a live preview card showing the song actually playing (or paused) — its cover, title, artist, progress and play state, following track changes while the page is open, and "Nothing playing" over a note placeholder when there is none — restyled live by the theme, accent and font picks under it. Everything else on the page applies after a restart. The newest rows carry a small pink New pill after their title (SGModRow.isNew, drawn by SGMarkCellNew): Search redesign and its Search page, Library redesign, its layout row and its Library page, Lyrics Text style, Lock screen Artwork look, Player New background each song, Appearance Top edge, Corner radius, Cover size, Haptics and Haptic strength, and Tab bar Icon size; clearing those flags removes every badge. Redesigned UI, the main page's
 first row, is the one switch between the two looks (see Layers): it glows (Settings/SGGlowSwitch), its ⓘ says what
 it changes, and flipping it offers to restart Spotify. Every change that needs a restart offers one the same way
 (Settings/SGModPage.m): a page whose intro or footer says its changes apply after a restart prompts after the first
@@ -1022,7 +1005,7 @@ stored-key and flag-override counts, last breadcrumb age) and is off until its t
 (spotifyglass.dev.mode) is switched on; off, the page shows only that toggle, on, it shows
 build facts (Flytify/Spotify/iOS/device/look, stored-key and flag-override counts, tap to copy), Share and
 Copy diagnostics (the Mod page's report as text), last and previous crash breadcrumbs with
-copy, All flags and copyable flag overrides, Export/Import settings, Replay setup, What's
+copy, All flags and copyable flag overrides, Export/Import settings, What's
 new, Restart Spotify (confirmed), and the confirmed destructive clears: artwork cache
 (memory, failure latch and the on-disk spotifyglass-artwork URL cache), Home pins, listening
 stats, and Reset all settings; the Cache group also reads the artwork cache size on disk,
@@ -1033,7 +1016,7 @@ Auto / Off / On control per flag (a text field for the number and text ones), an
 (the row reads out where the build stands and opens the changelog of everything newer than it, read
 from the releases Release Please cuts, with Check now, the release to get, all the releases and Tell
 me when one is out, the sheet a newer release brings up a few seconds after Spotify opens), the
-build and Spotify's version, the site and the repo, What's New and the welcome tour again, and Reset all
+build and Spotify's version, the site and the repo, What's New again, and Reset all
 settings. A flag switch on a page forces that one flag and off leaves Spotify's own value, so the All
 flags page is where a flag goes back to Auto. Spotify ships its newer design behind several flags at
 once, and the redesign is built on it (the glass navigation bar, the new player slider, the sheet style

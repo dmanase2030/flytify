@@ -41,7 +41,7 @@ void SGCheckForUpdate(BOOL force) {}
 void SGWatchForUpdates(void) {}
 // Signing.m is the real one: its row stays away while the harness's own signature is sound, and its
 // "Signed until" row shows once the .app holds an embedded.mobileprovision (README).
-BOOL SGOnboardingShowing(void) { return NO; }
+BOOL SGWhatsNewShowing(void) { return NO; }
 // Environment.m's red row, as a phone with EeveeSpotify injected too shows it.
 NSArray<SGModRow *> *SGEnvironmentWarningRows(void) {
     if (!SGHarnessWarning) return @[];

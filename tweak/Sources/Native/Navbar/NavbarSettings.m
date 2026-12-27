@@ -334,6 +334,3 @@ UIViewController *SGNavbarSettingsPage(void) {
     return [SGNativeNavbarPage new];
 }
 
-UIViewController *SGNavbarEditorPage(void) {
-    return [SGNativeNavbarPage new];
-}

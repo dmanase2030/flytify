@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-beta.17](https://github.com/dmanase2030/flytify/compare/v1.0.0-beta.16...v1.0.0-beta.17) (2026-12-27)
+
+
+### Features
+
+* Redesigned UI is the default look; the first-launch setup and Replay setup are removed, Legacy stays a Mod Settings switch away
+
 ## [1.0.0-beta.16](https://github.com/dmanase2030/flytify/compare/v1.0.0-beta.15...v1.0.0-beta.16) (2026-12-21)
 
 
