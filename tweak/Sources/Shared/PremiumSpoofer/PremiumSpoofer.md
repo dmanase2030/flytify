@@ -80,15 +80,21 @@ static BOOL hooked_isExplicitAllowed(id self, SEL _cmd) {
     return YES;
 }
 
+// Generic permissive stubs used by the offline/download gate scan.
+static BOOL hooked_offline_yes(id self, SEL _cmd) {
+    return YES;
+}
+
+static id hooked_empty_reasons(id self, SEL _cmd) {
+    return [NSSet set];
+}
+
 // Every hooked method and the implementation it replaced, so cleanup can restore them.
-static Method g_hooked_methods[32];
-static IMP g_hooked_originals[32];
+static Method g_hooked_methods[512];
+static IMP g_hooked_originals[512];
 static int g_hooked_count = 0;
 
-// Hooks one instance method. Returns YES if the method exists and is hooked.
-static BOOL sg_hook(Class cls, SEL sel, IMP replacement) {
-    if (!cls) return NO;
-    Method method = class_getInstanceMethod(cls, sel);
+static BOOL sg_record_method(Method method, IMP replacement) {
     if (!method) return NO;
     for (int i = 0; i < g_hooked_count; i++) {
         if (g_hooked_methods[i] == method) return YES;
@@ -100,6 +106,74 @@ static BOOL sg_hook(Class cls, SEL sel, IMP replacement) {
         g_hooked_count++;
     }
     return YES;
+}
+
+// Hooks one instance method. Returns YES if the method exists and is hooked.
+static BOOL sg_hook(Class cls, SEL sel, IMP replacement) {
+    if (!cls) return NO;
+    Method method = class_getInstanceMethod(cls, sel);
+    if (!method) return NO;
+    return sg_record_method(method, replacement);
+}
+
+// True when a selector looks like a permission check for offline playback or download
+// (canDownload, canPlayOffline, isOfflineDownloadEnabled, ...). Network-state selectors
+// such as isOffline or isOfflineMode are deliberately excluded.
+static BOOL sg_offline_capability_selector(NSString *selector) {
+    NSString *lower = selector.lowercaseString;
+    if (!([lower containsString:@"offline"] || [lower containsString:@"download"])) return NO;
+    if ([lower isEqualToString:@"isoffline"] || [lower isEqualToString:@"isofflinemode"] ||
+        [lower isEqualToString:@"isofflineplayback"] || [lower isEqualToString:@"iscurrentlyoffline"] ||
+        [lower isEqualToString:@"isofflinenow"]) return NO;
+    if ([lower containsString:@"connected"] || [lower containsString:@"reachable"]) return NO;
+    if ([lower containsString:@"block"] || [lower containsString:@"disallow"] ||
+        [lower containsString:@"deny"] || [lower containsString:@"forbid"]) return NO;
+    if ([lower hasPrefix:@"can"] || [lower hasPrefix:@"allow"] || [lower hasPrefix:@"supports"] ||
+        [lower hasPrefix:@"shouldallow"]) return YES;
+    if (([lower hasPrefix:@"is"] || [lower hasPrefix:@"are"] || [lower hasPrefix:@"has"]) &&
+        ([lower containsString:@"enable"] || [lower containsString:@"allow"] ||
+         [lower containsString:@"availab"] || [lower containsString:@"support"] ||
+         [lower containsString:@"permit"])) return YES;
+    return NO;
+}
+
+// Scans Spotify's restriction/download/offline classes and opens every offline and download
+// gate it can identify. Reason sets (disallowDownloadingReasons and friends) become empty.
+static void sg_scan_offline_gates(void) {
+    int count = objc_getClassList(NULL, 0);
+    if (count <= 0) return;
+    Class *classes = (Class *)malloc(sizeof(Class) * (size_t)count);
+    if (!classes) return;
+    count = objc_getClassList(classes, count);
+    for (int i = 0; i < count; i++) {
+        Class cls = classes[i];
+        if (!cls) continue;
+        NSString *name = NSStringFromClass(cls);
+        NSString *lower = name.lowercaseString;
+        if (!([lower containsString:@"restriction"] || [lower containsString:@"download"] ||
+              [lower containsString:@"offline"] || [lower containsString:@"playeroption"])) continue;
+        unsigned int method_count = 0;
+        Method *methods = class_copyMethodList(cls, &method_count);
+        if (!methods) continue;
+        for (unsigned int j = 0; j < method_count; j++) {
+            Method method = methods[j];
+            if (method_getNumberOfArguments(method) != 2) continue;
+            SEL sel = method_getName(method);
+            NSString *sel_name = NSStringFromSelector(sel);
+            char return_type[16];
+            method_getReturnType(method, return_type, sizeof(return_type));
+            if ((return_type[0] == 'B' || return_type[0] == 'c') &&
+                sg_offline_capability_selector(sel_name)) {
+                sg_record_method(method, (IMP)hooked_offline_yes);
+            } else if (return_type[0] == '@' && [sel_name hasSuffix:@"Reasons"] &&
+                       ([sel_name rangeOfString:@"offline" options:NSCaseInsensitiveSearch].location != NSNotFound ||
+                        [sel_name rangeOfString:@"download" options:NSCaseInsensitiveSearch].location != NSNotFound)) {
+                sg_record_method(method, (IMP)hooked_empty_reasons);
+            }
+        }
+        free(methods);
+    }
+    free(classes);
 }
 
 void PremiumSpoofer_init(void) {
@@ -128,6 +202,11 @@ void PremiumSpoofer_init(void) {
     sg_hook(NSClassFromString(@"SPTShuffle"), @selector(isShuffleEnabled), (IMP)hooked_isShuffleEnabled);
     sg_hook(NSClassFromString(@"SPTShuffle"), @selector(allowShuffle), (IMP)hooked_allowShuffle);
     sg_hook(NSClassFromString(@"SPTExplicit"), @selector(isExplicitAllowed), (IMP)hooked_isExplicitAllowed);
+
+    // Offline / download capability gates present on this Spotify build.
+    int before = g_hooked_count;
+    sg_scan_offline_gates();
+    if (g_hooked_count > before) g_bOfflineEnabled = YES;
 }
 
 void PremiumSpoofer_cleanup(void) {
@@ -151,46 +230,13 @@ static void PremiumSpoofer_auto_init(void) {
     id enabled = [defaults objectForKey:@"premiumSpooferEnabled"];
     if (enabled && ![enabled boolValue]) return;
     PremiumSpoofer_init();
+    // Spotify registers some Swift classes lazily; rescan once to catch those.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        if (!g_bPremiumEnabled) return;
+        int before = g_hooked_count;
+        sg_scan_offline_gates();
+        if (g_hooked_count > before) g_bOfflineEnabled = YES;
+    });
 }
 ```
-
-## Technical Notes
-
-### What the fix does
-
-- `method_getImplementation()` returns a generic `IMP`. It is no longer assigned to a typed function pointer — `sg_hook` receives `method_setImplementation()`'s returned `IMP` directly, so there is no incompatible function-pointer conversion.
-- `class_getInstanceMethod(cls, sel)` is used for every lookup.
-- Hooked functions use the real return types of the methods they replace: `BOOL` for the boolean checks (`isPremium`, `canPlayOffline`, `checkAds`, `canSkip`, `isShuffleEnabled`, `allowShuffle`, `isExplicitAllowed`) and `NSInteger` for the numeric ones (`maximumBitrate`, `allowedBitrate`, `skipCountRemaining`). Returning an `NSNumber *` from a method whose caller expects `BOOL`/`NSInteger` would be a runtime glitch; this avoids it.
-- `PremiumSpoofer_init()` is idempotent and `PremiumSpoofer_cleanup()` restores every replaced implementation from the saved `Method`/`IMP` pairs.
-- A `__attribute__((constructor))` calls `PremiumSpoofer_init()` at tweak load. The `premiumSpooferEnabled` default (from `PremiumSpooferPreferences.plist`) gates it: if the key exists and is false, the spoofer stays off.
-- The state accessors declared in `PremiumSpoofer.h` are implemented (`premiumSpoofer_isPremium()`, `premiumSpoofer_isOfflineEnabled()`, `premiumSpoofer_isAdFreeEnabled()`).
-
-### Hooked selectors
-
-| Selector | Class (example) | Behaviour |
-|---|---|---|
-| `isPremium` | `SPTPremium`, `SPTSubscription` | Returns `YES` |
-| `canPlayOffline` | `SPTPlayback`, `SPTLicense` | Returns `YES` |
-| `checkAds` | `SPTAds`, `SPTAd` | Returns `NO` |
-| `maximumBitrate` | `SPTPlayer` | Returns `320000` (320 kbps) |
-| `allowedBitrate` | `SPTPlayer` | Returns `320000` |
-| `canSkip` | `SPTPlayback` | Returns `YES` |
-| `skipCountRemaining` | `SPTPlayback` | Returns `999` |
-| `isShuffleEnabled` | `SPTShuffle` | Returns `NO` |
-| `allowShuffle` | `SPTShuffle` | Returns `YES` |
-| `isExplicitAllowed` | `SPTExplicit` | Returns `YES` |
-
-### Build and run
-
-The Makefile collects every `*.m` under `Sources/`, so the module is built without a Makefile edit:
-
-```bash
-make release    # produces out/flytify-<version>.ipa
-make install    # sign and install on the connected device
-```
-
-The constructor activates the hooks at load. The globals `g_bPremiumEnabled`, `g_bOfflineEnabled`, `g_bAdFreeEnabled` and the accessor functions expose state to any other tweak component.
-
-### Preference toggle
-
-`PremiumSpooferPreferences.plist` defines the toggle (`premiumSpooferEnabled`, default `true`). If the key is present and false at load, the constructor skips `PremiumSpoofer_init()`.
