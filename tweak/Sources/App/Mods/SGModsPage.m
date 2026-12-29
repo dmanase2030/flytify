@@ -34,10 +34,38 @@ static NSString *sgModID(NSDictionary *mod) {
 
 static NSMutableArray<NSString *> *sgModIDs(NSString *key) {
     id stored = [NSUserDefaults.standardUserDefaults objectForKey:key];
-    return [stored isKindOfClass:NSArray.class] ? [stored mutableCopy] : [NSMutableArray array];
+    NSMutableArray<NSString *> *ids = [NSMutableArray array];
+    if ([stored isKindOfClass:NSArray.class])
+        for (id modID in stored)
+            if ([modID isKindOfClass:NSString.class] && [modID length])
+                [ids addObject:modID];
+    return ids;
+}
+// NSUserDefaults only stores property-list values and raises on anything else
+// (NSNull included) -- every write below goes through this check first.
+static BOOL sgIsPlistValue(id value) {
+    if ([value isKindOfClass:NSString.class] || [value isKindOfClass:NSNumber.class]
+        || [value isKindOfClass:NSDate.class] || [value isKindOfClass:NSData.class])
+        return YES;
+    if ([value isKindOfClass:NSArray.class]) {
+        for (id item in value) if (!sgIsPlistValue(item)) return NO;
+        return YES;
+    }
+    if ([value isKindOfClass:NSDictionary.class]) {
+        for (id itemKey in value)
+            if (![itemKey isKindOfClass:NSString.class]
+                || !sgIsPlistValue(value[itemKey])) return NO;
+        return YES;
+    }
+    return NO;
 }
 static void sgSaveIDs(NSString *key, NSArray<NSString *> *ids) {
-    [NSUserDefaults.standardUserDefaults setObject:ids forKey:key];
+    NSMutableArray<NSString *> *clean = [NSMutableArray array];
+    for (id modID in ids)
+        if ([modID isKindOfClass:NSString.class] && [modID length]
+            && ![clean containsObject:modID])
+            [clean addObject:modID];
+    [NSUserDefaults.standardUserDefaults setObject:clean forKey:key];
 }
 static BOOL sgModInstalled(NSString *modID) {
     return modID.length && [sgModIDs(SGKeyModsInstalled) containsObject:modID];
@@ -124,24 +152,35 @@ static void sgApplyMod(NSDictionary *mod, BOOL on) {
     if (![settings isKindOfClass:NSArray.class] || !settings.count || !modID) return;
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     id storedSnapshots = [store objectForKey:SGKeyModsSnapshot];
-    NSMutableDictionary *snapshots = [storedSnapshots isKindOfClass:NSDictionary.class]
-        ? [storedSnapshots mutableCopy] : [NSMutableDictionary dictionary];
+    NSMutableDictionary *snapshots = [NSMutableDictionary dictionary];
+    if ([storedSnapshots isKindOfClass:NSDictionary.class])
+        for (id snapKey in storedSnapshots)
+            if ([snapKey isKindOfClass:NSString.class]
+                && [storedSnapshots[snapKey] isKindOfClass:NSDictionary.class]
+                && sgIsPlistValue(storedSnapshots[snapKey]))
+                snapshots[snapKey] = storedSnapshots[snapKey];
     if (on) {
         if (!snapshots[modID]) {
+            // Only keys that had a value go in the snapshot: an absent key means
+            // "was unset, remove on restore". Writing NSNull here (the old code)
+            // made NSUserDefaults raise on save, crashing the app on Install
+            // whenever a theme touched a key that was never set.
             NSMutableDictionary *before = [NSMutableDictionary dictionary];
             for (NSDictionary *setting in settings) {
                 if (![setting isKindOfClass:NSDictionary.class]
                     || !sgString(setting[@"k"]).length) continue;
-                before[setting[@"k"]] = [store objectForKey:setting[@"k"]] ?: NSNull.null;
+                id old = [store objectForKey:setting[@"k"]];
+                if (old && sgIsPlistValue(old)) before[setting[@"k"]] = old;
             }
             snapshots[modID] = before;
             [store setObject:snapshots forKey:SGKeyModsSnapshot];
         }
         for (NSDictionary *setting in settings) {
             if (![setting isKindOfClass:NSDictionary.class]
-                || !sgString(setting[@"k"]).length || !setting[@"v"]) continue;
-            [store setObject:sgClampedSettingValue(setting[@"k"], setting[@"v"])
-                      forKey:setting[@"k"]];
+                || !sgString(setting[@"k"]).length
+                || !sgIsPlistValue(setting[@"v"])) continue;
+            id value = sgClampedSettingValue(setting[@"k"], setting[@"v"]);
+            if (sgIsPlistValue(value)) [store setObject:value forKey:setting[@"k"]];
         }
     } else {
         NSDictionary *before = [snapshots[modID] isKindOfClass:NSDictionary.class]
@@ -150,7 +189,7 @@ static void sgApplyMod(NSDictionary *mod, BOOL on) {
             if (![setting isKindOfClass:NSDictionary.class]
                 || !sgString(setting[@"k"]).length) continue;
             id old = before[setting[@"k"]];
-            if (old && old != NSNull.null) [store setObject:old forKey:setting[@"k"]];
+            if (old && sgIsPlistValue(old)) [store setObject:old forKey:setting[@"k"]];
             else [store removeObjectForKey:setting[@"k"]];
         }
     }
@@ -297,18 +336,37 @@ static void sgLayoutPreview(UIView *preview) {
     if (!cover) return;
     BOOL big = bounds.size.height > 100;
     CGFloat pad = big ? 18 : 10;
-    CGFloat coverSide = big ? 96 : bounds.size.height - 20;
-    cover.frame = CGRectMake(pad, bounds.size.height - pad - coverSide, coverSide, coverSide);
+    if (!big) {
+        CGFloat coverSide = MAX(10, bounds.size.height - 20);
+        cover.frame = CGRectMake(pad, (bounds.size.height - coverSide) / 2,
+                                 coverSide, coverSide);
+        cover.subviews.firstObject.frame =
+            CGRectInset(cover.bounds, coverSide * 0.3, coverSide * 0.3);
+        CGFloat textX = pad + coverSide + 10;
+        CGFloat textW = MAX(20, bounds.size.width - textX - pad);
+        name.frame = CGRectMake(textX, bounds.size.height / 2 - 16, textW, 15);
+        by.frame = CGRectMake(textX, bounds.size.height / 2 + 1, textW, 13);
+        track.frame = CGRectZero;
+        play.frame = CGRectZero;
+        return;
+    }
+    // Big preview fills the whole 250pt frame: large cover left, name/by beside
+    // it, play top-right, progress along the bottom. (It used to draw only a
+    // bottom strip, leaving most of the card empty black.)
+    CGFloat coverSide = MIN(bounds.size.height - 76, bounds.size.width * 0.42);
+    coverSide = MAX(72, coverSide);
+    cover.frame = CGRectMake(pad, pad, coverSide, coverSide);
     cover.subviews.firstObject.frame = CGRectInset(cover.bounds, coverSide * 0.3, coverSide * 0.3);
-    CGFloat textX = pad + coverSide + 14;
-    CGFloat textW = MAX(40, bounds.size.width - textX - pad);
-    CGFloat baseY = bounds.size.height - pad - coverSide;
-    name.frame = CGRectMake(textX, baseY + (big ? 18 : 2), textW, big ? 22 : 15);
-    by.frame = CGRectMake(textX, baseY + (big ? 44 : 18), textW, big ? 17 : 13);
-    track.frame = CGRectMake(textX, bounds.size.height - pad - 4, textW, 4);
-    track.subviews.firstObject.frame = CGRectMake(0, 0, textW * 0.45, 4);
-    CGFloat playSide = big ? 44 : 26;
+    CGFloat playSide = 48;
     play.frame = CGRectMake(bounds.size.width - pad - playSide, pad, playSide, playSide);
+    CGFloat textX = pad + coverSide + 16;
+    CGFloat textW = MAX(40, bounds.size.width - textX - pad - playSide - 8);
+    name.frame = CGRectMake(textX, pad + coverSide / 2 - 30, textW, 24);
+    by.frame = CGRectMake(textX, pad + coverSide / 2 - 2, textW, 18);
+    track.frame = CGRectMake(pad, bounds.size.height - pad - 5,
+                             MAX(40, bounds.size.width - pad * 2), 5);
+    track.subviews.firstObject.frame =
+        CGRectMake(0, 0, track.frame.size.width * 0.45, 5);
     play.layer.cornerRadius = playSide / 2;
     play.subviews.firstObject.frame = CGRectInset(play.bounds, playSide * 0.3, playSide * 0.3);
 }
@@ -324,6 +382,15 @@ static UIButton *sgInstallPill(BOOL installed) {
         ? [sgMarketGreen() colorWithAlphaComponent:0.16] : sgMarketCard2();
     button.layer.cornerRadius = 18;
     return button;
+}
+
+// The page can be laid out wider than the screen (Spotify's stack/drawer), which
+// pushed the Install pill off the right edge. Lay out to the visible width.
+static CGFloat sgVisibleWidth(UIView *view) {
+    CGFloat width = view.bounds.size.width;
+    CGFloat windowWidth = view.window.bounds.size.width;
+    if (windowWidth > 0) width = MIN(width, windowWidth);
+    return width > 0 ? width : 320;
 }
 
 #pragma mark - detail
@@ -353,6 +420,9 @@ static UIButton *sgInstallPill(BOOL installed) {
 
 - (void)buildHeader {
     [_header removeFromSuperview];
+    _trash = nil;
+    _openButton = nil;
+    _repoButton = nil;
     BOOL installed = sgModInstalled(_mod[@"id"]);
     BOOL enabled = sgModEnabled(_mod[@"id"]);
     BOOL adapted = [sgString(_mod[@"ios"]) containsString:@"adapted"];
@@ -465,13 +535,13 @@ static UIButton *sgInstallPill(BOOL installed) {
         [_header addSubview:_repoButton];
         y += 52;
     }
-    _header.frame = CGRectMake(0, 0, self.view.bounds.size.width, y + 6);
+    _header.frame = CGRectMake(0, 0, sgVisibleWidth(self.view), y + 6);
     self.tableView.tableHeaderView = _header;
     [self layoutHeader];
 }
 
 - (void)layoutHeader {
-    CGFloat width = self.view.bounds.size.width;
+    CGFloat width = sgVisibleWidth(self.view);
     if (!_header || width < 100) return;
     _preview.frame = CGRectMake(18, 6, width - 36, 294);
     sgLayoutPreview(_preview);
@@ -486,6 +556,10 @@ static UIButton *sgInstallPill(BOOL installed) {
     _primary.frame = CGRectMake(18, _primary.frame.origin.y,
                                 _trash ? width - 36 - 62 : width - 36, 40);
     if (_trash) _trash.frame = CGRectMake(width - 18 - 52, _trash.frame.origin.y, 52, 40);
+    if (_openButton)
+        _openButton.frame = CGRectMake(18, _openButton.frame.origin.y, width - 36, 40);
+    if (_repoButton)
+        _repoButton.frame = CGRectMake(18, _repoButton.frame.origin.y, width - 36, 40);
 }
 
 - (void)viewDidLoad {
@@ -556,18 +630,27 @@ static UIButton *sgInstallPill(BOOL installed) {
 }
 
 - (void)primaryTapped {
-    if (!sgModInstalled(_mod[@"id"])) sgInstallMod(_mod);
-    else sgSetModEnabled(_mod, !sgModEnabled(_mod[@"id"]));
-    [self buildHeader];
-    [self.tableView reloadData];
-    [self offerRestart];
+    NSDictionary *mod = _mod;
+    if (!sgModID(mod)) return;
+    if (!sgModInstalled(mod[@"id"])) sgInstallMod(mod);
+    else sgSetModEnabled(mod, !sgModEnabled(mod[@"id"]));
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [weakSelf buildHeader];
+        [weakSelf.tableView reloadData];
+        [weakSelf offerRestart];
+    });
 }
 
 - (void)trashTapped {
+    if (!sgModID(_mod)) return;
     sgUninstallMod(_mod);
-    [self buildHeader];
-    [self.tableView reloadData];
-    [self offerRestart];
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [weakSelf buildHeader];
+        [weakSelf.tableView reloadData];
+        [weakSelf offerRestart];
+    });
 }
 
 - (void)openTapped {
@@ -643,7 +726,7 @@ static UIButton *sgInstallPill(BOOL installed) {
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    _preview.frame = CGRectMake(18, 6, self.view.bounds.size.width - 36, 200);
+    _preview.frame = CGRectMake(18, 6, sgVisibleWidth(self.view) - 36, 200);
     sgLayoutPreview(_preview);
 }
 
@@ -731,9 +814,15 @@ static UIButton *sgInstallPill(BOOL installed) {
 }
 
 - (void)saveOwn:(NSDictionary *)own {
+    if (![own isKindOfClass:NSDictionary.class] || !sgIsPlistValue(own)
+        || !sgString(own[@"id"]).length) return;
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
-    NSMutableArray *custom = [[store objectForKey:SGKeyModsCustom] mutableCopy]
-        ?: [NSMutableArray array];
+    id storedCustom = [store objectForKey:SGKeyModsCustom];
+    NSMutableArray *custom = [NSMutableArray array];
+    if ([storedCustom isKindOfClass:NSArray.class])
+        for (id entry in storedCustom)
+            if ([entry isKindOfClass:NSDictionary.class] && sgIsPlistValue(entry))
+                [custom addObject:entry];
     [custom removeObjectsAtIndexes:[custom indexesOfObjectsPassingTest:
         ^BOOL(id mod, NSUInteger idx, BOOL *stop) {
             return [mod isKindOfClass:NSDictionary.class]
@@ -745,7 +834,7 @@ static UIButton *sgInstallPill(BOOL installed) {
         if ([mod[@"id"] isEqualToString:own[@"id"]]) sgInstallMod(mod);
     if (!_restartPrompted) {
         _restartPrompted = YES;
-        SGPresentRestartPrompt(self, own[@"name"]);
+        SGPresentRestartPrompt(self, sgString(own[@"name"]));
     }
 }
 
@@ -826,6 +915,9 @@ static UIButton *sgInstallPill(BOOL installed) {
     BOOL _myMods;
     NSInteger _limit;
     UIScrollView *_chips;
+    UIView *_header;
+    UILabel *_headerTitle;
+    UITextField *_search;
     UIView *_tabBar;
     NSMutableSet<NSString *> *_restartPrompted;
 }
@@ -845,7 +937,8 @@ static UIButton *sgInstallPill(BOOL installed) {
 // (positioned on layout and scroll, content inset makes room under the last row).
 
 - (void)buildTabBar {
-    for (UIView *view in _tabBar.subviews.copy) [view removeFromSuperview];
+    for (UIView *view in _tabBar.subviews.copy)
+        if (view.tag != 99) [view removeFromSuperview];
     NSArray<NSArray<NSString *> *> *tabs = @[
         @[@"Marketplace", @"bag"], @[@"My Mods", @"puzzlepiece.extension"]];
     for (NSUInteger i = 0; i < tabs.count; i++) {
@@ -880,21 +973,34 @@ static UIButton *sgInstallPill(BOOL installed) {
 - (void)pinTabBar {
     if (!_tabBar) return;
     CGFloat barHeight = [self tabBarHeight];
-    CGFloat width = self.tableView.bounds.size.width;
+    CGFloat width = sgVisibleWidth(self.tableView);
     _tabBar.frame = CGRectMake(0, self.tableView.contentOffset.y
                                   + self.tableView.bounds.size.height - barHeight,
                                width, barHeight);
     CGFloat half = width / 2;
-    for (NSUInteger i = 0; i < _tabBar.subviews.count; i++)
-        _tabBar.subviews[i].frame = CGRectMake(half * (CGFloat)i, 4, half, 44);
+    NSUInteger tabIndex = 0;
+    for (UIView *view in _tabBar.subviews) {
+        if (view.tag == 99) { view.frame = CGRectMake(0, 0, width, 0.5); continue; }
+        view.frame = CGRectMake(half * (CGFloat)tabIndex, 4, half, 44);
+        tabIndex++;
+    }
     [self.tableView bringSubviewToFront:_tabBar];
 }
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
+    CGFloat width = sgVisibleWidth(self.tableView);
+    if (_header && width > 100 && _header.frame.size.width != width) {
+        _header.frame = CGRectMake(0, 0, width, 150);
+        _headerTitle.frame = CGRectMake(18, 10, width - 36, 38);
+        _search.frame = CGRectMake(18, 56, width - 36, 46);
+        _chips.frame = CGRectMake(0, 114, width, 36);
+        if (self.tableView.tableHeaderView == _header)
+            self.tableView.tableHeaderView = _header;
+    }
     UIEdgeInsets inset = self.tableView.contentInset;
-    if (inset.bottom != [self tabBarHeight]) {
-        inset.bottom = [self tabBarHeight];
+    if (inset.bottom != [self tabBarHeight] + 16) {
+        inset.bottom = [self tabBarHeight] + 16;
         self.tableView.contentInset = inset;
     }
     [self pinTabBar];
@@ -963,12 +1069,14 @@ static UIButton *sgInstallPill(BOOL installed) {
     [super viewDidLoad];
     self.tableView.backgroundColor = UIColor.blackColor;
     self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
-    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 150)];
-    UILabel *title = sgLabel(@"Marketplace", 30, UIFontWeightHeavy, UIColor.whiteColor);
+    _header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 150)];
+    UIView *header = _header;
+    _headerTitle = sgLabel(@"Marketplace", 30, UIFontWeightHeavy, UIColor.whiteColor);
+    UILabel *title = _headerTitle;
     title.frame = CGRectMake(18, 10, 284, 38);
-    title.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [header addSubview:title];
-    UITextField *search = [[UITextField alloc] initWithFrame:CGRectMake(18, 56, 284, 46)];
+    _search = [[UITextField alloc] initWithFrame:CGRectMake(18, 56, 284, 46)];
+    UITextField *search = _search;
     search.placeholder = [NSString stringWithFormat:@"Search %lu mods, authors...",
                           (unsigned long)SGModCatalog().count];
     search.textColor = UIColor.whiteColor;
@@ -982,7 +1090,6 @@ static UIButton *sgInstallPill(BOOL installed) {
     icon.contentMode = UIViewContentModeCenter;
     search.leftView = icon;
     search.leftViewMode = UITextFieldViewModeAlways;
-    search.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     search.delegate = self;
     search.returnKeyType = UIReturnKeySearch;
     [search addTarget:self action:@selector(searchChanged:)
@@ -990,11 +1097,16 @@ static UIButton *sgInstallPill(BOOL installed) {
     [header addSubview:search];
     _chips = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 114, 320, 36)];
     _chips.showsHorizontalScrollIndicator = NO;
-    _chips.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [header addSubview:_chips];
     self.tableView.tableHeaderView = header;
     _tabBar = [UIView new];
-    _tabBar.backgroundColor = [UIColor colorWithWhite:0 alpha:0.88];
+    // Opaque, so cards scroll under it cleanly instead of showing through.
+    _tabBar.backgroundColor = UIColor.blackColor;
+    UIView *hairline = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 0.5)];
+    hairline.backgroundColor = sgMarketCard2();
+    hairline.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    hairline.tag = 99;
+    [_tabBar addSubview:hairline];
     [self.tableView addSubview:_tabBar];
     [self buildTabBar];
     [self pinTabBar];
@@ -1048,7 +1160,7 @@ static UIButton *sgInstallPill(BOOL installed) {
 
 - (UITableViewCell *)tableView:(UITableView *)tableView
          cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    CGFloat width = tableView.bounds.size.width;
+    CGFloat width = sgVisibleWidth(tableView);
     if (indexPath.section == 0) return [self headerCell:width];
     if (indexPath.section == 2) return [self footerCell:width row:indexPath.row];
     if (!_shown.count) return [self emptyCell:width];
@@ -1133,7 +1245,7 @@ static UIButton *sgInstallPill(BOOL installed) {
     by.frame = CGRectMake(20, metaY + 25, width - 150, 18);
     [cell.contentView addSubview:by];
     UIButton *install = sgInstallPill(sgModInstalled(mod[@"id"]));
-    install.tag = index;
+    install.accessibilityIdentifier = sgModID(mod);
     install.frame = CGRectMake(width - 118, metaY + 4, 100, 36);
     install.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
     [install addTarget:self action:@selector(installTapped:)
@@ -1169,7 +1281,7 @@ static UIButton *sgInstallPill(BOOL installed) {
     UISwitch *toggle = [UISwitch new];
     toggle.on = sgModEnabled(mod[@"id"]);
     toggle.onTintColor = sgMarketPink();
-    toggle.tag = index;
+    toggle.accessibilityIdentifier = sgModID(mod);
     toggle.frame = CGRectMake(width - 18 - 51, 22, 51, 31);
     toggle.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
     [toggle addTarget:self action:@selector(toggleChanged:)
@@ -1243,24 +1355,42 @@ static UIButton *sgInstallPill(BOOL installed) {
     SGPresentRestartPrompt(self, sgString(mod[@"name"]));
 }
 
+// Buttons carry the mod id, not a row index: _shown is rebuilt on every search,
+// chip tap and reload, so an index captured at cell-build time can point at a
+// different mod (or off the end) by the time it is tapped.
+- (NSDictionary *)modWithID:(NSString *)modID {
+    if (!modID.length) return nil;
+    for (NSDictionary *mod in _mods)
+        if ([sgModID(mod) isEqualToString:modID]) return mod;
+    for (NSDictionary *mod in sgAllMods())
+        if ([sgModID(mod) isEqualToString:modID]) return mod;
+    return nil;
+}
+
 - (void)installTapped:(UIButton *)button {
-    if (button.tag < 0 || button.tag >= (NSInteger)_shown.count) return;
-    NSDictionary *mod = _shown[(NSUInteger)button.tag];
+    NSDictionary *mod = [self modWithID:button.accessibilityIdentifier];
+    if (!mod) return;
     if (sgModInstalled(mod[@"id"])) {
         SGShowPage(self, [[SGModDetailPage alloc] initWithMod:mod]);
         return;
     }
     sgInstallMod(mod);
-    [self reload];
-    [self offerRestartFor:mod];
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [weakSelf reload];
+        [weakSelf offerRestartFor:mod];
+    });
 }
 
 - (void)toggleChanged:(UISwitch *)toggle {
-    if (toggle.tag < 0 || toggle.tag >= (NSInteger)_shown.count) return;
-    NSDictionary *mod = _shown[(NSUInteger)toggle.tag];
+    NSDictionary *mod = [self modWithID:toggle.accessibilityIdentifier];
+    if (!mod) return;
     sgSetModEnabled(mod, toggle.on);
-    [self reload];
-    [self offerRestartFor:mod];
+    __weak typeof(self) weakSelf = self;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [weakSelf reload];
+        [weakSelf offerRestartFor:mod];
+    });
 }
 
 - (void)showMoreTapped {
@@ -1285,6 +1415,7 @@ static UIButton *sgInstallPill(BOOL installed) {
 }
 
 - (void)updateAllTapped {
+    if (self.presentedViewController) return;
     UIAlertController *alert = [UIAlertController
         alertControllerWithTitle:@"Everything is up to date"
         message:@"Your installed mods are on the latest version in the Marketplace."
