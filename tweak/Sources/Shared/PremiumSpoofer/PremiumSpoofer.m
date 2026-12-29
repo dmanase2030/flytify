@@ -30,7 +30,7 @@ void PremiumSpoofer_init(void) {
     // Hook Spotify premium verification
     Class spotifyClass = NSClassFromString(@"SPTPremium");
     if (spotifyClass) {
-        Method premiumMethod = [spotifyClass instanceMethodSelector:@selector(isPremium)];
+        Method premiumMethod = class_getInstanceMethod(spotifyClass, @selector(isPremium));
         if (premiumMethod) {
             original_isPremium = method_getImplementation(premiumMethod);
             method_setImplementation(premiumMethod, (IMP)hooked_isPremium);
@@ -41,7 +41,7 @@ void PremiumSpoofer_init(void) {
     // Hook offline playback capability
     Class playbackClass = NSClassFromString(@"SPTPlayback");
     if (playbackClass) {
-        Method offlineMethod = [playbackClass instanceMethodSelector:@selector(canPlayOffline)];
+        Method offlineMethod = class_getInstanceMethod(playbackClass, @selector(canPlayOffline));
         if (offlineMethod) {
             original_canPlayOffline = method_getImplementation(offlineMethod);
             method_setImplementation(offlineMethod, (IMP)hooked_canPlayOffline);
@@ -52,7 +52,7 @@ void PremiumSpoofer_init(void) {
     // Hook ads checking
     Class adsClass = NSClassFromString(@"SPTAds");
     if (adsClass) {
-        Method adsMethod = [adsClass instanceMethodSelector:@selector(checkAds)];
+        Method adsMethod = class_getInstanceMethod(adsClass, @selector(checkAds));
         if (adsMethod) {
             original_checkAds = method_getImplementation(adsMethod);
             method_setImplementation(adsMethod, (IMP)hooked_checkAds);
@@ -63,7 +63,7 @@ void PremiumSpoofer_init(void) {
     // Additional: hook premium subscription state
     Class subscriptionClass = NSClassFromString(@"SPTSubscription");
     if (subscriptionClass) {
-        Method subMethod = [subscriptionClass instanceMethodSelector:@selector(isPremium)];
+        Method subMethod = class_getInstanceMethod(subscriptionClass, @selector(isPremium));
         if (subMethod && !original_isPremium) {
             original_isPremium = method_getImplementation(subMethod);
             method_setImplementation(subMethod, (IMP)hooked_isPremium);
@@ -74,7 +74,7 @@ void PremiumSpoofer_init(void) {
     // Hook offline license check
     Class licenseClass = NSClassFromString(@"SPTLicense");
     if (licenseClass) {
-        Method licenseMethod = [licenseClass instanceMethodSelector:@selector(canPlayOffline)];
+        Method licenseMethod = class_getInstanceMethod(licenseClass, @selector(canPlayOffline));
         if (licenseMethod && !original_canPlayOffline) {
             original_canPlayOffline = method_getImplementation(licenseMethod);
             method_setImplementation(licenseMethod, (IMP)hooked_canPlayOffline);
@@ -85,7 +85,7 @@ void PremiumSpoofer_init(void) {
     // Hook ad frequency/state checks
     Class adClass = NSClassFromString(@"SPTAd");
     if (adClass) {
-        Method adMethod = [adClass instanceMethodSelector:@selector(checkAds)];
+        Method adMethod = class_getInstanceMethod(adClass, @selector(checkAds));
         if (adMethod && !original_checkAds) {
             original_checkAds = method_getImplementation(adMethod);
             method_setImplementation(adMethod, (IMP)hooked_checkAds);
