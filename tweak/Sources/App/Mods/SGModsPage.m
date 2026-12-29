@@ -656,9 +656,11 @@ static UIButton *sgInstallPill(BOOL installed) {
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
     NSMutableArray *custom = [[store objectForKey:SGKeyModsCustom] mutableCopy]
         ?: [NSMutableArray array];
-    [custom removeObjectPassingTest:^BOOL(NSDictionary *mod, NSUInteger idx, BOOL *stop) {
-        return [mod[@"id"] isEqualToString:own[@"id"]];
-    }];
+    [custom removeObjectsAtIndexes:[custom indexesOfObjectsPassingTest:
+        ^BOOL(id mod, NSUInteger idx, BOOL *stop) {
+            return [mod isKindOfClass:NSDictionary.class]
+                && [mod[@"id"] isEqualToString:own[@"id"]];
+        }]];
     [custom insertObject:own atIndex:0];
     [store setObject:custom forKey:SGKeyModsCustom];
     for (NSDictionary *mod in sgCustomMods())
