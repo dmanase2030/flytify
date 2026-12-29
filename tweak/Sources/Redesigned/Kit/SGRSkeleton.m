@@ -15,8 +15,8 @@ BOOL SGRSkeletonOn(void) {
 // How long an empty list gets before the skeleton shows (a fast load never flashes it), how
 // long the skeleton stands before it admits the page is empty, and the poll while it stands.
 static const NSTimeInterval kGrace = 0.35;
-static const NSTimeInterval kEmptyAfter = 4.0;
-static const NSTimeInterval kHardCap = 8.0;
+static const NSTimeInterval kEmptyAfter = 3.0;
+static const NSTimeInterval kHardCap = 5.0;
 // A skeleton is for a page's first load only: if the list was not empty within
 // this long of first being watched, whatever empties it later (a filter, a
 // search, a keyboard) is not a load and never gets one.
@@ -222,6 +222,8 @@ static void removeOverlay(SGRSkeletonState *state, BOOL animated) {
     if (animated && !SGRReduceMotion()) {
         [UIView animateWithDuration:0.25 animations:^{ overlay.alpha = 0; }
                          completion:^(BOOL done) { [overlay removeFromSuperview]; }];
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)),
+                       dispatch_get_main_queue(), ^{ [overlay removeFromSuperview]; });
     } else {
         [overlay removeFromSuperview];
     }
@@ -312,6 +314,7 @@ static void check(SGRSkeletonState *state) {
         state.overlay = [UIView new];
         state.overlay.userInteractionEnabled = NO;
         state.overlay.accessibilityElementsHidden = YES;
+        state.overlay.accessibilityIdentifier = @"flytify.skeletonOverlay";
         state.overlay.backgroundColor = UIColor.blackColor;
         state.overlay.alpha = 0;
         UIView *ancestor = list;

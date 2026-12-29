@@ -31,7 +31,7 @@ static NSDictionary *noActions(void) {
     return none;
 }
 
-const NSTimeInterval SGRFieldHoldLimit = 1.0;
+const NSTimeInterval SGRFieldHoldLimit = 0.6;
 
 // The veil over a held page: black, the redesign's field before a color arrives (SGRAmoled.x), painted on a
 // sublayer for the reason the field is, so the repaint hook does not take it for Spotify's base surface.
@@ -46,6 +46,7 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     if (!(self = [super initWithFrame:frame])) return nil;
     self.userInteractionEnabled = NO;
     self.accessibilityElementsHidden = YES;
+    self.accessibilityIdentifier = @"flytify.fieldVeil";
     _paint = [CALayer layer];
     _paint.actions = noActions();
     _paint.backgroundColor = UIColor.blackColor.CGColor;

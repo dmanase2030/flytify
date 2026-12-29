@@ -91,6 +91,9 @@ static SGRBackgroundArea areaCached(UIViewController *controller, BOOL refresh) 
 }
 - (void)viewDidLayoutSubviews {
     %orig;
+    // No background picked and nothing cleared to restore: layout passes are
+    // constant while scrolling, so do not even classify the controller.
+    if (!SGRBackgroundOn()) return;
     if (!excludedCached(self)) SGRApplyBackgroundLayout(self, areaCached(self, NO));
 }
 %end
