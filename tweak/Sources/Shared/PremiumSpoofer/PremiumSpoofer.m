@@ -8,8 +8,7 @@ BOOL g_bAdFreeEnabled = NO;
 
 static NSUInteger g_offlineHooks = 0;
 
-#pragma mark - hooked implementations
-
+// Hooked implementations. Return types match the methods they replace.
 static BOOL hooked_isPremium(id self, SEL _cmd) {
     return YES;
 }
@@ -50,6 +49,7 @@ static BOOL hooked_isExplicitAllowed(id self, SEL _cmd) {
     return YES;
 }
 
+// Offline / download capability gates.
 static BOOL hooked_offline_allow(id self, SEL _cmd) {
     return YES;
 }
@@ -62,7 +62,7 @@ static NSInteger hooked_offline_limit(id self, SEL _cmd) {
     return 10000;
 }
 
-// Hook bookkeeping
+// Every hooked method and the implementation it replaced, so cleanup can restore them.
 #define SG_MAX_HOOKS 512
 static Method g_hooked_methods[SG_MAX_HOOKS];
 static IMP g_hooked_originals[SG_MAX_HOOKS];
@@ -84,6 +84,7 @@ static BOOL sg_record_pair(Method method, IMP original) {
     return YES;
 }
 
+// Hooks one instance method. Returns YES if the method exists and is hooked.
 static BOOL sg_hook(Class cls, SEL sel, IMP replacement) {
     if (!cls) return NO;
     Method method = class_getInstanceMethod(cls, sel);
@@ -117,6 +118,129 @@ static id sg_rewrite_flags_dictionary(id value) {
     return copy;
 }
 
+// SPTCoreProductState is the ObjC face of the core's product state. The download UI and
+// the native offline queue ask it for these keys, so answer them without passing the
+// question to the real store.
+static BOOL sg_install_offline_flags(void) {
+    Class cls = NSClassFromString(@"SPTCoreProductState");
+    if (!cls) return NO;
+    BOOL hooked = NO;
+    NSDictionary<NSString *, NSString *> *flags = sg_offline_flags();
+
+    for (NSString *name in @[@"stringForKey:", @"objectForKey:", @"objectForKeyedSubscript:"]) {
+        SEL sel = NSSelectorFromString(name);
+        Method method = class_getInstanceMethod(cls, sel);
+        if (!method || method_getNumberOfArguments(method) != 3) continue;
+        char type[8];
+        method_getReturnType(method, type, sizeof(type));
+        if (type[0] != '@') continue;
+        if (sg_is_hooked(method)) { hooked = YES; continue; }
+        __block IMP original = NULL;
+        IMP replacement = imp_implementationWithBlock(^id(id self, id key) {
+            if ([key isKindOfClass:NSString.class]) {
+                NSString *forced = flags[key];
+                if (forced) return forced;
+            }
+            return ((id (*)(id, SEL, id))original)(self, sel, key);
+        });
+        original = method_setImplementation(method, replacement);
+        sg_record_pair(method, original);
+        g_offlineHooks++;
+        hooked = YES;
+    }
+
+    SEL boolSel = NSSelectorFromString(@"boolForKey:");
+    Method boolMethod = class_getInstanceMethod(cls, boolSel);
+    if (boolMethod && method_getNumberOfArguments(boolMethod) == 3) {
+        char type[8];
+        method_getReturnType(boolMethod, type, sizeof(type));
+        if ((type[0] == 'B' || type[0] == 'c') && !sg_is_hooked(boolMethod)) {
+            __block IMP original = NULL;
+            IMP replacement = imp_implementationWithBlock(^BOOL(id self, id key) {
+                NSString *forced = [key isKindOfClass:NSString.class] ? flags[key] : nil;
+                if (forced) return forced.boolValue;
+                return ((BOOL (*)(id, SEL, id))original)(self, boolSel, key);
+            });
+            original = method_setImplementation(boolMethod, replacement);
+            sg_record_pair(boolMethod, original);
+            g_offlineHooks++;
+            hooked = YES;
+        }
+    }
+
+    SEL intSel = NSSelectorFromString(@"integerForKey:");
+    Method intMethod = class_getInstanceMethod(cls, intSel);
+    if (intMethod && method_getNumberOfArguments(intMethod) == 3) {
+        char type[8];
+        method_getReturnType(intMethod, type, sizeof(type));
+        if ((type[0] == 'q' || type[0] == 'Q' || type[0] == 'i' || type[0] == 'I') && !sg_is_hooked(intMethod)) {
+            __block IMP original = NULL;
+            IMP replacement = imp_implementationWithBlock(^NSInteger(id self, id key) {
+                NSString *forced = [key isKindOfClass:NSString.class] ? flags[key] : nil;
+                if (forced) return forced.integerValue;
+                return ((NSInteger (*)(id, SEL, id))original)(self, intSel, key);
+            });
+            original = method_setImplementation(intMethod, replacement);
+            sg_record_pair(intMethod, original);
+            g_offlineHooks++;
+            hooked = YES;
+        }
+    }
+
+    for (NSString *name in @[@"setOriginalValues:", @"setOverrides:"]) {
+        SEL sel = NSSelectorFromString(name);
+        Method method = class_getInstanceMethod(cls, sel);
+        if (!method || method_getNumberOfArguments(method) != 3 || sg_is_hooked(method)) continue;
+        char type[8];
+        method_getReturnType(method, type, sizeof(type));
+        if (type[0] != 'v') continue;
+        __block IMP original = NULL;
+        IMP replacement = imp_implementationWithBlock(^(id self, NSDictionary *dict) {
+            ((void (*)(id, SEL, id))original)(self, sel, sg_rewrite_flags_dictionary(dict));
+        });
+        original = method_setImplementation(method, replacement);
+        sg_record_pair(method, original);
+        g_offlineHooks++;
+        hooked = YES;
+    }
+
+    for (NSString *name in @[@"values", @"originalValues"]) {
+        SEL sel = NSSelectorFromString(name);
+        Method method = class_getInstanceMethod(cls, sel);
+        if (!method || method_getNumberOfArguments(method) != 2 || sg_is_hooked(method)) continue;
+        char type[8];
+        method_getReturnType(method, type, sizeof(type));
+        if (type[0] != '@') continue;
+        __block IMP original = NULL;
+        IMP replacement = imp_implementationWithBlock(^id(id self) {
+            return sg_rewrite_flags_dictionary(((id (*)(id, SEL))original)(self, sel));
+        });
+        original = method_setImplementation(method, replacement);
+        sg_record_pair(method, original);
+        g_offlineHooks++;
+        hooked = YES;
+    }
+
+    for (NSString *name in @[@"valuesDictFromMap:", @"valuesDictFromChangedKeys:"]) {
+        SEL sel = NSSelectorFromString(name);
+        Method method = class_getInstanceMethod(cls, sel);
+        if (!method || method_getNumberOfArguments(method) != 3 || sg_is_hooked(method)) continue;
+        char type[8];
+        method_getReturnType(method, type, sizeof(type));
+        if (type[0] != '@') continue;
+        __block IMP original = NULL;
+        IMP replacement = imp_implementationWithBlock(^id(id self, void *argument) {
+            return sg_rewrite_flags_dictionary(((id (*)(id, SEL, void *))original)(self, sel, argument));
+        });
+        original = method_setImplementation(method, replacement);
+        sg_record_pair(method, original);
+        g_offlineHooks++;
+        hooked = YES;
+    }
+
+    return hooked;
+}
+
 #pragma mark - offline gate scan
 
 static BOOL sg_offline_selector(NSString *lower) {
@@ -143,6 +267,8 @@ static BOOL sg_offline_wants_yes(NSString *lower) {
            [lower containsString:@"enabled"] || [lower containsString:@"available"];
 }
 
+// Opens every offline / download restriction in the classes Spotify uses for them
+// (SPTPlayerRestrictions, the download managers, capability and entitlement objects).
 static BOOL sg_scan_offline_gates(void) {
     BOOL hooked = NO;
     int count = objc_getClassList(NULL, 0);
@@ -216,8 +342,8 @@ static void sg_schedule_offline_rescan(int attempts) {
         BOOL scan = sg_scan_offline_gates();
         if (flags || scan) g_bOfflineEnabled = YES;
         else sg_schedule_offline_rescan(attempts - 1);
-    }
-)
+    });
+}
 
 #pragma mark - public surface
 
@@ -272,6 +398,7 @@ BOOL premiumSpoofer_isPremium(void) { return g_bPremiumEnabled; }
 BOOL premiumSpoofer_isOfflineEnabled(void) { return g_bOfflineEnabled; }
 BOOL premiumSpoofer_isAdFreeEnabled(void) { return g_bAdFreeEnabled; }
 
+// Activates the spoofer when the tweak loads, unless the preference toggle is off.
 __attribute__((constructor))
 static void PremiumSpoofer_auto_init(void) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
