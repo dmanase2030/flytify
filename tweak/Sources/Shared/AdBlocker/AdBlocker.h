@@ -10,4 +10,6 @@ void AdBlocker_cleanup(void);
 NSUInteger AdBlocker_stoppedCount(void);
 void AdBlocker_resetCounters(void);
 
+BOOL AdBlocker_shouldBlockURL(NSURL *url);
+
 #endif /* AdBlocker_h */
