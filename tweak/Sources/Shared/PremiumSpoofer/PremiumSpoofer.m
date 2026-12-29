@@ -6,7 +6,10 @@ BOOL g_bPremiumEnabled = NO;
 BOOL g_bOfflineEnabled = NO;
 BOOL g_bAdFreeEnabled = NO;
 
-// Hooked implementations. Return types match the methods they replace.
+static NSUInteger g_offlineHooks = 0;
+
+#pragma mark - hooked implementations
+
 static BOOL hooked_isPremium(id self, SEL _cmd) {
     return YES;
 }
@@ -47,101 +50,176 @@ static BOOL hooked_isExplicitAllowed(id self, SEL _cmd) {
     return YES;
 }
 
-// Generic permissive stubs used by the offline/download gate scan.
-static BOOL hooked_offline_yes(id self, SEL _cmd) {
+static BOOL hooked_offline_allow(id self, SEL _cmd) {
     return YES;
 }
 
-static id hooked_empty_reasons(id self, SEL _cmd) {
-    return [NSSet set];
+static BOOL hooked_offline_deny(id self, SEL _cmd) {
+    return NO;
 }
 
-// Every hooked method and the implementation it replaced, so cleanup can restore them.
-static Method g_hooked_methods[512];
-static IMP g_hooked_originals[512];
+static NSInteger hooked_offline_limit(id self, SEL _cmd) {
+    return 10000;
+}
+
+// Hook bookkeeping
+#define SG_MAX_HOOKS 512
+static Method g_hooked_methods[SG_MAX_HOOKS];
+static IMP g_hooked_originals[SG_MAX_HOOKS];
 static int g_hooked_count = 0;
 
-static BOOL sg_record_method(Method method, IMP replacement) {
-    if (!method) return NO;
+static BOOL sg_is_hooked(Method method) {
     for (int i = 0; i < g_hooked_count; i++) {
         if (g_hooked_methods[i] == method) return YES;
     }
-    IMP original = method_setImplementation(method, replacement);
-    if (g_hooked_count < (int)(sizeof(g_hooked_methods) / sizeof(g_hooked_methods[0]))) {
-        g_hooked_methods[g_hooked_count] = method;
-        g_hooked_originals[g_hooked_count] = original;
-        g_hooked_count++;
-    }
+    return NO;
+}
+
+static BOOL sg_record_pair(Method method, IMP original) {
+    if (!method || !original || sg_is_hooked(method)) return NO;
+    if (g_hooked_count >= SG_MAX_HOOKS) return NO;
+    g_hooked_methods[g_hooked_count] = method;
+    g_hooked_originals[g_hooked_count] = original;
+    g_hooked_count++;
     return YES;
 }
 
-// Hooks one instance method. Returns YES if the method exists and is hooked.
 static BOOL sg_hook(Class cls, SEL sel, IMP replacement) {
     if (!cls) return NO;
     Method method = class_getInstanceMethod(cls, sel);
     if (!method) return NO;
-    return sg_record_method(method, replacement);
+    if (sg_is_hooked(method)) return YES;
+    IMP original = method_setImplementation(method, replacement);
+    sg_record_pair(method, original);
+    return YES;
 }
 
-// True when a selector looks like a permission check for offline playback or download
-// (canDownload, canPlayOffline, isOfflineDownloadEnabled, ...). Network-state selectors
-// such as isOffline or isOfflineMode are deliberately excluded.
-static BOOL sg_offline_capability_selector(NSString *selector) {
-    NSString *lower = selector.lowercaseString;
+#pragma mark - offline product flags
+
+static NSDictionary<NSString *, NSString *> *sg_offline_flags(void) {
+    static NSDictionary<NSString *, NSString *> *flags;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        flags = @{
+            @"offline": @"1",
+            @"can-use-offline": @"1",
+            @"max-offline-downloads-per-device": @"10000",
+            @"max-offline-tracks": @"10000",
+        };
+    });
+    return flags;
+}
+
+static id sg_rewrite_flags_dictionary(id value) {
+    if (![value isKindOfClass:NSDictionary.class]) return value;
+    NSMutableDictionary *copy = [value mutableCopy];
+    [copy addEntriesFromDictionary:sg_offline_flags()];
+    return copy;
+}
+
+#pragma mark - offline gate scan
+
+static BOOL sg_offline_selector(NSString *lower) {
     if (!([lower containsString:@"offline"] || [lower containsString:@"download"])) return NO;
     if ([lower isEqualToString:@"isoffline"] || [lower isEqualToString:@"isofflinemode"] ||
         [lower isEqualToString:@"isofflineplayback"] || [lower isEqualToString:@"iscurrentlyoffline"] ||
         [lower isEqualToString:@"isofflinenow"]) return NO;
     if ([lower containsString:@"connected"] || [lower containsString:@"reachable"]) return NO;
-    if ([lower containsString:@"block"] || [lower containsString:@"disallow"] ||
-        [lower containsString:@"deny"] || [lower containsString:@"forbid"]) return NO;
-    if ([lower hasPrefix:@"can"] || [lower hasPrefix:@"allow"] || [lower hasPrefix:@"supports"] ||
-        [lower hasPrefix:@"shouldallow"]) return YES;
-    if (([lower hasPrefix:@"is"] || [lower hasPrefix:@"are"] || [lower hasPrefix:@"has"]) &&
-        ([lower containsString:@"enable"] || [lower containsString:@"allow"] ||
-         [lower containsString:@"availab"] || [lower containsString:@"support"] ||
-         [lower containsString:@"permit"])) return YES;
-    return NO;
+    return YES;
 }
 
-// Scans Spotify's restriction/download/offline classes and opens every offline and download
-// gate it can identify. Reason sets (disallowDownloadingReasons and friends) become empty.
-static void sg_scan_offline_gates(void) {
+static BOOL sg_offline_wants_no(NSString *lower) {
+    return [lower containsString:@"disallow"] || [lower containsString:@"forbid"] ||
+           [lower containsString:@"deny"] || [lower containsString:@"prohibit"] ||
+           [lower containsString:@"block"] || [lower containsString:@"restrict"] ||
+           [lower containsString:@"disabled"] || [lower containsString:@"unavailable"] ||
+           [lower containsString:@"disallowed"] || [lower containsString:@"notallowed"];
+}
+
+static BOOL sg_offline_wants_yes(NSString *lower) {
+    return [lower hasPrefix:@"can"] || [lower hasPrefix:@"allow"] || [lower hasPrefix:@"supports"] ||
+           [lower hasPrefix:@"should"] || [lower hasPrefix:@"is"] || [lower hasPrefix:@"are"] ||
+           [lower hasPrefix:@"has"] || [lower containsString:@"allowed"] ||
+           [lower containsString:@"enabled"] || [lower containsString:@"available"];
+}
+
+static BOOL sg_scan_offline_gates(void) {
+    BOOL hooked = NO;
     int count = objc_getClassList(NULL, 0);
-    if (count <= 0) return;
+    if (count <= 0) return NO;
     Class *classes = (Class *)malloc(sizeof(Class) * (size_t)count);
-    if (!classes) return;
+    if (!classes) return NO;
     count = objc_getClassList(classes, count);
     for (int i = 0; i < count; i++) {
         Class cls = classes[i];
         if (!cls) continue;
-        NSString *name = NSStringFromClass(cls);
-        NSString *lower = name.lowercaseString;
-        if (!([lower containsString:@"restriction"] || [lower containsString:@"download"] ||
-              [lower containsString:@"offline"] || [lower containsString:@"playeroption"])) continue;
-        unsigned int method_count = 0;
-        Method *methods = class_copyMethodList(cls, &method_count);
+        NSString *name = NSStringFromClass(cls).lowercaseString;
+        if (!([name containsString:@"restriction"] || [name containsString:@"download"] ||
+              [name containsString:@"offline"] || [name containsString:@"playeroption"] ||
+              [name containsString:@"capabilit"] || [name containsString:@"entitlement"])) continue;
+        unsigned int methodCount = 0;
+        Method *methods = class_copyMethodList(cls, &methodCount);
         if (!methods) continue;
-        for (unsigned int j = 0; j < method_count; j++) {
+        for (unsigned int j = 0; j < methodCount; j++) {
             Method method = methods[j];
             if (method_getNumberOfArguments(method) != 2) continue;
             SEL sel = method_getName(method);
-            NSString *sel_name = NSStringFromSelector(sel);
-            char return_type[16];
-            method_getReturnType(method, return_type, sizeof(return_type));
-            if ((return_type[0] == 'B' || return_type[0] == 'c') &&
-                sg_offline_capability_selector(sel_name)) {
-                sg_record_method(method, (IMP)hooked_offline_yes);
-            } else if (return_type[0] == '@' && [sel_name hasSuffix:@"Reasons"] &&
-                       ([sel_name rangeOfString:@"offline" options:NSCaseInsensitiveSearch].location != NSNotFound ||
-                        [sel_name rangeOfString:@"download" options:NSCaseInsensitiveSearch].location != NSNotFound)) {
-                sg_record_method(method, (IMP)hooked_empty_reasons);
+            NSString *selector = NSStringFromSelector(sel);
+            NSString *lower = selector.lowercaseString;
+            if (!sg_offline_selector(lower)) continue;
+            if (sg_is_hooked(method)) { hooked = YES; continue; }
+            char type[16];
+            method_getReturnType(method, type, sizeof(type));
+            if (type[0] == 'B' || type[0] == 'c') {
+                BOOL value;
+                if (sg_offline_wants_no(lower)) value = NO;
+                else if (sg_offline_wants_yes(lower)) value = YES;
+                else continue;
+                if (sg_hook(cls, sel, value ? (IMP)hooked_offline_allow : (IMP)hooked_offline_deny)) {
+                    g_offlineHooks++;
+                    hooked = YES;
+                }
+            } else if (type[0] == '@' && [lower containsString:@"reasons"]) {
+                __block IMP original = NULL;
+                IMP replacement = imp_implementationWithBlock(^id(id self) {
+                    id result = ((id (*)(id, SEL))original)(self, sel);
+                    if ([result isKindOfClass:NSSet.class]) return [NSSet set];
+                    if ([result isKindOfClass:NSArray.class]) return @[];
+                    if ([result isKindOfClass:NSDictionary.class]) return @{};
+                    return result;
+                });
+                original = method_setImplementation(method, replacement);
+                sg_record_pair(method, original);
+                g_offlineHooks++;
+                hooked = YES;
+            } else if ((type[0] == 'q' || type[0] == 'Q' || type[0] == 'i' || type[0] == 'I') &&
+                       ([lower containsString:@"limit"] || [lower containsString:@"max"] ||
+                        [lower containsString:@"quota"])) {
+                if (sg_hook(cls, sel, (IMP)hooked_offline_limit)) {
+                    g_offlineHooks++;
+                    hooked = YES;
+                }
             }
         }
         free(methods);
     }
     free(classes);
+    return hooked;
 }
+
+static void sg_schedule_offline_rescan(int attempts) {
+    if (attempts <= 0 || g_bOfflineEnabled) return;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.75 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        if (g_bOfflineEnabled) return;
+        BOOL flags = sg_install_offline_flags();
+        BOOL scan = sg_scan_offline_gates();
+        if (flags || scan) g_bOfflineEnabled = YES;
+        else sg_schedule_offline_rescan(attempts - 1);
+    }
+)
+
+#pragma mark - public surface
 
 void PremiumSpoofer_init(void) {
     if (g_hooked_count > 0) return;
@@ -154,7 +232,6 @@ void PremiumSpoofer_init(void) {
     BOOL offline = NO;
     offline = sg_hook(NSClassFromString(@"SPTPlayback"), @selector(canPlayOffline), (IMP)hooked_canPlayOffline) || offline;
     offline = sg_hook(NSClassFromString(@"SPTLicense"), @selector(canPlayOffline), (IMP)hooked_canPlayOffline) || offline;
-    g_bOfflineEnabled = offline;
 
     BOOL adfree = NO;
     adfree = sg_hook(NSClassFromString(@"SPTAds"), @selector(checkAds), (IMP)hooked_checkAds) || adfree;
@@ -170,17 +247,22 @@ void PremiumSpoofer_init(void) {
     sg_hook(NSClassFromString(@"SPTShuffle"), @selector(allowShuffle), (IMP)hooked_allowShuffle);
     sg_hook(NSClassFromString(@"SPTExplicit"), @selector(isExplicitAllowed), (IMP)hooked_isExplicitAllowed);
 
-    // Offline / download capability gates present on this Spotify build.
-    int before = g_hooked_count;
-    sg_scan_offline_gates();
-    if (g_hooked_count > before) g_bOfflineEnabled = YES;
+    // Offline: the product-state flags the download UI and queue read, then every
+    // offline/download restriction in the classes present on this build.
+    BOOL flags = sg_install_offline_flags();
+    BOOL scan = sg_scan_offline_gates();
+    if (flags || scan) offline = YES;
+    g_bOfflineEnabled = offline;
+
+    sg_schedule_offline_rescan(12);
 }
 
 void PremiumSpoofer_cleanup(void) {
-    for (int i = 0; i < g_hooked_count; i++) {
+    for (int i = g_hooked_count - 1; i >= 0; i--) {
         method_setImplementation(g_hooked_methods[i], g_hooked_originals[i]);
     }
     g_hooked_count = 0;
+    g_offlineHooks = 0;
     g_bPremiumEnabled = NO;
     g_bOfflineEnabled = NO;
     g_bAdFreeEnabled = NO;
@@ -190,19 +272,10 @@ BOOL premiumSpoofer_isPremium(void) { return g_bPremiumEnabled; }
 BOOL premiumSpoofer_isOfflineEnabled(void) { return g_bOfflineEnabled; }
 BOOL premiumSpoofer_isAdFreeEnabled(void) { return g_bAdFreeEnabled; }
 
-// Activates the spoofer when the tweak loads, unless the preference toggle is off.
 __attribute__((constructor))
 static void PremiumSpoofer_auto_init(void) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
     id enabled = [defaults objectForKey:@"premiumSpooferEnabled"];
     if (enabled && ![enabled boolValue]) return;
     PremiumSpoofer_init();
-    // Spotify registers some Swift classes lazily; rescan once to catch those.
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
-        if (!g_bPremiumEnabled) return;
-        int before = g_hooked_count;
-        sg_scan_offline_gates();
-        if (g_hooked_count > before) g_bOfflineEnabled = YES;
-    });
 }
