@@ -335,8 +335,11 @@ static BOOL sg_scan_offline_gates(void) {
 
 static void sg_schedule_offline_rescan(int attempts) {
     if (attempts <= 0 || g_bOfflineEnabled) return;
+    // Run off-main: sg_scan_offline_gates() calls objc_getClassList over the whole binary
+    // and blocks the calling thread for tens of milliseconds; keeping it off main avoids
+    // stalling the launch and delaying the redesign's veil fade.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.75 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
+                   dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         if (g_bOfflineEnabled) return;
         BOOL flags = sg_install_offline_flags();
         BOOL scan = sg_scan_offline_gates();
@@ -376,9 +379,13 @@ void PremiumSpoofer_init(void) {
     // Offline: the product-state flags the download UI and queue read, then every
     // offline/download restriction in the classes present on this build.
     BOOL flags = sg_install_offline_flags();
-    BOOL scan = sg_scan_offline_gates();
-    if (flags || scan) offline = YES;
+    if (flags) offline = YES;
     g_bOfflineEnabled = offline;
+    // sg_scan_offline_gates() calls objc_getClassList — defer to background so the
+    // dylib-load constructor does not block the main thread during cold start.
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        if (sg_scan_offline_gates()) g_bOfflineEnabled = YES;
+    });
 
     sg_schedule_offline_rescan(12);
 }

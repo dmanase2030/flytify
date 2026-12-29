@@ -437,11 +437,14 @@ void AdBlocker_init(void) {
 
     sgInstallNetworkHooks();
     sgInstallKnownClasses();
-    sgInstallHeuristicAdHooks();
     sgInstallPresentationGuard();
     sgInstallPopupGuard();
-
-    SGLog(@"AdBlocker: active (%d hook methods)", g_adBlockerHooks);
+    // objc_getClassList over Spotify's binary is slow; keep it off the main thread
+    // so it does not stall the launch or delay the redesign's veil fade.
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        sgInstallHeuristicAdHooks();
+        SGLog(@"AdBlocker: active (%d hook methods)", g_adBlockerHooks);
+    });
 }
 
 void AdBlocker_cleanup(void) {
@@ -463,8 +466,9 @@ static void AdBlocker_auto_init(void) {
     if (enabled && ![enabled boolValue]) return;
     AdBlocker_init();
     // Swift ad services register lazily; rescan shortly after launch and again a little later.
+    // Both rescans run on a utility queue so they do not stall UI rendering on main.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
+                   dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         if (!g_bAdBlockerEnabled) return;
         sgInstallKnownClasses();
         sgInstallHeuristicAdHooks();
@@ -472,7 +476,7 @@ static void AdBlocker_auto_init(void) {
         sgInstallPopupGuard();
     });
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4.0 * NSEC_PER_SEC)),
-                   dispatch_get_main_queue(), ^{
+                   dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
         if (!g_bAdBlockerEnabled) return;
         sgInstallKnownClasses();
         sgInstallHeuristicAdHooks();
