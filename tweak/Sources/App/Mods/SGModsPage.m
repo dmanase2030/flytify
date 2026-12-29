@@ -27,6 +27,9 @@
 static NSString *sgString(id value) {
     return [value isKindOfClass:NSString.class] ? value : @"";
 }
+static BOOL sgBool(id value) {
+    return [value isKindOfClass:NSNumber.class] && [value boolValue];
+}
 static NSString *sgModID(NSDictionary *mod) {
     NSString *modID = sgString(mod[@"id"]);
     return modID.length ? modID : nil;
@@ -68,10 +71,12 @@ static void sgSaveIDs(NSString *key, NSArray<NSString *> *ids) {
     [NSUserDefaults.standardUserDefaults setObject:clean forKey:key];
 }
 static BOOL sgModInstalled(NSString *modID) {
-    return modID.length && [sgModIDs(SGKeyModsInstalled) containsObject:modID];
+    return [modID isKindOfClass:NSString.class] && modID.length
+        && [sgModIDs(SGKeyModsInstalled) containsObject:modID];
 }
 static BOOL sgModEnabled(NSString *modID) {
-    return modID.length && [sgModIDs(SGKeyModsEnabled) containsObject:modID];
+    return [modID isKindOfClass:NSString.class] && modID.length
+        && [sgModIDs(SGKeyModsEnabled) containsObject:modID];
 }
 
 // Mods the user made in Create, stored as dictionaries and shaped like catalog entries.
@@ -188,6 +193,13 @@ static void sgApplyMod(NSDictionary *mod, BOOL on) {
         for (NSDictionary *setting in settings) {
             if (![setting isKindOfClass:NSDictionary.class]
                 || !sgString(setting[@"k"]).length) continue;
+            // Only restore a key that still holds what this mod applied: if a
+            // later-installed theme overwrote it, that theme owns it now and
+            // disabling this one must not clobber it.
+            id current = [store objectForKey:setting[@"k"]];
+            id applied = sgIsPlistValue(setting[@"v"])
+                ? sgClampedSettingValue(setting[@"k"], setting[@"v"]) : nil;
+            if (current && applied && ![current isEqual:applied]) continue;
             id old = before[setting[@"k"]];
             if (old && sgIsPlistValue(old)) [store setObject:old forKey:setting[@"k"]];
             else [store removeObjectForKey:setting[@"k"]];
@@ -219,6 +231,20 @@ static void sgUninstallMod(NSDictionary *mod) {
     NSString *modID = sgModID(mod);
     if (!modID) return;
     if (sgModEnabled(modID)) sgSetModEnabled(mod, NO);
+    // Drop the snapshot too, or a later reinstall would restore ancient values.
+    NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
+    id storedSnapshots = [store objectForKey:SGKeyModsSnapshot];
+    if ([storedSnapshots isKindOfClass:NSDictionary.class]
+        && storedSnapshots[modID]) {
+        NSMutableDictionary *snapshots = [NSMutableDictionary dictionary];
+        for (id snapKey in storedSnapshots)
+            if ([snapKey isKindOfClass:NSString.class]
+                && ![snapKey isEqualToString:modID]
+                && [storedSnapshots[snapKey] isKindOfClass:NSDictionary.class]
+                && sgIsPlistValue(storedSnapshots[snapKey]))
+                snapshots[snapKey] = storedSnapshots[snapKey];
+        [store setObject:snapshots forKey:SGKeyModsSnapshot];
+    }
     NSMutableArray<NSString *> *installed = sgModIDs(SGKeyModsInstalled);
     [installed removeObject:modID];
     sgSaveIDs(SGKeyModsInstalled, installed);
@@ -262,8 +288,61 @@ static UILabel *sgTag(NSString *text, UIColor *color) {
     return tag;
 }
 
-// A player scene in the mod's own colors: gradient field, cover, real name/by lines,
-// progress and a play circle. Drawn from the palette, never a copied screenshot.
+// Real album covers for Dieu's top songs (verified Spotify CDN URLs), loaded async
+// into preview scenes and cached; the music note shows only until/if a load fails.
+static NSArray<NSArray<NSString *> *> *sgCoverSongs(void) {
+    static NSArray *songs;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        songs = @[
+            @[@"Feel It", @"d4vd",
+              @"https://image-cdn-ak.spotifycdn.com/image/ab67616d00001e02a9da992c2ef398245027d654"],
+            @[@"Pain", @"PinkPantheress",
+              @"https://image-cdn-ak.spotifycdn.com/image/ab67616d00001e020348d174bc1253a02bcb4ca2"],
+            @[@"Hello?", @"Clairo, Rejjie Snow",
+              @"https://image-cdn-fa.spotifycdn.com/image/ab67616d00001e02b9c93163c53545df6182e7ef"],
+            @[@"Dark Thoughts", @"Lil Tecca",
+              @"https://image-cdn-ak.spotifycdn.com/image/ab67616d00001e02f9a2359739728d2af3284a8e"],
+            @[@"Stephanie", @"Nafeesisboujee",
+              @"https://image-cdn-fa.spotifycdn.com/image/ab67616d00001e023bda019c02edcbacd8b22417"],
+        ];
+    });
+    return songs;
+}
+static NSArray<NSString *> *sgSongForMod(NSDictionary *mod) {
+    NSArray *songs = sgCoverSongs();
+    return songs[sgString(mod[@"id"]).hash % songs.count];
+}
+static void sgLoadCover(UIImageView *imageView, NSString *urlString) {
+    static NSCache<NSString *, UIImage *> *cache;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ cache = [NSCache new]; });
+    imageView.accessibilityIdentifier = urlString;
+    UIImage *cached = [cache objectForKey:urlString];
+    if (cached) { imageView.image = cached; imageView.hidden = NO; return; }
+    imageView.image = nil;
+    imageView.hidden = YES;
+    NSURL *url = [NSURL URLWithString:urlString];
+    if (!url) return;
+    __weak UIImageView *weakView = imageView;
+    [[[NSURLSession sharedSession] dataTaskWithURL:url
+        completionHandler:^(NSData *data, NSURLResponse *response, NSError *error) {
+            UIImage *image = data.length ? [UIImage imageWithData:data] : nil;
+            if (!image) return;
+            [cache setObject:image forKey:urlString];
+            dispatch_async(dispatch_get_main_queue(), ^{
+                UIImageView *view = weakView;
+                if (view && [view.accessibilityIdentifier isEqualToString:urlString]) {
+                    view.image = image;
+                    view.hidden = NO;
+                }
+            });
+        }] resume];
+}
+
+// A player scene in the mod's own colors: gradient field, real cover photo, song
+// title/artist lines, progress and a play circle. Drawn from the palette, never a
+// copied screenshot.
 static UIView *sgModPreview(NSDictionary *mod, CGFloat height) {
     UIView *preview = [UIView new];
     preview.layer.cornerRadius = height > 100 ? 18 : 12;
@@ -287,14 +366,22 @@ static UIView *sgModPreview(NSDictionary *mod, CGFloat height) {
     note.tintColor = UIColor.whiteColor;
     note.contentMode = UIViewContentModeScaleAspectFit;
     [cover addSubview:note];
+    UIImageView *photo = [UIImageView new];
+    photo.tag = 6;
+    photo.contentMode = UIViewContentModeScaleAspectFill;
+    photo.clipsToBounds = YES;
+    photo.layer.cornerRadius = cover.layer.cornerRadius;
+    [cover addSubview:photo];
+    sgLoadCover(photo, sgSongForMod(mod)[2]);
     [preview addSubview:cover];
 
-    UILabel *name = sgLabel(sgString(mod[@"name"]), height > 100 ? 17 : 12,
+    NSArray<NSString *> *song = sgSongForMod(mod);
+    UILabel *name = sgLabel(song[0], height > 100 ? 17 : 12,
                             UIFontWeightBold, UIColor.whiteColor);
     name.tag = 2;
     name.lineBreakMode = NSLineBreakByTruncatingTail;
     [preview addSubview:name];
-    UILabel *by = sgLabel([NSString stringWithFormat:@"by %@", sgString(mod[@"author"])],
+    UILabel *by = sgLabel(song[1],
                           height > 100 ? 13 : 10, UIFontWeightRegular,
                           [UIColor colorWithWhite:1 alpha:0.75]);
     by.tag = 3;
@@ -342,6 +429,7 @@ static void sgLayoutPreview(UIView *preview) {
                                  coverSide, coverSide);
         cover.subviews.firstObject.frame =
             CGRectInset(cover.bounds, coverSide * 0.3, coverSide * 0.3);
+        [cover viewWithTag:6].frame = cover.bounds;
         CGFloat textX = pad + coverSide + 10;
         CGFloat textW = MAX(20, bounds.size.width - textX - pad);
         name.frame = CGRectMake(textX, bounds.size.height / 2 - 16, textW, 15);
@@ -357,6 +445,7 @@ static void sgLayoutPreview(UIView *preview) {
     coverSide = MAX(72, coverSide);
     cover.frame = CGRectMake(pad, pad, coverSide, coverSide);
     cover.subviews.firstObject.frame = CGRectInset(cover.bounds, coverSide * 0.3, coverSide * 0.3);
+    [cover viewWithTag:6].frame = cover.bounds;
     CGFloat playSide = 48;
     play.frame = CGRectMake(bounds.size.width - pad - playSide, pad, playSide, playSide);
     CGFloat textX = pad + coverSide + 16;
@@ -509,7 +598,7 @@ static CGFloat sgVisibleWidth(UIView *view) {
         [_header addSubview:_trash];
     }
     y += 52;
-    if ([_mod[@"action"] isEqualToString:@"open"]) {
+    if ([sgString(_mod[@"action"]) isEqualToString:@"open"]) {
         _openButton = sgInstallPill(NO);
         [_openButton setTitle:@"Open" forState:UIControlStateNormal];
         _openButton.frame = CGRectMake(18, y, 284, 40);
@@ -581,7 +670,7 @@ static CGFloat sgVisibleWidth(UIView *view) {
         [notes addObject:@[@"Flytify version", sgString(_mod[@"idea"])]];
     [notes addObject:@[@"On iOS", sgString(_mod[@"ios_version"])]];
     [notes addObject:@[@"Installing", sgString(_mod[@"note"])]];
-    [notes addObject:@[@"Restart", [_mod[@"needs_restart"] boolValue]
+    [notes addObject:@[@"Restart", sgBool(_mod[@"needs_restart"])
         ? @"Needs a restart to apply. You will be offered Restart now."
         : @"Applies right away, no restart needed."]];
     [notes addObject:@[@"License",
@@ -624,7 +713,7 @@ static CGFloat sgVisibleWidth(UIView *view) {
 }
 
 - (void)offerRestart {
-    if (![_mod[@"needs_restart"] boolValue] || _restartPrompted) return;
+    if (!sgBool(_mod[@"needs_restart"]) || _restartPrompted) return;
     _restartPrompted = YES;
     SGPresentRestartPrompt(self, sgString(_mod[@"name"]));
 }
@@ -654,7 +743,7 @@ static CGFloat sgVisibleWidth(UIView *view) {
 }
 
 - (void)openTapped {
-    NSString *target = _mod[@"open"];
+    NSString *target = sgString(_mod[@"open"]);
     if ([target isEqualToString:@"local"]) SGShowPage(self, SGLocalFilesPage());
     else if ([target isEqualToString:@"mods"]) SGShowPage(self, SGModsPage());
     else SGShowPage(self, SGListeningStatsPage());
@@ -826,7 +915,7 @@ static CGFloat sgVisibleWidth(UIView *view) {
     [custom removeObjectsAtIndexes:[custom indexesOfObjectsPassingTest:
         ^BOOL(id mod, NSUInteger idx, BOOL *stop) {
             return [mod isKindOfClass:NSDictionary.class]
-                && [mod[@"id"] isEqualToString:own[@"id"]];
+                && [sgString(mod[@"id"]) isEqualToString:own[@"id"]];
         }]];
     [custom insertObject:own atIndex:0];
     [store setObject:custom forKey:SGKeyModsCustom];
@@ -920,6 +1009,8 @@ static CGFloat sgVisibleWidth(UIView *view) {
     UITextField *_search;
     UIView *_tabBar;
     NSMutableSet<NSString *> *_restartPrompted;
+    BOOL _needsFullReload;
+    CGFloat _laidWidth;
 }
 
 - (instancetype)init {
@@ -961,6 +1052,7 @@ static CGFloat sgVisibleWidth(UIView *view) {
 - (void)tabTapped:(UIButton *)tab {
     _myMods = tab.tag == 1;
     _limit = 36;
+    _needsFullReload = YES;   // market header section appears/disappears
     self.title = _myMods ? @"My Mods" : @"Marketplace";
     [self buildTabBar];
     [self reload];
@@ -990,13 +1082,15 @@ static CGFloat sgVisibleWidth(UIView *view) {
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
     CGFloat width = sgVisibleWidth(self.tableView);
-    if (_header && width > 100 && _header.frame.size.width != width) {
-        _header.frame = CGRectMake(0, 0, width, 150);
-        _headerTitle.frame = CGRectMake(18, 10, width - 36, 38);
-        _search.frame = CGRectMake(18, 56, width - 36, 46);
-        _chips.frame = CGRectMake(0, 114, width, 36);
-        if (self.tableView.tableHeaderView == _header)
-            self.tableView.tableHeaderView = _header;
+    // The page can first lay out wider than the screen (Spotify's drawer/stack):
+    // cells built then keep that width and right-anchored views land off-screen.
+    // When the visible width settles/changes, rebuild the rows at the real width.
+    if (width > 100 && _laidWidth > 0 && fabs(width - _laidWidth) > 1
+        && !_search.isFirstResponder) {
+        _laidWidth = width;
+        [self.tableView reloadData];
+    } else if (width > 100) {
+        _laidWidth = width;
     }
     UIEdgeInsets inset = self.tableView.contentInset;
     if (inset.bottom != [self tabBarHeight] + 16) {
@@ -1017,7 +1111,7 @@ static CGFloat sgVisibleWidth(UIView *view) {
         if (![mod isKindOfClass:NSDictionary.class] || !sgModID(mod)) continue;
         if (_myMods && !sgModInstalled(mod[@"id"])) continue;
         if (!_myMods && _type && ![sgString(mod[@"type"]) isEqualToString:_type]) continue;
-        if (_query.length
+        if (!_myMods && _query.length
             && [sgString(mod[@"name"]) rangeOfString:_query
                                    options:NSCaseInsensitiveSearch].location == NSNotFound
             && [sgString(mod[@"author"]) rangeOfString:_query
@@ -1027,7 +1121,15 @@ static CGFloat sgVisibleWidth(UIView *view) {
     }
     _shown = shown;
     [self buildChips];
-    [self.tableView reloadData];
+    // Reloading section 0 would tear down the search field mid-typing; the
+    // market header only changes on a tab switch, which sets _needsFullReload.
+    if (_needsFullReload) {
+        _needsFullReload = NO;
+        [self.tableView reloadData];
+    } else if (self.isViewLoaded && self.tableView.numberOfSections == 4) {
+        [self.tableView reloadSections:[NSIndexSet indexSetWithIndexesInRange:NSMakeRange(1, 3)]
+                      withRowAnimation:UITableViewRowAnimationNone];
+    }
 }
 
 - (void)buildChips {
@@ -1098,7 +1200,8 @@ static CGFloat sgVisibleWidth(UIView *view) {
     _chips = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 114, 320, 36)];
     _chips.showsHorizontalScrollIndicator = NO;
     [header addSubview:_chips];
-    self.tableView.tableHeaderView = header;
+    // No tableHeaderView: it rendered as empty black over the feed on device.
+    // The market header is section 0, a normal row like the cards under it.
     _tabBar = [UIView new];
     // Opaque, so cards scroll under it cleanly instead of showing through.
     _tabBar.backgroundColor = UIColor.blackColor;
@@ -1128,11 +1231,12 @@ static CGFloat sgVisibleWidth(UIView *view) {
     [self reload];
 }
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 3; }
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 4; }
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (section == 0) return 1;                    // section label / My Mods summary
-    if (section == 1) {
+    if (section == 0) return _myMods ? 0 : 1;      // market header: title/search/chips
+    if (section == 1) return 1;                    // section label / My Mods summary
+    if (section == 2) {
         if (_myMods) return MAX(1, (NSInteger)_shown.count);
         return MAX(1, MIN(_limit, (NSInteger)_shown.count));
     }
@@ -1140,8 +1244,9 @@ static CGFloat sgVisibleWidth(UIView *view) {
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
-    if (indexPath.section == 0) return _myMods ? 108 : 52;
-    if (indexPath.section == 2) return 56;
+    if (indexPath.section == 0) return 150;
+    if (indexPath.section == 1) return _myMods ? 108 : 52;
+    if (indexPath.section == 3) return 56;
     if (!_shown.count) return 120;
     if (_myMods) return 76;
     BOOL hero = indexPath.row == 0 && !_type && !_query.length;
@@ -1161,8 +1266,9 @@ static CGFloat sgVisibleWidth(UIView *view) {
 - (UITableViewCell *)tableView:(UITableView *)tableView
          cellForRowAtIndexPath:(NSIndexPath *)indexPath {
     CGFloat width = sgVisibleWidth(tableView);
-    if (indexPath.section == 0) return [self headerCell:width];
-    if (indexPath.section == 2) return [self footerCell:width row:indexPath.row];
+    if (indexPath.section == 0) return [self marketHeaderCell:width];
+    if (indexPath.section == 1) return [self headerCell:width];
+    if (indexPath.section == 3) return [self footerCell:width row:indexPath.row];
     if (!_shown.count) return [self emptyCell:width];
     if (indexPath.row < 0 || indexPath.row >= (NSInteger)_shown.count)
         return [self blankCell:@"blank"];
@@ -1171,13 +1277,29 @@ static CGFloat sgVisibleWidth(UIView *view) {
                    : [self cardCell:mod width:width index:indexPath.row];
 }
 
+- (UITableViewCell *)marketHeaderCell:(CGFloat)width {
+    UITableViewCell *cell = [self.tableView dequeueReusableCellWithIdentifier:@"markethead"];
+    if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault
+                                              reuseIdentifier:@"markethead"];
+    cell.backgroundColor = UIColor.blackColor;
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    if (_header.superview != cell.contentView) {
+        for (UIView *view in cell.contentView.subviews.copy) [view removeFromSuperview];
+        [cell.contentView addSubview:_header];
+    }
+    _header.frame = CGRectMake(0, 0, width, 150);
+    _headerTitle.frame = CGRectMake(18, 10, width - 36, 38);
+    _search.frame = CGRectMake(18, 56, width - 36, 46);
+    _chips.frame = CGRectMake(0, 114, width, 36);
+    return cell;
+}
+
 - (UITableViewCell *)headerCell:(CGFloat)width {
     UITableViewCell *cell = [self blankCell:@"head"];
     if (_myMods) {
         UIView *card = [[UIView alloc] initWithFrame:CGRectMake(18, 8, width - 36, 92)];
         card.backgroundColor = sgMarketCard();
         card.layer.cornerRadius = 18;
-        card.autoresizingMask = UIViewAutoresizingFlexibleWidth;
         NSInteger installed = 0, on = 0;
         for (NSDictionary *mod in _mods)
             if (sgModInstalled(mod[@"id"])) {
@@ -1200,7 +1322,6 @@ static CGFloat sgVisibleWidth(UIView *view) {
         UIButton *update = sgInstallPill(NO);
         [update setTitle:@"Update all" forState:UIControlStateNormal];
         update.frame = CGRectMake(width - 36 - 104, 28, 92, 36);
-        update.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
         [update addTarget:self action:@selector(updateAllTapped)
          forControlEvents:UIControlEventTouchUpInside];
         [card addSubview:update];
@@ -1220,7 +1341,6 @@ static CGFloat sgVisibleWidth(UIView *view) {
         15, UIFontWeightMedium, sgMarketFaint());
     count.frame = CGRectMake(width - 118, 22, 100, 22);
     count.textAlignment = NSTextAlignmentRight;
-    count.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
     [cell.contentView addSubview:count];
     return cell;
 }
@@ -1232,22 +1352,24 @@ static CGFloat sgVisibleWidth(UIView *view) {
     CGFloat previewY = hero ? 0 : 0;
     UIView *preview = sgModPreview(mod, 250);
     preview.frame = CGRectMake(18, previewY, width - 36, 250);
-    preview.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [cell.contentView addSubview:preview];
     sgLayoutPreview(preview);
     CGFloat metaY = 250 + (hero ? 14 : 10);
+    UIButton *install = sgInstallPill(sgModInstalled(mod[@"id"]));
+    install.accessibilityIdentifier = sgModID(mod);
+    CGFloat pillW = MAX(92, [install.titleLabel.text
+        sizeWithAttributes:@{NSFontAttributeName: install.titleLabel.font}].width + 36);
+    CGFloat pillX = width - 18 - pillW;   // trailing edge inside the cell, always
+    install.frame = CGRectMake(pillX, metaY + 4, pillW, 36);
     UILabel *name = sgLabel(sgString(mod[@"name"]), 18, UIFontWeightBold, UIColor.whiteColor);
-    name.frame = CGRectMake(20, metaY, width - 150, 24);
+    name.frame = CGRectMake(20, metaY, MAX(40, pillX - 28), 24);
     name.lineBreakMode = NSLineBreakByTruncatingTail;
     [cell.contentView addSubview:name];
     UILabel *by = sgLabel([NSString stringWithFormat:@"by %@", sgString(mod[@"author"])],
                           13, UIFontWeightRegular, sgMarketDim());
-    by.frame = CGRectMake(20, metaY + 25, width - 150, 18);
+    by.frame = CGRectMake(20, metaY + 25, MAX(40, pillX - 28), 18);
+    by.lineBreakMode = NSLineBreakByTruncatingTail;
     [cell.contentView addSubview:by];
-    UIButton *install = sgInstallPill(sgModInstalled(mod[@"id"]));
-    install.accessibilityIdentifier = sgModID(mod);
-    install.frame = CGRectMake(width - 118, metaY + 4, 100, 36);
-    install.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
     [install addTarget:self action:@selector(installTapped:)
       forControlEvents:UIControlEventTouchUpInside];
     [cell.contentView addSubview:install];
@@ -1283,7 +1405,6 @@ static CGFloat sgVisibleWidth(UIView *view) {
     toggle.onTintColor = sgMarketPink();
     toggle.accessibilityIdentifier = sgModID(mod);
     toggle.frame = CGRectMake(width - 18 - 51, 22, 51, 31);
-    toggle.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
     [toggle addTarget:self action:@selector(toggleChanged:)
      forControlEvents:UIControlEventValueChanged];
     [cell.contentView addSubview:toggle];
@@ -1315,7 +1436,6 @@ static CGFloat sgVisibleWidth(UIView *view) {
             UIButton *create = sgInstallPill(NO);
             [create setTitle:@"Create a mod" forState:UIControlStateNormal];
             create.frame = CGRectMake(18, 8, width - 36, 40);
-            create.autoresizingMask = UIViewAutoresizingFlexibleWidth;
             [create addTarget:self action:@selector(createTapped)
              forControlEvents:UIControlEventTouchUpInside];
             [cell.contentView addSubview:create];
@@ -1349,7 +1469,7 @@ static CGFloat sgVisibleWidth(UIView *view) {
 }
 
 - (void)offerRestartFor:(NSDictionary *)mod {
-    if (![mod[@"needs_restart"] boolValue] || !sgModID(mod)
+    if (!sgBool(mod[@"needs_restart"]) || !sgModID(mod)
         || [_restartPrompted containsObject:mod[@"id"]]) return;
     [_restartPrompted addObject:mod[@"id"]];
     SGPresentRestartPrompt(self, sgString(mod[@"name"]));
@@ -1401,10 +1521,12 @@ static CGFloat sgVisibleWidth(UIView *view) {
 - (void)emptyTapped {
     if (_myMods) {
         _myMods = NO;
+        _needsFullReload = YES;
         [self buildTabBar];
     } else {
         _type = nil;
         _query = @"";
+        _search.text = @"";
     }
     _limit = 36;
     [self reload];
@@ -1427,7 +1549,7 @@ static CGFloat sgVisibleWidth(UIView *view) {
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section != 1 || indexPath.row < 0
+    if (indexPath.section != 2 || indexPath.row < 0
         || indexPath.row >= (NSInteger)_shown.count) return;
     SGShowPage(self, [[SGModDetailPage alloc]
         initWithMod:_shown[(NSUInteger)indexPath.row]]);
