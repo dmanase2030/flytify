@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>PremiumSpoofer</key>
+    <dict>
+        <key>Type</key><string>PSGroupSpecifier</string>
+        <key>Title</key><string>PremiumSpoofer</string>
+        <key>Footer</key><string>Toggle the spoofer on or off.</string>
+        <key>PreferenceSpecifiers</key>
+        <array>
+            <dict>
+                <key>Type</key><string>PSToggleSwitch</string>
+                <key>Title</key><string>Enable PremiumSpoofer</string>
+                <key>Key</key><string>premiumSpooferEnabled</string>
+                <key>DefaultValue</key><true/>
+            </dict>
+        </array>
+    </dict>
+</plist>
