@@ -51,6 +51,20 @@ static Method sgOwnMethod(Class cls, SEL sel) {
     return found;
 }
 
+// Replace or add sel on cls, keeping the implementation cls resolved before the change.
+static BOOL sgReplaceOnClass(Class cls, SEL sel, IMP replacement) {
+    if (!cls) return NO;
+    Method existing = class_getInstanceMethod(cls, sel);
+    if (!existing) return NO;
+    Method own = sgOwnMethod(cls, sel);
+    if (own && sgAlreadyHooked(own)) return YES;
+    IMP original = class_getMethodImplementation(cls, sel);
+    class_replaceMethod(cls, sel, replacement, method_getTypeEncoding(existing));
+    Method installed = sgOwnMethod(cls, sel);
+    if (installed) sgRemember(installed, original);
+    return YES;
+}
+
 #pragma mark - ad URL classification
 
 static BOOL sgHas(NSString *text, NSString *needle) {
@@ -70,10 +84,6 @@ static BOOL sgIsEsperantoAd(NSString *path) {
     return [tokens firstMatchInString:route options:0 range:NSMakeRange(0, route.length)] != nil;
 }
 
-BOOL AdBlocker_shouldBlockURL(NSURL *url) {
-    return g_bAdBlockerEnabled && sgIsAdURL(url);
-}
-
 static BOOL sgIsAdURL(NSURL *url) {
     if (!url) return NO;
     NSString *path = url.path.lowercaseString ?: @"";
@@ -88,11 +98,12 @@ static BOOL sgIsAdURL(NSURL *url) {
             @"/display-ad/", @"/fullbleed/", @"/leaderboard/", @"/ad-card/", @"/sponsored-content/",
             @"/sponsored-ad/", @"/native-ad/", @"/sponsored-shelf/", @"/sponsored-row/", @"/ad-shelf/",
             @"/ad-row/", @"/sponsored-item/", @"/ad-item/", @"/merchandising/", @"/upgrade-component/",
-            @"/marketing/", @"/home-ads/", @"/search-ads/",
+            @"/marketing/", @"/home-ads/", @"/search-ads/", @"/ad-break/", @"/adbreak/", @"/advert/",
+            @"/ads", @"/ad-logic", @"/adservice/", @"/ad_service/",
         ];
-    };
+    });
     for (NSString *fragment in paths) {
-        if ([path containsString:fragment]) return YES;
+        if (sgHas(path, fragment)) return YES;
     }
     if (sgIsEsperantoAd(path)) return YES;
     NSString *host = url.host.lowercaseString ?: @"";
@@ -105,6 +116,10 @@ static BOOL sgIsAdURL(NSURL *url) {
     if (sgHas(query, @"ad_slot=") || sgHas(query, @"adslot=") || sgHas(query, @"ad_break=") ||
         sgHas(query, @"ad_format=") || sgHas(query, @"adformat=")) return YES;
     return NO;
+}
+
+BOOL AdBlocker_shouldBlockURL(NSURL *url) {
+    return g_bAdBlockerEnabled && sgIsAdURL(url);
 }
 
 #pragma mark - network hooks
@@ -140,7 +155,8 @@ static void sgHookDelegateResponse(NSString *className) {
     if (type[0] != 'v') return;
     __block IMP original = NULL;
     IMP replacement = imp_implementationWithBlock(^(id self, NSURLSession *session, NSURLSessionDataTask *task,
-                                                    NSURLResponse *response, void (^completionHandler)(NSURLSessionResponseDisposition)) {
+                                                    NSURLResponse *response,
+                                                    void (^completionHandler)(NSURLSessionResponseDisposition)) {
         NSURL *url = task.currentRequest.URL ?: task.originalRequest.URL;
         if (sgIsAdURL(url)) {
             g_adBlockerStopped++;
@@ -189,7 +205,7 @@ static NSArray<NSString *> *sgTokens(NSString *name) {
             [words addObject:current.lowercaseString];
             [current setString:@""];
         }
-        [current appendFormat:@\"%C\", c];
+        [current appendFormat:@"%C", c];
         previous = c;
     }
     if (current.length) [words addObject:current.lowercaseString];
@@ -202,19 +218,23 @@ static BOOL sgIsAdWord(NSString *word) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
         exact = [NSSet setWithArray:@[
-            @\"ad\", @\"ads\", @\"advert\", @\"adverts\", @\"advertisement\", @\"advertisements\", @\"advertising\",
-            @\"advertiser\", @\"adservice\", @\"adservices\", @\"adimpl\", @\"adsimpl\", @\"adplatform\", @\"adsplatform\",
-            @\"adloader\", @\"adloading\", @\"adplayer\", @\"adview\", @\"adcell\", @\"adcard\", @\"adbanner\",
-            @\"bannerad\", @\"nativead\", @\"nativeads\", @\"sponsored\", @\"sponsor\", @\"sponsorship\", @\"promoted\",
-            @\"promotion\", @\"promotions\", @\"campaign\", @\"campaigns\", @\"billboard\", @\"interstitial\",
-            @\"preroll\", @\"midroll\", @\"postroll\", @\"leavebehind\", @\"upsell\", @\"upsells\", @\"upsellservice\",
-            @\"upsellimpl\", @\"paywall\", @\"adsense\", @\"adtech\", @\"adblock\", @\"adblocker\",
+            @"ad", @"ads", @"advert", @"adverts", @"advertisement", @"advertisements", @"advertising",
+            @"advertiser", @"adservice", @"adservices", @"adimpl", @"adsimpl", @"adplatform", @"adsplatform",
+            @"adloader", @"adloading", @"adplayer", @"adview", @"adcell", @"adcard", @"adbanner",
+            @"bannerad", @"nativead", @"nativeads", @"sponsored", @"sponsor", @"sponsorship", @"promoted",
+            @"promotion", @"promotions", @"campaign", @"campaigns", @"billboard", @"interstitial",
+            @"preroll", @"midroll", @"postroll", @"leavebehind", @"upsell", @"upsells", @"upsellservice",
+            @"upsellimpl", @"paywall", @"adsense", @"adtech", @"adblock", @"adblocker", @"adsserviceimpl",
+            @"adsservice", @"adsplatform", @"adsimpl", @"adsbase", @"adsbaseimpl", @"adsbasecimpl",
+            @"adsinstrumentation", @"adselement", @"rewardedad", @"adonappopen",
+            @"embeddedad", @"embeddedads", @"sponsoredcontext", @"sponsoredplaylist", @"nativeads",
+            @"adsembedded", @"adssponsored", @"adsstandalone", @"adsnowplaying", @"adsrewaded",
         ]];
-        roots = @[@\"advert\", @\"sponsor\", @\"upsell\", @\"campaign\", @\"interstitial\", @\"billboard\",
-                  @\"preroll\", @\"midroll\", @\"postroll\", @\"leavebehind\", @\"paywall\", @\"adservice\",
-                  @\"adplatform\", @\"adimpl\", @\"adsimpl\", @\"adsbase\", @\"adsembedded\", @\"adsstandalone\",
-                  @\"adsnowplaying\", @\"adsplatform\", @\"adsonappopen\", @\"rewardedad\", @\"audioad\",
-                  @\"embeddedad\", @\"embeddedcta\", @\"nativead\", @\"adcontroller\", @\"adelement\", @\"dsaimpl\"];
+        roots = @[@"advert", @"sponsor", @"upsell", @"campaign", @"interstitial", @"billboard",
+                  @"preroll", @"midroll", @"postroll", @"leavebehind", @"paywall", @"adservice",
+                  @"adplatform", @"adimpl", @"adsimpl", @"adsbase", @"adsembedded", @"adsstandalone",
+                  @"adsnowplaying", @"adsplatform", @"adsonappopen", @"rewardedad", @"audioad",
+                  @"embeddedad", @"embeddedcta", @"nativead", @"adcontroller", @"adelement", @"dsaimpl"];
     });
     if (!word.length) return NO;
     if ([exact containsObject:word]) return YES;
@@ -274,7 +294,7 @@ static NSString *const kAdViewNames[] = {
 static void sgSilenceServiceClass(NSString *name) {
     Class cls = NSClassFromString(name);
     if (!cls) return;
-    SEL sel = sel_registerName(\"load\");
+    SEL sel = sel_registerName("load");
     Method existing = class_getInstanceMethod(cls, sel);
     if (!existing || method_getNumberOfArguments(existing) != 2) return;
     char type[16];
@@ -367,9 +387,9 @@ static BOOL sgTextSells(NSString *text) {
     static NSArray<NSString *> *words;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        words = @[@\"premium\", @\"upgrade\", @\"subscribe\", @\"subscription\", @\"upsell\", @\"paywall\",
-                  @\"ad-free\", @\"ad free\", @\"free account\", @\"unlimited skips\", @\"start premium\",
-                  @\"get premium\", @\"try free\", @\"listening without limits\", @\"free tier\"];
+        words = @[@"premium", @"upgrade", @"subscribe", @"subscription", @"upsell", @"paywall",
+                  @"ad-free", @"ad free", @"free account", @"unlimited skips", @"start premium",
+                  @"get premium", @"try free", @"listening without limits", @"free tier"];
     });
     for (NSString *word in words) {
         if ([lower containsString:word]) return YES;
@@ -378,18 +398,17 @@ static BOOL sgTextSells(NSString *text) {
 }
 
 static void sgInstallPopupGuard(void) {
-    for (NSString *className in @[@\"SPTEncorePopUpPresenter\"]) {
+    for (NSString *className in @[@"SPTEncorePopUpPresenter"]) {
         Class cls = NSClassFromString(className);
         if (!cls) continue;
-        SEL sel = sel_registerName(\"presentPopUp:\");
+        SEL sel = sel_registerName("presentPopUp:");
         Method method = class_getInstanceMethod(cls, sel);
         if (!method || sgAlreadyHooked(method) || method_getNumberOfArguments(method) != 3) continue;
         IMP original = method_getImplementation(method);
         IMP hook = imp_implementationWithBlock(^(id self, id popUp) {
-            id model = sgReadValue(popUp, @\"model\") ?: popUp;
-            NSString *title = sgReadValue(model, @\"title\") ?: sgReadValue(model, @\"dialogTitle\");
-            NSString *body = sgReadValue(model, @\"descriptionText\") ?: sgReadValue(model, @\"body\");
-            if (!body) body = sgReadValue(model, @\"subtitle\");
+            id model = sgReadValue(popUp, @"model") ?: popUp;
+            NSString *title = sgReadValue(model, @"title") ?: sgReadValue(model, @"dialogTitle");
+            NSString *body = sgReadValue(model, @"descriptionText") ?: sgReadValue(model, @"body") ?: sgReadValue(model, @"subtitle");
             if (sgTextSells(title) || sgTextSells(body)) {
                 g_adBlockerStopped++;
                 return;
@@ -421,7 +440,8 @@ void AdBlocker_init(void) {
     sgInstallHeuristicAdHooks();
     sgInstallPresentationGuard();
     sgInstallPopupGuard();
-    SGLog(@\"AdBlocker: active (%d hook methods)\", g_adBlockerHooks);
+
+    SGLog(@"AdBlocker: active (%d hook methods)", g_adBlockerHooks);
 }
 
 void AdBlocker_cleanup(void) {
@@ -439,9 +459,10 @@ void AdBlocker_resetCounters(void) { g_adBlockerStopped = 0; }
 __attribute__((constructor))
 static void AdBlocker_auto_init(void) {
     NSUserDefaults *defaults = [NSUserDefaults standardUserDefaults];
-    id enabled = [defaults objectForKey:@\"adBlockerEnabled\"];
+    id enabled = [defaults objectForKey:@"adBlockerEnabled"];
     if (enabled && ![enabled boolValue]) return;
     AdBlocker_init();
+    // Swift ad services register lazily; rescan shortly after launch and again a little later.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)),
                    dispatch_get_main_queue(), ^{
         if (!g_bAdBlockerEnabled) return;
@@ -455,5 +476,5 @@ static void AdBlocker_auto_init(void) {
         if (!g_bAdBlockerEnabled) return;
         sgInstallKnownClasses();
         sgInstallHeuristicAdHooks();
-    }
-)},
+    });
+}
