@@ -46,7 +46,7 @@
 #import "Pages.h"
 
 static const CGFloat kRowHeight = 56;
-static char kRowKey, kInsetKey, kPlanRowKey, kPlanStateKey, kExtraKey;
+static char kRowKey, kInsetKey, kPlanRowKey, kPlanStateKey, kExtraKey, kMarketRowKey;
 static char kPlanFirstKey, kPlanAnchorKey, kPlanRetryKey;
 static char kPlanScanKey, kPlanGenKey, kPlanPendingKey;
 static BOOL sg_inDrawerLayout;
@@ -960,6 +960,10 @@ static UIViewController *modSettingsPage(void) {
 // drawn like the drawer's own rows: no chevron, icon and title 4pt further in.
 @interface SGModSettingsRow : UIControl
 @property (nonatomic) BOOL drawer;
+// The Marketplace row under Mod Settings in the drawer: same row, bag icon, opens
+// the Mod tab Marketplace directly.
+@property (nonatomic, readonly) BOOL marketplace;
+- (instancetype)initWithMarketplace:(BOOL)marketplace;
 @end
 
 @implementation SGModSettingsRow {
@@ -969,10 +973,16 @@ static UIViewController *modSettingsPage(void) {
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
-    if (!(self = [super initWithFrame:frame])) return nil;
-    _icon = SGSymbolView(@"slider.horizontal.3", 20, UIImageSymbolWeightRegular, 24);
+    return [self initWithMarketplace:NO];
+}
+
+- (instancetype)initWithMarketplace:(BOOL)marketplace {
+    if (!(self = [super initWithFrame:CGRectZero])) return nil;
+    _marketplace = marketplace;
+    _icon = SGSymbolView(marketplace ? @"bag" : @"slider.horizontal.3", 20,
+                         UIImageSymbolWeightRegular, 24);
     _title = [UILabel new];
-    _title.text = @"Mod Settings";
+    _title.text = marketplace ? @"Marketplace" : @"Mod Settings";
     _title.textColor = UIColor.whiteColor;
     _chevron = SGSymbolView(@"chevron.right", 11, UIImageSymbolWeightSemibold, 12);
     for (UIView *v in @[_icon, _title, _chevron]) [self addSubview:v];
@@ -1011,13 +1021,16 @@ static UINavigationController *navigationIn(UIViewController *page) {
     for (UIResponder *r = self; r && !owner; r = r.nextResponder) {
         if ([r isKindOfClass:UIViewController.class]) owner = (UIViewController *)r;
     }
+    if (!owner) owner = SGTopController();
+    if (!owner) return;
+    UIViewController *page = self.marketplace ? SGModsPage() : modSettingsPage();
     UIViewController *presenting = self.drawer ? owner.presentingViewController : nil;
     if (!presenting) {
-        SGShowPage(owner, modSettingsPage());
+        SGShowPage(owner, page);
         return;
     }
     [presenting dismissViewControllerAnimated:YES completion:^{
-        SGShowPage(navigationIn(presenting).topViewController ?: presenting, modSettingsPage());
+        SGShowPage(navigationIn(presenting).topViewController ?: presenting, page);
     }];
 }
 
@@ -1301,8 +1314,9 @@ static void resetPlanShift(UICollectionView *list) {
 // Spotify resets them, and taken back when Spotify's own plan row turns up and ours goes.
 static void placeRows(UICollectionView *list) {
     SGModSettingsRow *row = objc_getAssociatedObject(list, &kRowKey);
+    SGModSettingsRow *market = objc_getAssociatedObject(list, &kMarketRowKey);
     SGPlanRow *plan = objc_getAssociatedObject(list, &kPlanRowKey);
-    if (!row && !plan) {
+    if (!row && !plan && !market) {
         resetPlanShift(list);
         return;
     }
@@ -1317,9 +1331,19 @@ static void placeRows(UICollectionView *list) {
         SGAdoptFonts(list, row);
         BOOL hidden = !drawer && bottom <= 0;
         if (row.hidden != hidden) row.hidden = hidden;
-        CGRect frame = CGRectMake(0, drawer ? -(plan && !anchored ? 2 : 1) * kRowHeight : bottom,
+        // Drawer order from the top: Mod Settings, Marketplace under it, then the
+        // plan row where Spotify shows none of its own, then the profile card.
+        CGFloat rowsAbove = (market ? 2 : 1) + (plan && !anchored ? 1 : 0);
+        CGRect frame = CGRectMake(0, drawer ? -rowsAbove * kRowHeight : bottom,
                                   width, kRowHeight);
         if (!CGRectEqualToRect(row.frame, frame)) row.frame = frame;
+    }
+    if (market && drawer) {
+        SGAdoptFonts(list, market);
+        market.hidden = NO;
+        CGFloat rowsAbove = 1 + (plan && !anchored ? 1 : 0);
+        CGRect frame = CGRectMake(0, -rowsAbove * kRowHeight, width, kRowHeight);
+        if (!CGRectEqualToRect(market.frame, frame)) market.frame = frame;
     }
     if (plan) {
         SGAdoptFonts(list, plan);
@@ -1341,7 +1365,8 @@ static void placeRows(UICollectionView *list) {
         resetPlanShift(list);
     }
 
-    CGFloat top = (drawer && row ? kRowHeight : 0) + (plan && !anchored ? kRowHeight : 0);
+    CGFloat top = (drawer && row ? kRowHeight : 0) + (drawer && market ? kRowHeight : 0)
+        + (plan && !anchored ? kRowHeight : 0);
     CGFloat below = (!drawer && row ? kRowHeight : 0) + (anchored && plan ? kRowHeight : 0);
     // Inset accounting by delta, never by re-adding: during the drawer animation
     // Spotify adjusts contentInset on layout passes of its own, and the old code
@@ -1592,6 +1617,13 @@ static void attachDrawerRow(UICollectionView *list, UIView *root) {
         objc_setAssociatedObject(list, &kRowKey, row, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (row.superview != list) [list addSubview:row];
+    SGModSettingsRow *market = objc_getAssociatedObject(list, &kMarketRowKey);
+    if (!market) {
+        market = [[SGModSettingsRow alloc] initWithMarketplace:YES];
+        market.drawer = YES;
+        objc_setAssociatedObject(list, &kMarketRowKey, market, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    if (market.superview != list) [list addSubview:market];
     if (scan) syncPlanRow(list, YES, root ?: list);
 }
 
@@ -1656,6 +1688,8 @@ static void attachDrawerRow(UICollectionView *list, UIView *root) {
     SGModSettingsRow *row = objc_getAssociatedObject(self, &kRowKey);
     if (!row) return;
     if (row.superview != self) [self addSubview:row];
+    SGModSettingsRow *market = objc_getAssociatedObject(self, &kMarketRowKey);
+    if (market && market.superview != self) [self addSubview:market];
     if (!row.drawer) syncPlanRow(self, NO, self);
     placeRows(self);
     } @finally {

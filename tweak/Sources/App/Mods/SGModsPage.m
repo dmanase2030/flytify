@@ -21,6 +21,17 @@
 
 #pragma mark - state
 
+// Catalog and stored values are only ever read through these: a missing or wrong-typed
+// field (an old stored custom mod, a null in the catalog) must read as empty, never
+// crash the page on open.
+static NSString *sgString(id value) {
+    return [value isKindOfClass:NSString.class] ? value : @"";
+}
+static NSString *sgModID(NSDictionary *mod) {
+    NSString *modID = sgString(mod[@"id"]);
+    return modID.length ? modID : nil;
+}
+
 static NSMutableArray<NSString *> *sgModIDs(NSString *key) {
     id stored = [NSUserDefaults.standardUserDefaults objectForKey:key];
     return [stored isKindOfClass:NSArray.class] ? [stored mutableCopy] : [NSMutableArray array];
@@ -28,8 +39,12 @@ static NSMutableArray<NSString *> *sgModIDs(NSString *key) {
 static void sgSaveIDs(NSString *key, NSArray<NSString *> *ids) {
     [NSUserDefaults.standardUserDefaults setObject:ids forKey:key];
 }
-static BOOL sgModInstalled(NSString *modID) { return [sgModIDs(SGKeyModsInstalled) containsObject:modID]; }
-static BOOL sgModEnabled(NSString *modID) { return [sgModIDs(SGKeyModsEnabled) containsObject:modID]; }
+static BOOL sgModInstalled(NSString *modID) {
+    return modID.length && [sgModIDs(SGKeyModsInstalled) containsObject:modID];
+}
+static BOOL sgModEnabled(NSString *modID) {
+    return modID.length && [sgModIDs(SGKeyModsEnabled) containsObject:modID];
+}
 
 // Mods the user made in Create, stored as dictionaries and shaped like catalog entries.
 static NSArray<NSDictionary *> *sgCustomMods(void) {
@@ -38,26 +53,33 @@ static NSArray<NSDictionary *> *sgCustomMods(void) {
     NSMutableArray<NSDictionary *> *mods = [NSMutableArray array];
     for (NSDictionary *own in stored) {
         if (![own isKindOfClass:NSDictionary.class]) continue;
-        NSInteger accent = [own[@"accent"] integerValue];
+        NSInteger accent = [own[@"accent"] isKindOfClass:NSNumber.class]
+            ? [own[@"accent"] integerValue] : 0xFF7AB8;
+        id radius = [own[@"radius"] isKindOfClass:NSNumber.class] ? own[@"radius"] : @16;
+        id font = [own[@"font"] isKindOfClass:NSNumber.class] ? own[@"font"] : @-1;
         NSMutableArray<NSDictionary *> *settings = [NSMutableArray arrayWithArray:@[
             @{@"k": @"spotifyglass.redesign.accent", @"v": @(accent)},
             @{@"k": @"spotifyglass.accent", @"v": @(accent)},
             @{@"k": @"spotifyglass.redesign.theme.background", @"v": @0},
-            @{@"k": @"spotifyglass.redesign.cornerRadius", @"v": own[@"radius"] ?: @16},
-            @{@"k": @"spotifyglass.redesign.theme.name", @"v": own[@"name"] ?: @"My mod"},
+            @{@"k": @"spotifyglass.redesign.cornerRadius", @"v": radius},
+            @{@"k": @"spotifyglass.redesign.theme.name",
+              @"v": sgString(own[@"name"]).length ? own[@"name"] : @"My mod"},
         ]];
-        if ([own[@"font"] integerValue] >= 0)
-            [settings addObject:@{@"k": @"spotifyglass.font", @"v": own[@"font"]}];
+        if ([font integerValue] >= 0)
+            [settings addObject:@{@"k": @"spotifyglass.font", @"v": font}];
         [mods addObject:@{
-            @"id": own[@"id"] ?: @"", @"name": own[@"name"] ?: @"My mod", @"author": @"You",
-            @"type": own[@"type"] ?: @"Theme", @"url": @"", @"license": @"Yours",
+            @"id": sgString(own[@"id"]),
+            @"name": sgString(own[@"name"]).length ? own[@"name"] : @"My mod",
+            @"author": @"You",
+            @"type": sgString(own[@"type"]).length ? own[@"type"] : @"Theme",
+            @"url": @"", @"license": @"Yours",
             @"desc": @"Made in Flytify Create.", @"idea": @"", @"ios": @"Supported",
             @"ios_version": @"iOS version: your accent, corner radius and font, applied through Appearance.",
             @"colors": @[@"#121212", [NSString stringWithFormat:@"#%06lX", (long)accent]],
             @"action": @"theme", @"settings": settings, @"needs_restart": @YES,
             @"note": @"Applies your accent, corner radius and font through Flytify Appearance.",
-            @"custom": @YES, @"accent": @(accent), @"radius": own[@"radius"] ?: @16,
-            @"font": own[@"font"] ?: @-1,
+            @"custom": @YES, @"accent": @(accent), @"radius": radius,
+            @"font": font,
         }];
     }
     return mods;
@@ -98,24 +120,35 @@ static id sgClampedSettingValue(NSString *key, id value) {
 // disabling or uninstalling puts back exactly what was there before.
 static void sgApplyMod(NSDictionary *mod, BOOL on) {
     NSArray<NSDictionary *> *settings = mod[@"settings"];
-    if (!settings.count) return;
+    NSString *modID = sgModID(mod);
+    if (![settings isKindOfClass:NSArray.class] || !settings.count || !modID) return;
     NSUserDefaults *store = NSUserDefaults.standardUserDefaults;
-    NSMutableDictionary *snapshots = [[store objectForKey:SGKeyModsSnapshot] mutableCopy]
-        ?: [NSMutableDictionary dictionary];
-    NSString *modID = mod[@"id"];
+    id storedSnapshots = [store objectForKey:SGKeyModsSnapshot];
+    NSMutableDictionary *snapshots = [storedSnapshots isKindOfClass:NSDictionary.class]
+        ? [storedSnapshots mutableCopy] : [NSMutableDictionary dictionary];
     if (on) {
         if (!snapshots[modID]) {
             NSMutableDictionary *before = [NSMutableDictionary dictionary];
-            for (NSDictionary *setting in settings)
+            for (NSDictionary *setting in settings) {
+                if (![setting isKindOfClass:NSDictionary.class]
+                    || !sgString(setting[@"k"]).length) continue;
                 before[setting[@"k"]] = [store objectForKey:setting[@"k"]] ?: NSNull.null;
+            }
             snapshots[modID] = before;
             [store setObject:snapshots forKey:SGKeyModsSnapshot];
         }
-        for (NSDictionary *setting in settings)
-            [store setObject:sgClampedSettingValue(setting[@"k"], setting[@"v"]) forKey:setting[@"k"]];
-    } else {
-        NSDictionary *before = snapshots[modID];
         for (NSDictionary *setting in settings) {
+            if (![setting isKindOfClass:NSDictionary.class]
+                || !sgString(setting[@"k"]).length || !setting[@"v"]) continue;
+            [store setObject:sgClampedSettingValue(setting[@"k"], setting[@"v"])
+                      forKey:setting[@"k"]];
+        }
+    } else {
+        NSDictionary *before = [snapshots[modID] isKindOfClass:NSDictionary.class]
+            ? snapshots[modID] : nil;
+        for (NSDictionary *setting in settings) {
+            if (![setting isKindOfClass:NSDictionary.class]
+                || !sgString(setting[@"k"]).length) continue;
             id old = before[setting[@"k"]];
             if (old && old != NSNull.null) [store setObject:old forKey:setting[@"k"]];
             else [store removeObjectForKey:setting[@"k"]];
@@ -124,25 +157,31 @@ static void sgApplyMod(NSDictionary *mod, BOOL on) {
 }
 
 static void sgInstallMod(NSDictionary *mod) {
+    NSString *modID = sgModID(mod);
+    if (!modID) return;
     NSMutableArray<NSString *> *installed = sgModIDs(SGKeyModsInstalled);
-    if (![installed containsObject:mod[@"id"]]) [installed addObject:mod[@"id"]];
+    if (![installed containsObject:modID]) [installed addObject:modID];
     sgSaveIDs(SGKeyModsInstalled, installed);
     NSMutableArray<NSString *> *enabled = sgModIDs(SGKeyModsEnabled);
-    if (![enabled containsObject:mod[@"id"]]) [enabled addObject:mod[@"id"]];
+    if (![enabled containsObject:modID]) [enabled addObject:modID];
     sgSaveIDs(SGKeyModsEnabled, enabled);
     sgApplyMod(mod, YES);
 }
 static void sgSetModEnabled(NSDictionary *mod, BOOL on) {
+    NSString *modID = sgModID(mod);
+    if (!modID) return;
     NSMutableArray<NSString *> *enabled = sgModIDs(SGKeyModsEnabled);
-    if (on && ![enabled containsObject:mod[@"id"]]) [enabled addObject:mod[@"id"]];
-    if (!on) [enabled removeObject:mod[@"id"]];
+    if (on && ![enabled containsObject:modID]) [enabled addObject:modID];
+    if (!on) [enabled removeObject:modID];
     sgSaveIDs(SGKeyModsEnabled, enabled);
     sgApplyMod(mod, on);
 }
 static void sgUninstallMod(NSDictionary *mod) {
-    if (sgModEnabled(mod[@"id"])) sgSetModEnabled(mod, NO);
+    NSString *modID = sgModID(mod);
+    if (!modID) return;
+    if (sgModEnabled(modID)) sgSetModEnabled(mod, NO);
     NSMutableArray<NSString *> *installed = sgModIDs(SGKeyModsInstalled);
-    [installed removeObject:mod[@"id"]];
+    [installed removeObject:modID];
     sgSaveIDs(SGKeyModsInstalled, installed);
 }
 
@@ -156,6 +195,7 @@ static UIColor *sgMarketFaint(void) { return SGColorRGB(0x77737D); }
 static UIColor *sgMarketGreen(void) { return SGColorRGB(0x3DDC84); }
 
 static UIColor *sgHexColor(NSString *hex) {
+    if (![hex isKindOfClass:NSString.class] || !hex.length) return SGColorRGB(0x121212);
     unsigned value = 0;
     [[NSScanner scannerWithString:[hex stringByReplacingOccurrencesOfString:@"#" withString:@""]]
         scanHexInt:&value];
@@ -189,7 +229,8 @@ static UIView *sgModPreview(NSDictionary *mod, CGFloat height) {
     UIView *preview = [UIView new];
     preview.layer.cornerRadius = height > 100 ? 18 : 12;
     preview.layer.masksToBounds = YES;
-    NSArray<NSString *> *colors = mod[@"colors"];
+    NSArray<NSString *> *colors = [mod[@"colors"] isKindOfClass:NSArray.class]
+        ? mod[@"colors"] : @[];
     UIColor *base = sgHexColor(colors.firstObject ?: @"#121212");
     UIColor *accent = sgHexColor(colors.count > 1 ? colors[1] : @"#ff7ab8");
     CAGradientLayer *gradient = [CAGradientLayer layer];
@@ -209,12 +250,12 @@ static UIView *sgModPreview(NSDictionary *mod, CGFloat height) {
     [cover addSubview:note];
     [preview addSubview:cover];
 
-    UILabel *name = sgLabel(mod[@"name"] ?: @"", height > 100 ? 17 : 12,
+    UILabel *name = sgLabel(sgString(mod[@"name"]), height > 100 ? 17 : 12,
                             UIFontWeightBold, UIColor.whiteColor);
     name.tag = 2;
     name.lineBreakMode = NSLineBreakByTruncatingTail;
     [preview addSubview:name];
-    UILabel *by = sgLabel([NSString stringWithFormat:@"by %@", mod[@"author"] ?: @""],
+    UILabel *by = sgLabel([NSString stringWithFormat:@"by %@", sgString(mod[@"author"])],
                           height > 100 ? 13 : 10, UIFontWeightRegular,
                           [UIColor colorWithWhite:1 alpha:0.75]);
     by.tag = 3;
@@ -240,7 +281,7 @@ static UIView *sgModPreview(NSDictionary *mod, CGFloat height) {
     triangle.contentMode = UIViewContentModeScaleAspectFit;
     [play addSubview:triangle];
     [preview addSubview:play];
-    preview.accessibilityLabel = [NSString stringWithFormat:@"%@ preview", mod[@"name"]];
+    preview.accessibilityLabel = [NSString stringWithFormat:@"%@ preview", sgString(mod[@"name"])];
     return preview;
 }
 
@@ -306,7 +347,7 @@ static UIButton *sgInstallPill(BOOL installed) {
 - (instancetype)initWithMod:(NSDictionary *)mod {
     if (!(self = [super initWithStyle:UITableViewStylePlain])) return nil;
     _mod = mod;
-    self.title = mod[@"name"];
+    self.title = sgString(mod[@"name"]);
     return self;
 }
 
@@ -314,7 +355,7 @@ static UIButton *sgInstallPill(BOOL installed) {
     [_header removeFromSuperview];
     BOOL installed = sgModInstalled(_mod[@"id"]);
     BOOL enabled = sgModEnabled(_mod[@"id"]);
-    BOOL adapted = [_mod[@"ios"] containsString:@"adapted"];
+    BOOL adapted = [sgString(_mod[@"ios"]) containsString:@"adapted"];
     _header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 640)];
     _preview = sgModPreview(_mod, 294);
     [_header addSubview:_preview];
@@ -322,8 +363,8 @@ static UIButton *sgInstallPill(BOOL installed) {
     CGFloat y = 294 + 14;
     CGFloat x = 18;
     NSMutableArray<NSString *> *tags = [NSMutableArray arrayWithArray:@[
-        _mod[@"type"] ?: @"", adapted ? @"iOS Adapted" : @"iOS", @"Inspiration",
-        _mod[@"license"] ?: @"unknown"]];
+        sgString(_mod[@"type"]), adapted ? @"iOS Adapted" : @"iOS", @"Inspiration",
+        sgString(_mod[@"license"]).length ? _mod[@"license"] : @"unknown"]];
     if (installed) [tags addObject:enabled ? @"Installed" : @"Off"];
     for (NSString *text in tags) {
         UILabel *tag = sgTag(text, sgMarketDim());
@@ -332,13 +373,13 @@ static UIButton *sgInstallPill(BOOL installed) {
         x += tag.frame.size.width + 6;
     }
     y += 36;
-    UILabel *title = sgLabel(_mod[@"name"], 26, UIFontWeightHeavy, UIColor.whiteColor);
+    UILabel *title = sgLabel(sgString(_mod[@"name"]), 26, UIFontWeightHeavy, UIColor.whiteColor);
     title.frame = CGRectMake(18, y, 284, 32);
     title.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [_header addSubview:title];
     y += 36;
     UILabel *by = sgLabel([NSString stringWithFormat:@"by %@ · %@",
-                           _mod[@"author"] ?: @"", _mod[@"desc"] ?: @""],
+                           sgString(_mod[@"author"]), sgString(_mod[@"desc"])],
                           14, UIFontWeightRegular, sgMarketDim());
     by.frame = CGRectMake(18, y, 284, 36);
     by.numberOfLines = 2;
@@ -347,10 +388,12 @@ static UIButton *sgInstallPill(BOOL installed) {
     y += 44;
 
     NSArray<NSArray<NSString *> *> *stats = @[
-        @[[NSString stringWithFormat:@"%@", _mod[@"stars"] ?: @0], @"GitHub stars"],
-        @[_mod[@"license"] ?: @"unknown", @"License"],
+        @[[NSString stringWithFormat:@"%@",
+           [_mod[@"stars"] isKindOfClass:NSNumber.class] ? _mod[@"stars"] : @0],
+          @"GitHub stars"],
+        @[sgString(_mod[@"license"]).length ? _mod[@"license"] : @"unknown", @"License"],
         @[adapted ? @"Adapted" : @"Supported", @"iOS"],
-        @[_mod[@"type"] ?: @"", @"Type"],
+        @[sgString(_mod[@"type"]), @"Type"],
     ];
     NSMutableArray<UIView *> *boxes = [NSMutableArray array];
     for (NSArray<NSString *> *stat in stats) {
@@ -406,10 +449,10 @@ static UIButton *sgInstallPill(BOOL installed) {
         [_header addSubview:_openButton];
         y += 52;
     }
-    if ([_mod[@"url"] length]) {
+    if (sgString(_mod[@"url"]).length) {
         _repoButton = [UIButton buttonWithType:UIButtonTypeSystem];
         [_repoButton setTitle:[NSString stringWithFormat:@"Original repo by %@",
-                               _mod[@"author"] ?: @""]
+                               sgString(_mod[@"author"])]
                      forState:UIControlStateNormal];
         _repoButton.titleLabel.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightSemibold];
         [_repoButton setTitleColor:sgMarketDim() forState:UIControlStateNormal];
@@ -459,22 +502,23 @@ static UIButton *sgInstallPill(BOOL installed) {
 
 - (NSArray<NSArray<NSString *> *> *)notes {
     NSMutableArray<NSArray<NSString *> *> *notes = [NSMutableArray array];
-    [notes addObject:@[@"About", _mod[@"desc"] ?: @""]];
-    if ([_mod[@"idea"] length])
-        [notes addObject:@[@"Flytify version", _mod[@"idea"]]];
-    [notes addObject:@[@"On iOS", _mod[@"ios_version"] ?: @""]];
-    [notes addObject:@[@"Installing", _mod[@"note"] ?: @""]];
+    [notes addObject:@[@"About", sgString(_mod[@"desc"])]];
+    if (sgString(_mod[@"idea"]).length)
+        [notes addObject:@[@"Flytify version", sgString(_mod[@"idea"])]];
+    [notes addObject:@[@"On iOS", sgString(_mod[@"ios_version"])]];
+    [notes addObject:@[@"Installing", sgString(_mod[@"note"])]];
     [notes addObject:@[@"Restart", [_mod[@"needs_restart"] boolValue]
         ? @"Needs a restart to apply. You will be offered Restart now."
         : @"Applies right away, no restart needed."]];
-    [notes addObject:@[@"License", _mod[@"license"] ?: @"unknown"]];
+    [notes addObject:@[@"License",
+        sgString(_mod[@"license"]).length ? _mod[@"license"] : @"unknown"]];
     [notes addObject:@[@"Applies to",
-        [NSString stringWithFormat:@"%@ · %@", _mod[@"type"] ?: @"",
-         [_mod[@"ios"] containsString:@"adapted"] ? @"iOS Adapted" : @"iOS"]]];
+        [NSString stringWithFormat:@"%@ · %@", sgString(_mod[@"type"]),
+         [sgString(_mod[@"ios"]) containsString:@"adapted"] ? @"iOS Adapted" : @"iOS"]]];
     [notes addObject:@[@"Credit",
         [NSString stringWithFormat:@"Inspired by %@ by %@. Original: %@",
-         _mod[@"name"] ?: @"", _mod[@"author"] ?: @"",
-         [_mod[@"url"] length] ? _mod[@"url"] : @"Made in Flytify"]]];
+         sgString(_mod[@"name"]), sgString(_mod[@"author"]),
+         sgString(_mod[@"url"]).length ? _mod[@"url"] : @"Made in Flytify"]]];
     return notes;
 }
 
@@ -489,7 +533,12 @@ static UIButton *sgInstallPill(BOOL installed) {
                                               reuseIdentifier:@"note"];
     cell.backgroundColor = UIColor.blackColor;
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
-    NSArray<NSString *> *note = [self notes][(NSUInteger)indexPath.row];
+    NSArray<NSArray<NSString *> *> *notes = [self notes];
+    if (indexPath.row < 0 || indexPath.row >= (NSInteger)notes.count)
+        return [tableView dequeueReusableCellWithIdentifier:@"note"]
+            ?: [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle
+                                      reuseIdentifier:@"note"];
+    NSArray<NSString *> *note = notes[(NSUInteger)indexPath.row];
     cell.textLabel.text = note[0];
     cell.textLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     cell.textLabel.textColor = UIColor.whiteColor;
@@ -503,7 +552,7 @@ static UIButton *sgInstallPill(BOOL installed) {
 - (void)offerRestart {
     if (![_mod[@"needs_restart"] boolValue] || _restartPrompted) return;
     _restartPrompted = YES;
-    SGPresentRestartPrompt(self, _mod[@"name"]);
+    SGPresentRestartPrompt(self, sgString(_mod[@"name"]));
 }
 
 - (void)primaryTapped {
@@ -529,9 +578,10 @@ static UIButton *sgInstallPill(BOOL installed) {
 }
 
 - (void)repoTapped {
-    if ([_mod[@"url"] length])
-        [UIApplication.sharedApplication openURL:[NSURL URLWithString:_mod[@"url"]]
-                                         options:@{} completionHandler:nil];
+    NSURL *url = sgString(_mod[@"url"]).length
+        ? [NSURL URLWithString:sgString(_mod[@"url"])] : nil;
+    if (url)
+        [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
 }
 
 @end
@@ -789,22 +839,10 @@ static UIButton *sgInstallPill(BOOL installed) {
     return self;
 }
 
-// Container view so the 2-tab bar stays pinned under the table.
-- (void)loadView {
-    UIView *container = [UIView new];
-    container.backgroundColor = UIColor.blackColor;
-    UITableView *table = [[UITableView alloc] initWithFrame:CGRectZero
-                                                      style:UITableViewStylePlain];
-    table.delegate = self;
-    table.dataSource = self;
-    [container addSubview:table];
-    self.view = container;
-    self.tableView = table;
-    _tabBar = [UIView new];
-    _tabBar.backgroundColor = [UIColor colorWithWhite:0 alpha:0.88];
-    [container addSubview:_tabBar];
-    [self buildTabBar];
-}
+// No loadView override: this is a UITableViewController (SGPage), and swapping its
+// view for a container with a hand-made table is the kind of thing UIKit punishes
+// on push. The table stays the view; the 2-tab bar rides pinned over its bottom
+// (positioned on layout and scroll, content inset makes room under the last row).
 
 - (void)buildTabBar {
     for (UIView *view in _tabBar.subviews.copy) [view removeFromSuperview];
@@ -835,29 +873,48 @@ static UIButton *sgInstallPill(BOOL installed) {
     [self reload];
 }
 
-- (void)viewDidLayoutSubviews {
-    [super viewDidLayoutSubviews];
-    CGFloat safe = self.view.safeAreaInsets.bottom;
-    CGFloat barHeight = 52 + safe;
-    self.tableView.frame = CGRectMake(0, 0, self.view.bounds.size.width,
-                                      self.view.bounds.size.height - barHeight);
-    _tabBar.frame = CGRectMake(0, self.view.bounds.size.height - barHeight,
-                               self.view.bounds.size.width, barHeight);
-    CGFloat half = self.view.bounds.size.width / 2;
+- (CGFloat)tabBarHeight {
+    return 52 + self.view.safeAreaInsets.bottom;
+}
+
+- (void)pinTabBar {
+    if (!_tabBar) return;
+    CGFloat barHeight = [self tabBarHeight];
+    CGFloat width = self.tableView.bounds.size.width;
+    _tabBar.frame = CGRectMake(0, self.tableView.contentOffset.y
+                                  + self.tableView.bounds.size.height - barHeight,
+                               width, barHeight);
+    CGFloat half = width / 2;
     for (NSUInteger i = 0; i < _tabBar.subviews.count; i++)
         _tabBar.subviews[i].frame = CGRectMake(half * (CGFloat)i, 4, half, 44);
+    [self.tableView bringSubviewToFront:_tabBar];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    UIEdgeInsets inset = self.tableView.contentInset;
+    if (inset.bottom != [self tabBarHeight]) {
+        inset.bottom = [self tabBarHeight];
+        self.tableView.contentInset = inset;
+    }
+    [self pinTabBar];
+}
+
+- (void)scrollViewDidScroll:(UIScrollView *)scrollView {
+    [self pinTabBar];
 }
 
 - (void)reload {
     _mods = sgAllMods();
     NSMutableArray<NSDictionary *> *shown = [NSMutableArray array];
     for (NSDictionary *mod in _mods) {
+        if (![mod isKindOfClass:NSDictionary.class] || !sgModID(mod)) continue;
         if (_myMods && !sgModInstalled(mod[@"id"])) continue;
-        if (!_myMods && _type && ![mod[@"type"] isEqualToString:_type]) continue;
+        if (!_myMods && _type && ![sgString(mod[@"type"]) isEqualToString:_type]) continue;
         if (_query.length
-            && [mod[@"name"] rangeOfString:_query
+            && [sgString(mod[@"name"]) rangeOfString:_query
                                    options:NSCaseInsensitiveSearch].location == NSNotFound
-            && [mod[@"author"] rangeOfString:_query
+            && [sgString(mod[@"author"]) rangeOfString:_query
                                      options:NSCaseInsensitiveSearch].location == NSNotFound)
             continue;
         [shown addObject:mod];
@@ -936,6 +993,11 @@ static UIButton *sgInstallPill(BOOL installed) {
     _chips.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [header addSubview:_chips];
     self.tableView.tableHeaderView = header;
+    _tabBar = [UIView new];
+    _tabBar.backgroundColor = [UIColor colorWithWhite:0 alpha:0.88];
+    [self.tableView addSubview:_tabBar];
+    [self buildTabBar];
+    [self pinTabBar];
 }
 
 - (void)searchChanged:(UITextField *)field {
@@ -990,6 +1052,8 @@ static UIButton *sgInstallPill(BOOL installed) {
     if (indexPath.section == 0) return [self headerCell:width];
     if (indexPath.section == 2) return [self footerCell:width row:indexPath.row];
     if (!_shown.count) return [self emptyCell:width];
+    if (indexPath.row < 0 || indexPath.row >= (NSInteger)_shown.count)
+        return [self blankCell:@"blank"];
     NSDictionary *mod = _shown[(NSUInteger)indexPath.row];
     return _myMods ? [self myModCell:mod width:width index:indexPath.row]
                    : [self cardCell:mod width:width index:indexPath.row];
@@ -1060,11 +1124,11 @@ static UIButton *sgInstallPill(BOOL installed) {
     [cell.contentView addSubview:preview];
     sgLayoutPreview(preview);
     CGFloat metaY = 250 + (hero ? 14 : 10);
-    UILabel *name = sgLabel(mod[@"name"], 18, UIFontWeightBold, UIColor.whiteColor);
+    UILabel *name = sgLabel(sgString(mod[@"name"]), 18, UIFontWeightBold, UIColor.whiteColor);
     name.frame = CGRectMake(20, metaY, width - 150, 24);
     name.lineBreakMode = NSLineBreakByTruncatingTail;
     [cell.contentView addSubview:name];
-    UILabel *by = sgLabel([NSString stringWithFormat:@"by %@", mod[@"author"] ?: @""],
+    UILabel *by = sgLabel([NSString stringWithFormat:@"by %@", sgString(mod[@"author"])],
                           13, UIFontWeightRegular, sgMarketDim());
     by.frame = CGRectMake(20, metaY + 25, width - 150, 18);
     [cell.contentView addSubview:by];
@@ -1085,18 +1149,19 @@ static UIButton *sgInstallPill(BOOL installed) {
     thumb.frame = CGRectMake(18, 11, 54, 54);
     [cell.contentView addSubview:thumb];
     sgLayoutPreview(thumb);
-    UILabel *name = sgLabel(mod[@"name"], 15, UIFontWeightBold, UIColor.whiteColor);
+    UILabel *name = sgLabel(sgString(mod[@"name"]), 15, UIFontWeightBold, UIColor.whiteColor);
     name.frame = CGRectMake(84, 12, width - 170, 20);
     name.lineBreakMode = NSLineBreakByTruncatingTail;
     [cell.contentView addSubview:name];
-    UILabel *tags = sgTag(mod[@"type"] ?: @"", sgMarketDim());
+    UILabel *tags = sgTag(sgString(mod[@"type"]), sgMarketDim());
     tags.frame = CGRectMake(84, 38, tags.frame.size.width, 24);
     [cell.contentView addSubview:tags];
-    UILabel *ios = sgTag([mod[@"ios"] containsString:@"adapted"] ? @"iOS Adapted" : @"iOS",
+    UILabel *ios = sgTag([sgString(mod[@"ios"]) containsString:@"adapted"] ? @"iOS Adapted" : @"iOS",
                          sgMarketDim());
     ios.frame = CGRectMake(84 + tags.frame.size.width + 6, 38, ios.frame.size.width, 24);
     [cell.contentView addSubview:ios];
-    UILabel *stars = sgLabel([NSString stringWithFormat:@"%@ stars", mod[@"stars"] ?: @0],
+    UILabel *stars = sgLabel([NSString stringWithFormat:@"%@ stars",
+                              [mod[@"stars"] isKindOfClass:NSNumber.class] ? mod[@"stars"] : @0],
                              12, UIFontWeightRegular, sgMarketFaint());
     stars.frame = CGRectMake(84 + tags.frame.size.width + ios.frame.size.width + 14, 42,
                              90, 16);
@@ -1172,13 +1237,14 @@ static UIButton *sgInstallPill(BOOL installed) {
 }
 
 - (void)offerRestartFor:(NSDictionary *)mod {
-    if (![mod[@"needs_restart"] boolValue]
+    if (![mod[@"needs_restart"] boolValue] || !sgModID(mod)
         || [_restartPrompted containsObject:mod[@"id"]]) return;
     [_restartPrompted addObject:mod[@"id"]];
-    SGPresentRestartPrompt(self, mod[@"name"]);
+    SGPresentRestartPrompt(self, sgString(mod[@"name"]));
 }
 
 - (void)installTapped:(UIButton *)button {
+    if (button.tag < 0 || button.tag >= (NSInteger)_shown.count) return;
     NSDictionary *mod = _shown[(NSUInteger)button.tag];
     if (sgModInstalled(mod[@"id"])) {
         SGShowPage(self, [[SGModDetailPage alloc] initWithMod:mod]);
@@ -1190,6 +1256,7 @@ static UIButton *sgInstallPill(BOOL installed) {
 }
 
 - (void)toggleChanged:(UISwitch *)toggle {
+    if (toggle.tag < 0 || toggle.tag >= (NSInteger)_shown.count) return;
     NSDictionary *mod = _shown[(NSUInteger)toggle.tag];
     sgSetModEnabled(mod, toggle.on);
     [self reload];
@@ -1229,7 +1296,8 @@ static UIButton *sgInstallPill(BOOL installed) {
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section != 1 || !_shown.count) return;
+    if (indexPath.section != 1 || indexPath.row < 0
+        || indexPath.row >= (NSInteger)_shown.count) return;
     SGShowPage(self, [[SGModDetailPage alloc]
         initWithMod:_shown[(NSUInteger)indexPath.row]]);
 }

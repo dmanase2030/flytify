@@ -39,9 +39,24 @@ NSArray<NSDictionary *> *SGModCatalog(void) {
     static NSArray<NSDictionary *> *catalog;
     static dispatch_once_t once;
     dispatch_once(&once, ^{
-        NSData *data = [SGModCatalogJSON dataUsingEncoding:NSUTF8StringEncoding];
-        id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
-        catalog = [parsed isKindOfClass:NSArray.class] ? parsed : @[];
+        // Never let a parse surprise take the page down: a bad catalog reads as an
+        // empty Marketplace, and entries without a usable id/name are dropped.
+        @try {
+            NSData *data = [SGModCatalogJSON dataUsingEncoding:NSUTF8StringEncoding];
+            id parsed = [NSJSONSerialization JSONObjectWithData:data options:0 error:nil];
+            NSMutableArray<NSDictionary *> *entries = [NSMutableArray array];
+            if ([parsed isKindOfClass:NSArray.class]) {
+                for (id entry in parsed) {
+                    if ([entry isKindOfClass:NSDictionary.class]
+                        && [entry[@"id"] isKindOfClass:NSString.class]
+                        && [entry[@"name"] isKindOfClass:NSString.class])
+                        [entries addObject:entry];
+                }
+            }
+            catalog = entries;
+        } @catch (NSException *e) {
+            catalog = @[];
+        }
     });
     return catalog;
 }
