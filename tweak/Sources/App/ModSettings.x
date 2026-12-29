@@ -36,6 +36,7 @@
 #import "App/About/About.h"
 #import "App/WhatsNew/WhatsNew.h"
 #import "App/DevMode.h"
+#import "App/Mods/SGMods.h"
 #import "Redesigned/Album/Album.h"
 #import "Redesigned/Artist/Artist.h"
 #import "Redesigned/Search/Search.h"
@@ -799,6 +800,10 @@ static UIViewController *modSettingsPage(void) {
                 ^UIViewController *{ return SGLocalFilesPage(); });
     localFiles.isNew = YES;
     [features addObject:localFiles];
+    SGModRow *mods = pageRow(@"Mods", @"Marketplace, My Mods and Create your own", @"puzzlepiece.extension.fill",
+                ^UIViewController *{ return SGModsPage(); });
+    mods.isNew = YES;
+    [features addObject:mods];
     [features addObjectsFromArray:@[
         pageRow(@"AirPods gestures", @"Nod and shake to control playback", @"airpods",
                 ^UIViewController *{ return SGHeadGesturesSettingsPage(); }),

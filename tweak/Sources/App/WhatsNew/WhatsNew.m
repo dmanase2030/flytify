@@ -26,6 +26,14 @@ NSArray<SGUpdateChange *> *SGWhatsNewChanges(void) {
 // release; keep it to the highlights a user would notice, one line each.
 static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
     return @[
+        @{@"version": @"1.0.0-beta.18", @"rows": @[
+            @[@"puzzlepiece.extension.fill", @"Mod tab",
+              @"207 mods in Mod Settings: marketplace with search, My Mods, and Create your own."],
+            @[@"arrow.clockwise", @"Restart now on mods",
+              @"Mods that need a restart say so first, then offer Restart now when you install them."],
+            @[@"paintpalette.fill", @"Themes that apply",
+              @"Installing a theme sets its accent, background and radius. Turning it off puts yours back."],
+        ]},
         @{@"version": @"1.0.0-beta.17", @"rows": @[
             @[@"sparkles", @"Redesigned UI by default",
               @"No setup on first launch: Flytify opens in the redesigned UI. Legacy is still in Mod Settings."],

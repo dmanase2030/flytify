@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.0-beta.18](https://github.com/dmanase2030/flytify/compare/v1.0.0-beta.17...v1.0.0-beta.18) (2026-12-29)
+
+
+### Features
+
+* Mod tab in Mod Settings: marketplace of 207 credited mods (82 themes, 81 extensions, 23 snippets, 21 custom apps) with search and type chips, My Mods with enable/disable/uninstall, and Create your own theme with live preview and share codes
+* Installing a theme applies its accent, background tint, font and corner radius through Appearance; snippets and extensions map to the Flytify setting that does the same job; mods with no equivalent yet install into My Mods marked coming in a later beta
+* Mods that need a restart say so on their page and offer Restart now on install, enable, disable and uninstall
+
 ## [1.0.0-beta.17](https://github.com/dmanase2030/flytify/compare/v1.0.0-beta.16...v1.0.0-beta.17) (2026-12-27)
 
 
