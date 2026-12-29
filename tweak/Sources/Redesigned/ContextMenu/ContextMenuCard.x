@@ -250,7 +250,9 @@ static void styleRow(UIView *cell) {
     SGRHomePinResult result = SGRHomePinToggle(item[@"uri"], item[@"title"], item[@"subtitle"],
                                                item[@"artwork"], cover.image);
     if (result == SGRHomePinFull) {
-        [self setTitle:@"Pin limit reached" forState:UIControlStateNormal];
+        UIButtonConfiguration *config = self.configuration;
+        config.title = @"Pin limit reached";
+        self.configuration = config;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.6 * NSEC_PER_SEC)),
                        dispatch_get_main_queue(), ^{ [self refreshPinTitle]; });
         return;
@@ -260,13 +262,14 @@ static void styleRow(UIView *cell) {
 - (void)refreshPinTitle {
     NSDictionary *item = objc_getAssociatedObject(self, &kPinItemKey);
     BOOL pinned = SGRHomePinIsPinned(item[@"uri"]);
-    [self setTitle:pinned ? @"Unpin from Home" : @"Pin to Home" forState:UIControlStateNormal];
-    [self setImage:[UIImage systemImageNamed:pinned ? @"pin.slash.fill" : @"pin.fill"
+    UIButtonConfiguration *config = self.configuration;
+    config.title = pinned ? @"Unpin from Home" : @"Pin to Home";
+    config.image = [UIImage systemImageNamed:pinned ? @"pin.slash.fill" : @"pin.fill"
         withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:13
-            weight:UIImageSymbolWeightSemibold]] forState:UIControlStateNormal];
+            weight:UIImageSymbolWeightSemibold]];
+    self.configuration = config;
     [self sizeToFit];
     CGRect frame = self.frame;
-    frame.size.width += 28;
     frame.size.height = 34;
     self.frame = frame;
 }
@@ -282,13 +285,23 @@ static void layoutPinButton(UIViewController *sheet, UIView *view, CGRect cardFr
     if (!item) { button.hidden = YES; return; }
     if (!button) {
         button = [SGRPinButton buttonWithType:UIButtonTypeCustom];
-        button.backgroundColor = SGRAccent();
-        button.tintColor = UIColor.whiteColor;
-        button.titleLabel.font = SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge);
-        button.layer.cornerRadius = 17;
-        button.layer.cornerCurve = kCACornerCurveContinuous;
-        button.imageEdgeInsets = UIEdgeInsetsMake(0, -4, 0, 4);
-        button.titleEdgeInsets = UIEdgeInsetsMake(0, 4, 0, -4);
+        // The pill's look the configuration way: accent fill, white type, capsule ends. The old
+        // image/title edge insets (-4/+4) put 8pt between glyph and words and pushed each 4pt into
+        // the 14pt side padding the width used to add, so imagePadding 8 with 10pt content insets
+        // either side lands the same total width and spacing.
+        UIButtonConfiguration *config = [UIButtonConfiguration filledButtonConfiguration];
+        config.baseBackgroundColor = SGRAccent();
+        config.baseForegroundColor = UIColor.whiteColor;
+        config.cornerStyle = UIButtonConfigurationCornerStyleCapsule;
+        config.imagePadding = 8;
+        config.contentInsets = NSDirectionalEdgeInsetsMake(0, 10, 0, 10);
+        config.titleTextAttributesTransformer = ^NSDictionary *(NSDictionary *attributes) {
+            NSMutableDictionary *styled = [attributes mutableCopy];
+            styled[NSFontAttributeName] =
+                SGRFont(UIFontTextStyleSubheadline, UIFontWeightSemibold, UIContentSizeCategoryLarge);
+            return styled;
+        };
+        button.configuration = config;
         [button addTarget:button action:@selector(pinTapped) forControlEvents:UIControlEventTouchUpInside];
         objc_setAssociatedObject(view, &kPinButtonKey, button, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
