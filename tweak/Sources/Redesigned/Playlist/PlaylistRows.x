@@ -116,6 +116,30 @@ static void applyRow(UIView *cell) {
     applyHairline(row, leading);
 }
 
+// The curation chips (Add / Video / Edit / Sort) as iOS glass (Dieu, 2026-12-29):
+// Spotify paints them opaque; clear that paint and put a real glass capsule behind
+// each chip's label. Few chips, so real glass is affordable here. Defensive: a chip
+// is only touched when its label matches and its container is pill-sized.
+static char kChipGlassKey;
+static void glassifyChips(UIView *cell) {
+    static NSSet *names;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ names = [NSSet setWithArray:@[@"Add", @"Video", @"Edit", @"Sort", @"Mix", @"Notes"]]; });
+    SGForEachView(cell, ^(UIView *v) {
+        if (![v isKindOfClass:UILabel.class]) return;
+        if (![names containsObject:((UILabel *)v).text ?: @""]) return;
+        UIView *chip = v.superview;
+        while (chip && chip != cell && (chip.bounds.size.height < 28 || chip.bounds.size.height > 56
+               || chip.bounds.size.width < 44)) chip = chip.superview;
+        if (!chip || chip == cell) return;
+        if (chip.backgroundColor && chip.backgroundColor != UIColor.clearColor)
+            chip.backgroundColor = UIColor.clearColor;
+        chip.layer.cornerRadius = chip.bounds.size.height / 2;
+        chip.clipsToBounds = YES;
+        SGRGlassCapsuleInside(chip, &kChipGlassKey, chip.bounds.size, NO);
+    });
+}
+
 %hook _TtC35ListUXPlatform_FreeTierPlaylistImpl25ElementCollectionViewCell
 - (void)setHighlighted:(BOOL)highlighted {
     %orig;
@@ -141,6 +165,7 @@ static void applyRow(UIView *cell) {
     if (!SGRPlaylistHeaderOf(cell)) return;
     SGRClearCellPaint(cell);
     SGRPlaylistTakeCuration(cell);
+    glassifyChips(cell);
     applyRow(cell);
 }
 

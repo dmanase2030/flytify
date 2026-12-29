@@ -223,6 +223,7 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
 #pragma mark - the track row decor
 
 @interface SGRRowDecor : UIView
+@property (nonatomic, strong) UIView *plate;   // the row's glass card, behind its content
 @property (nonatomic, weak) UILabel *title;
 @property (nonatomic, strong) UIColor *titleColor;
 @property (nonatomic) BOOL staggered;
@@ -309,6 +310,43 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
 }
 @end
 
+// Transparent iOS glass for a track row (Dieu, 2026-12-29: "Make this transtiplant and
+// iOS glass"): a translucent white film with a hairline light border and a soft top
+// highlight, inset like the card it replaces, so the artwork field / chosen background
+// shows through. Cheap glass on purpose -- no per-row blur view, which would tax a
+// scrolling list; the header chips and action circles keep the real glass material.
+// Reduce Transparency gets a more solid film so text stays readable.
+static UIView *glassPlate(SGRRowDecor *decor, UIView *row) {
+    UIView *plate = decor.plate;
+    if (!plate) {
+        plate = [UIView new];
+        plate.userInteractionEnabled = NO;
+        plate.isAccessibilityElement = NO;
+        plate.layer.borderWidth = 0.5;
+        plate.layer.cornerCurve = kCACornerCurveContinuous;
+        CAGradientLayer *sheen = [CAGradientLayer layer];
+        sheen.colors = @[(id)[UIColor colorWithWhite:1 alpha:0.10].CGColor,
+                         (id)[UIColor colorWithWhite:1 alpha:0.02].CGColor];
+        sheen.cornerCurve = kCACornerCurveContinuous;
+        sheen.masksToBounds = YES;
+        [plate.layer addSublayer:sheen];
+        objc_setAssociatedObject(plate, @selector(glassPlate), sheen, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+        decor.plate = plate;
+    }
+    BOOL solid = SGRReduceTransparency();
+    plate.backgroundColor = [UIColor colorWithWhite:1 alpha:solid ? 0.22 : 0.09];
+    plate.layer.borderColor = [UIColor colorWithWhite:1 alpha:solid ? 0.28 : 0.16].CGColor;
+    plate.layer.cornerRadius = SGRRadiusCardValue();
+    if (plate.superview != row) [row insertSubview:plate atIndex:0];
+    else if (row.subviews.firstObject != plate) [row insertSubview:plate atIndex:0];
+    CGRect frame = CGRectInset(row.bounds, 12, 3);
+    if (!CGRectEqualToRect(plate.frame, frame)) plate.frame = frame;
+    CAGradientLayer *sheen = objc_getAssociatedObject(plate, @selector(glassPlate));
+    sheen.frame = plate.bounds;
+    sheen.cornerRadius = plate.layer.cornerRadius;
+    return plate;
+}
+
 void SGRDecorateTrackRow(UIView *cell, const void *key, UIView *row, CGRect frame, NSInteger number,
                          BOOL playing, BOOL paused, UILabel *title, NSInteger stagger) {
     if (!cell || !row) return;
@@ -328,6 +366,14 @@ void SGRDecorateTrackRow(UIView *cell, const void *key, UIView *row, CGRect fram
     // to place, the decor draws nothing there and the accent title does the rest.
     if (!CGRectEqualToRect(decor.frame, frame)) decor.frame = frame;
     [decor showNumber:number playing:playing paused:paused];
+    // The glass card replaces the row's opaque paint: clear a dark opaque row fill
+    // (Spotify's surface, not just the base #121212) so the field shows through the
+    // film and around the card's inset. Light/opaque accent fills are left alone.
+    UIColor *paint = row.backgroundColor;
+    CGFloat pr = 0, pg = 0, pb = 0, pa = 0;
+    if (paint && [paint getRed:&pr green:&pg blue:&pb alpha:&pa] && pa > 0.9
+        && pr + pg + pb < 0.75) row.backgroundColor = UIColor.clearColor;
+    glassPlate(decor, row);
 
     // The playing track's title in the accent; its own color is kept to put back, and only while
     // the label still wears the accent this set.
@@ -366,6 +412,7 @@ void SGRRowDecorRestore(UIView *cell, const void *key) {
         decor.title.textColor = decor.titleColor;
     decor.title = nil;
     decor.titleColor = nil;
+    [decor.plate removeFromSuperview];
     [decor reset];
     [decor removeFromSuperview];
 }
