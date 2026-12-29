@@ -459,6 +459,8 @@ static NSString *const kRedesignAccentKey = @"spotifyglass.redesign.accent";
 static UIColor *lookAccent(void) {
     NSInteger rgb = SGInt(SGRedesignedUI() ? kRedesignAccentKey : kAccentKey, -1);
     if (rgb < 0 || rgb > 0xFFFFFF) return nil;
+    // Menus are the way back out of a bad theme, so they never take a near-black accent.
+    if (MAX((rgb >> 16) & 0xFF, MAX((rgb >> 8) & 0xFF, rgb & 0xFF)) < 76) return nil;
     return [UIColor colorWithRed:((rgb >> 16) & 0xFF) / 255.0 green:((rgb >> 8) & 0xFF) / 255.0 blue:(rgb & 0xFF) / 255.0 alpha:1];
 }
 

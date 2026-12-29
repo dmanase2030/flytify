@@ -315,6 +315,10 @@ const NSTimeInterval SGRFieldHoldLimit = 1.0;
     static NSUInteger logged;
     if (logged++ < 4) SGLog(@"redesign kit: page shown whole after %.0f ms, %@", (CACurrentMediaTime() - _heldSince) * 1000, why);
     SGRAnimate(SGRMotionFade, ^{ veil.alpha = 0; }, ^(BOOL finished) { [veil removeFromSuperview]; });
+    // Hard cap: the black veil comes off within 0.6s even if the fade never completes.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.6 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        [veil removeFromSuperview];
+    });
 }
 
 - (void)applyPalette:(SGRPalette *)palette animated:(BOOL)animated {

@@ -15,7 +15,11 @@ static NSInteger sg_accent = -1;   // 0xRRGGBB once chosen, read at launch
 
 static NSInteger chosen(void) {
     NSInteger rgb = SGInt(SGKeyAccent, -1);
-    return rgb >= 0 && rgb <= 0xFFFFFF ? rgb : -1;
+    if (rgb < 0 || rgb > 0xFFFFFF) return -1;
+    // A stored near-black accent (a light theme's, meant for a white page) is ignored
+    // so the app can never launch black-on-black; the stored value is left alone.
+    NSInteger top = MAX((rgb >> 16) & 0xFF, MAX((rgb >> 8) & 0xFF, rgb & 0xFF));
+    return top < 76 ? -1 : rgb;
 }
 
 static void unpack(uint32_t rgb, CGFloat *r, CGFloat *g, CGFloat *b) {

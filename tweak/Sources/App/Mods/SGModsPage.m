@@ -67,6 +67,33 @@ static NSArray<NSDictionary *> *sgAllMods(void) {
     return [sgCustomMods() arrayByAddingObjectsFromArray:SGModCatalog()];
 }
 
+// A mod's settings are clamped before they are written, so no catalog theme can lock
+// the app into an unreadable look: a near-black accent (light themes carry one meant
+// for a white page) is lifted toward white keeping its hue, pure black becomes the
+// market pink, and radius/background/font stay in range.
+static id sgClampedSettingValue(NSString *key, id value) {
+    if (![value isKindOfClass:NSNumber.class]) return value;
+    NSInteger v = [value integerValue];
+    if ([key hasSuffix:@".accent"]) {
+        if (v < 0) return value;   // explicit Spotify-green pick
+        NSInteger r = (v >> 16) & 0xFF, g = (v >> 8) & 0xFF, b = v & 0xFF;
+        NSInteger top = MAX(r, MAX(g, b));
+        if (top == 0) return @0xFF7AB8;
+        if (top < 128) {
+            CGFloat lift = 128.0 / top;
+            r = MIN(255, (NSInteger)(r + (255 - r) * (lift - 1) / lift));
+            g = MIN(255, (NSInteger)(g + (255 - g) * (lift - 1) / lift));
+            b = MIN(255, (NSInteger)(b + (255 - b) * (lift - 1) / lift));
+            return @((r << 16) | (g << 8) | b);
+        }
+        return value;
+    }
+    if ([key hasSuffix:@"cornerRadius"]) return @(MIN(28, MAX(0, v)));
+    if ([key hasSuffix:@"theme.background"]) return @(MIN(2, MAX(0, v)));
+    if ([key isEqualToString:@"spotifyglass.font"]) return @(MIN(7, MAX(0, v)));
+    return value;
+}
+
 // Applying a mod writes its settings; the values they replace are snapshotted once, so
 // disabling or uninstalling puts back exactly what was there before.
 static void sgApplyMod(NSDictionary *mod, BOOL on) {
@@ -84,7 +111,8 @@ static void sgApplyMod(NSDictionary *mod, BOOL on) {
             snapshots[modID] = before;
             [store setObject:snapshots forKey:SGKeyModsSnapshot];
         }
-        for (NSDictionary *setting in settings) [store setObject:setting[@"v"] forKey:setting[@"k"]];
+        for (NSDictionary *setting in settings)
+            [store setObject:sgClampedSettingValue(setting[@"k"], setting[@"v"]) forKey:setting[@"k"]];
     } else {
         NSDictionary *before = snapshots[modID];
         for (NSDictionary *setting in settings) {
