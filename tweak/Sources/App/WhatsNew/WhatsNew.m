@@ -26,6 +26,12 @@ NSArray<SGUpdateChange *> *SGWhatsNewChanges(void) {
 // release; keep it to the highlights a user would notice, one line each.
 static NSArray<NSDictionary *> *SGWhatsNewEntries(void) {
     return @[
+        @{@"version": @"1.0.0-beta.19", @"rows": @[
+            @[@"bag.fill", @"Marketplace, new look",
+              @"The Mod tab now looks like the mockup: black feed, big previews, pill Install buttons."],
+            @[@"puzzlepiece.extension.fill", @"My Mods tab",
+              @"Marketplace and My Mods are two tabs at the bottom. Create lives under My Mods."],
+        ]},
         @{@"version": @"1.0.0-beta.18", @"rows": @[
             @[@"puzzlepiece.extension.fill", @"Mod tab",
               @"207 mods in Mod Settings: marketplace with search, My Mods, and Create your own."],

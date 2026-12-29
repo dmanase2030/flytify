@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.0-beta.19](https://github.com/dmanase2030/flytify/compare/v1.0.0-beta.18...v1.0.0-beta.19) (2026-12-29)
+
+
+### Features
+
+* Mod tab restyled 1-1 to Dieu's market mockup: pure black, big Marketplace title, borderless search, scrolling chips with white active pill, single-column feed of full-width previews with pill Install buttons, Show more paging
+* Two bottom tabs (Marketplace / My Mods); My Mods gets the summary card, switches and Create; detail pages get tags, stat strip, Install/Disable, trash uninstall and original-repo button
+* No function removed: 207-mods catalog, install/enable/disable/uninstall with settings restore, Restart now on restart-needing mods, Create with share codes, coming-in-a-later-beta marking
+
 ## [1.0.0-beta.18](https://github.com/dmanase2030/flytify/compare/v1.0.0-beta.17...v1.0.0-beta.18) (2026-12-29)
 
 

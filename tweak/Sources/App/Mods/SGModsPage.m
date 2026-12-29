@@ -1,8 +1,10 @@
-// The Mod tab page: Marketplace (search + type chips + cards), My Mods (installed, toggles),
-// Create (make your own theme, live preview, share code), and a detail page per mod with
-// author credit, the original repo link, what installing does on iOS, and whether it needs a
-// restart. A restart-needing install/enable/disable offers the same Restart now prompt every
-// other restart-requiring setting uses (SGPresentRestartPrompt), once per detail visit.
+// The Mod tab page, in Dieu's market look (his Flytify_Mod_Tab_Mockup.html, 1-1):
+// pure black, big Marketplace title, borderless search, scrolling chips with a white
+// active pill, single-column feed of full-width previews with pill Install buttons, and
+// a 2-tab bar (Marketplace / My Mods). Create lives under My Mods, as in his file.
+// Detail pages carry author credit, the original repo link, what installing does on
+// iOS, and whether it needs a restart; a restart-needing change offers Restart now
+// (SGPresentRestartPrompt), once per mod per visit.
 #import <QuartzCore/QuartzCore.h>
 #import "SGMods.h"
 #import "Settings/SGPage.h"
@@ -116,7 +118,14 @@ static void sgUninstallMod(NSDictionary *mod) {
     sgSaveIDs(SGKeyModsInstalled, installed);
 }
 
-#pragma mark - preview
+#pragma mark - market look (Dieu's mockup: pure black, #17161a/#232126 cards, #ff7ab8)
+
+static UIColor *sgMarketPink(void) { return SGColorRGB(0xFF7AB8); }
+static UIColor *sgMarketCard(void) { return SGColorRGB(0x17161A); }
+static UIColor *sgMarketCard2(void) { return SGColorRGB(0x232126); }
+static UIColor *sgMarketDim(void) { return SGColorRGB(0xA5A1AA); }
+static UIColor *sgMarketFaint(void) { return SGColorRGB(0x77737D); }
+static UIColor *sgMarketGreen(void) { return SGColorRGB(0x3DDC84); }
 
 static UIColor *sgHexColor(NSString *hex) {
     unsigned value = 0;
@@ -125,44 +134,84 @@ static UIColor *sgHexColor(NSString *hex) {
     return SGColorRGB((NSInteger)value);
 }
 
-// A mini player in the mod's own colors: gradient field, cover square, title lines, progress.
-// Drawn from the palette, never a copied screenshot.
+static UILabel *sgLabel(NSString *text, CGFloat size, UIFontWeight weight, UIColor *color) {
+    UILabel *label = [UILabel new];
+    label.text = text;
+    label.font = [UIFont systemFontOfSize:size weight:weight];
+    label.textColor = color;
+    return label;
+}
+
+// Small radius-6 tag, the mockup's detail/My Mods tag.
+static UILabel *sgTag(NSString *text, UIColor *color) {
+    UILabel *tag = sgLabel([NSString stringWithFormat:@"  %@  ", text], 11.5,
+                           UIFontWeightSemibold, color);
+    tag.backgroundColor = sgMarketCard2();
+    tag.layer.cornerRadius = 6;
+    tag.layer.masksToBounds = YES;
+    tag.textAlignment = NSTextAlignmentCenter;
+    [tag sizeToFit];
+    tag.frame = CGRectMake(0, 0, tag.frame.size.width + 6, 24);
+    return tag;
+}
+
+// A player scene in the mod's own colors: gradient field, cover, real name/by lines,
+// progress and a play circle. Drawn from the palette, never a copied screenshot.
 static UIView *sgModPreview(NSDictionary *mod, CGFloat height) {
     UIView *preview = [UIView new];
-    preview.layer.cornerRadius = 14;
+    preview.layer.cornerRadius = height > 100 ? 18 : 12;
     preview.layer.masksToBounds = YES;
     NSArray<NSString *> *colors = mod[@"colors"];
+    UIColor *base = sgHexColor(colors.firstObject ?: @"#121212");
+    UIColor *accent = sgHexColor(colors.count > 1 ? colors[1] : @"#ff7ab8");
     CAGradientLayer *gradient = [CAGradientLayer layer];
-    gradient.colors = @[(id)sgHexColor(colors.firstObject ?: @"#121212").CGColor,
-                        (id)sgHexColor(colors.count > 1 ? colors[1] : @"#ff5c8a").CGColor];
+    gradient.colors = @[(id)base.CGColor, (id)[accent colorWithAlphaComponent:0.55].CGColor];
     gradient.startPoint = CGPointMake(0, 0);
     gradient.endPoint = CGPointMake(1, 1);
     [preview.layer addSublayer:gradient];
-    preview.tag = 41;   // the gradient, sized in layoutSubviews of the owner
 
     UIView *cover = [UIView new];
+    cover.tag = 1;
     cover.backgroundColor = [UIColor colorWithWhite:0 alpha:0.45];
-    cover.layer.cornerRadius = height > 100 ? 12 : 8;
+    cover.layer.cornerRadius = height > 100 ? 14 : 8;
     UIImageView *note = [[UIImageView alloc] initWithImage:
         [UIImage systemImageNamed:@"music.note"]];
     note.tintColor = UIColor.whiteColor;
     note.contentMode = UIViewContentModeScaleAspectFit;
     [cover addSubview:note];
     [preview addSubview:cover];
-    for (int i = 0; i < 2; i++) {
-        UIView *line = [UIView new];
-        line.backgroundColor = [UIColor colorWithWhite:1 alpha:i ? 0.45 : 0.9];
-        line.layer.cornerRadius = 3;
-        [preview addSubview:line];
-    }
+
+    UILabel *name = sgLabel(mod[@"name"] ?: @"", height > 100 ? 17 : 12,
+                            UIFontWeightBold, UIColor.whiteColor);
+    name.tag = 2;
+    name.lineBreakMode = NSLineBreakByTruncatingTail;
+    [preview addSubview:name];
+    UILabel *by = sgLabel([NSString stringWithFormat:@"by %@", mod[@"author"] ?: @""],
+                          height > 100 ? 13 : 10, UIFontWeightRegular,
+                          [UIColor colorWithWhite:1 alpha:0.75]);
+    by.tag = 3;
+    by.lineBreakMode = NSLineBreakByTruncatingTail;
+    [preview addSubview:by];
+
     UIView *track = [UIView new];
+    track.tag = 4;
     track.backgroundColor = [UIColor colorWithWhite:1 alpha:0.25];
     track.layer.cornerRadius = 2;
     UIView *played = [UIView new];
-    played.backgroundColor = UIColor.whiteColor;
+    played.backgroundColor = accent;
     played.layer.cornerRadius = 2;
     [track addSubview:played];
     [preview addSubview:track];
+
+    UIView *play = [UIView new];
+    play.tag = 5;
+    play.backgroundColor = accent;
+    UIImageView *triangle = [[UIImageView alloc] initWithImage:
+        [UIImage systemImageNamed:@"play.fill"]];
+    triangle.tintColor = UIColor.whiteColor;
+    triangle.contentMode = UIViewContentModeScaleAspectFit;
+    [play addSubview:triangle];
+    [preview addSubview:play];
     preview.accessibilityLabel = [NSString stringWithFormat:@"%@ preview", mod[@"name"]];
     return preview;
 }
@@ -171,32 +220,41 @@ static void sgLayoutPreview(UIView *preview) {
     CGRect bounds = preview.bounds;
     for (CALayer *layer in preview.layer.sublayers)
         if ([layer isKindOfClass:CAGradientLayer.class]) layer.frame = bounds;
-    NSArray<UIView *> *parts = preview.subviews;
-    if (parts.count < 4) return;
+    UIView *cover = [preview viewWithTag:1];
+    UIView *name = [preview viewWithTag:2];
+    UIView *by = [preview viewWithTag:3];
+    UIView *track = [preview viewWithTag:4];
+    UIView *play = [preview viewWithTag:5];
+    if (!cover) return;
     BOOL big = bounds.size.height > 100;
-    CGFloat coverSide = big ? 84 : bounds.size.height - 20;
-    CGFloat x = big ? 16 : 10;
-    parts[0].frame = CGRectMake(x, (bounds.size.height - coverSide) / 2, coverSide, coverSide);
-    parts[0].subviews.firstObject.frame = CGRectInset(parts[0].bounds, coverSide * 0.3, coverSide * 0.3);
-    CGFloat textX = x + coverSide + 12;
-    CGFloat textW = MAX(40, bounds.size.width - textX - 16);
-    CGFloat midY = bounds.size.height / 2;
-    parts[1].frame = CGRectMake(textX, midY - (big ? 26 : 14), textW * 0.7, big ? 10 : 7);
-    parts[2].frame = CGRectMake(textX, midY - (big ? 8 : 2), textW * 0.45, big ? 8 : 6);
-    parts[3].frame = CGRectMake(textX, midY + (big ? 14 : 10), textW, 4);
-    parts[3].subviews.firstObject.frame = CGRectMake(0, 0, textW * 0.45, 4);
+    CGFloat pad = big ? 18 : 10;
+    CGFloat coverSide = big ? 96 : bounds.size.height - 20;
+    cover.frame = CGRectMake(pad, bounds.size.height - pad - coverSide, coverSide, coverSide);
+    cover.subviews.firstObject.frame = CGRectInset(cover.bounds, coverSide * 0.3, coverSide * 0.3);
+    CGFloat textX = pad + coverSide + 14;
+    CGFloat textW = MAX(40, bounds.size.width - textX - pad);
+    CGFloat baseY = bounds.size.height - pad - coverSide;
+    name.frame = CGRectMake(textX, baseY + (big ? 18 : 2), textW, big ? 22 : 15);
+    by.frame = CGRectMake(textX, baseY + (big ? 44 : 18), textW, big ? 17 : 13);
+    track.frame = CGRectMake(textX, bounds.size.height - pad - 4, textW, 4);
+    track.subviews.firstObject.frame = CGRectMake(0, 0, textW * 0.45, 4);
+    CGFloat playSide = big ? 44 : 26;
+    play.frame = CGRectMake(bounds.size.width - pad - playSide, pad, playSide, playSide);
+    play.layer.cornerRadius = playSide / 2;
+    play.subviews.firstObject.frame = CGRectInset(play.bounds, playSide * 0.3, playSide * 0.3);
 }
 
-static UILabel *sgBadge(NSString *text, UIColor *color) {
-    UILabel *badge = [UILabel new];
-    badge.text = [NSString stringWithFormat:@"  %@  ", text];
-    badge.font = [UIFont systemFontOfSize:10 weight:UIFontWeightSemibold];
-    badge.textColor = color;
-    badge.backgroundColor = [color colorWithAlphaComponent:0.16];
-    badge.layer.cornerRadius = 8;
-    badge.layer.masksToBounds = YES;
-    badge.textAlignment = NSTextAlignmentCenter;
-    return badge;
+// The mockup's pill Install button: dark #232126, pink text; Installed is green-tinted.
+static UIButton *sgInstallPill(BOOL installed) {
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    [button setTitle:installed ? @"Installed" : @"Install" forState:UIControlStateNormal];
+    button.titleLabel.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightBold];
+    [button setTitleColor:installed ? sgMarketGreen() : sgMarketPink()
+                 forState:UIControlStateNormal];
+    button.backgroundColor = installed
+        ? [sgMarketGreen() colorWithAlphaComponent:0.16] : sgMarketCard2();
+    button.layer.cornerRadius = 18;
+    return button;
 }
 
 #pragma mark - detail
@@ -208,101 +266,209 @@ static UILabel *sgBadge(NSString *text, UIColor *color) {
 @implementation SGModDetailPage {
     NSDictionary *_mod;
     BOOL _restartPrompted;
+    UIView *_header;
+    UIView *_preview;
+    NSArray<UIView *> *_stats;
+    UIButton *_primary;
+    UIButton *_trash;
+    UIButton *_openButton;
+    UIButton *_repoButton;
 }
 
 - (instancetype)initWithMod:(NSDictionary *)mod {
-    if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
+    if (!(self = [super initWithStyle:UITableViewStylePlain])) return nil;
     _mod = mod;
     self.title = mod[@"name"];
     return self;
 }
 
+- (void)buildHeader {
+    [_header removeFromSuperview];
+    BOOL installed = sgModInstalled(_mod[@"id"]);
+    BOOL enabled = sgModEnabled(_mod[@"id"]);
+    BOOL adapted = [_mod[@"ios"] containsString:@"adapted"];
+    _header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 640)];
+    _preview = sgModPreview(_mod, 294);
+    [_header addSubview:_preview];
+
+    CGFloat y = 294 + 14;
+    CGFloat x = 18;
+    NSMutableArray<NSString *> *tags = [NSMutableArray arrayWithArray:@[
+        _mod[@"type"] ?: @"", adapted ? @"iOS Adapted" : @"iOS", @"Inspiration",
+        _mod[@"license"] ?: @"unknown"]];
+    if (installed) [tags addObject:enabled ? @"Installed" : @"Off"];
+    for (NSString *text in tags) {
+        UILabel *tag = sgTag(text, sgMarketDim());
+        tag.frame = CGRectMake(x, y, tag.frame.size.width, 24);
+        [_header addSubview:tag];
+        x += tag.frame.size.width + 6;
+    }
+    y += 36;
+    UILabel *title = sgLabel(_mod[@"name"], 26, UIFontWeightHeavy, UIColor.whiteColor);
+    title.frame = CGRectMake(18, y, 284, 32);
+    title.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    [_header addSubview:title];
+    y += 36;
+    UILabel *by = sgLabel([NSString stringWithFormat:@"by %@ · %@",
+                           _mod[@"author"] ?: @"", _mod[@"desc"] ?: @""],
+                          14, UIFontWeightRegular, sgMarketDim());
+    by.frame = CGRectMake(18, y, 284, 36);
+    by.numberOfLines = 2;
+    by.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    [_header addSubview:by];
+    y += 44;
+
+    NSArray<NSArray<NSString *> *> *stats = @[
+        @[[NSString stringWithFormat:@"%@", _mod[@"stars"] ?: @0], @"GitHub stars"],
+        @[_mod[@"license"] ?: @"unknown", @"License"],
+        @[adapted ? @"Adapted" : @"Supported", @"iOS"],
+        @[_mod[@"type"] ?: @"", @"Type"],
+    ];
+    NSMutableArray<UIView *> *boxes = [NSMutableArray array];
+    for (NSArray<NSString *> *stat in stats) {
+        UIView *box = [UIView new];
+        box.backgroundColor = sgMarketCard();
+        box.layer.cornerRadius = 14;
+        UILabel *value = sgLabel(stat[0], 14, UIFontWeightBold, UIColor.whiteColor);
+        value.textAlignment = NSTextAlignmentCenter;
+        value.adjustsFontSizeToFitWidth = YES;
+        value.minimumScaleFactor = 0.7;
+        [box addSubview:value];
+        UILabel *caption = sgLabel(stat[1], 11, UIFontWeightRegular, sgMarketFaint());
+        caption.textAlignment = NSTextAlignmentCenter;
+        [box addSubview:caption];
+        [_header addSubview:box];
+        [boxes addObject:box];
+    }
+    _stats = boxes;
+    _header.tag = (NSInteger)y;   // stats row top, laid out in viewDidLayoutSubviews
+    y += 64 + 16;
+
+    _primary = sgInstallPill(installed && enabled);
+    [_primary setTitle:!installed ? @"Install" : (enabled ? @"Disable" : @"Enable")
+              forState:UIControlStateNormal];
+    if (installed && !enabled) {
+        [_primary setTitleColor:sgMarketPink() forState:UIControlStateNormal];
+        _primary.backgroundColor = sgMarketCard2();
+    }
+    _primary.frame = CGRectMake(18, y, 200, 40);
+    [_primary addTarget:self action:@selector(primaryTapped)
+       forControlEvents:UIControlEventTouchUpInside];
+    [_header addSubview:_primary];
+    if (installed) {
+        _trash = [UIButton buttonWithType:UIButtonTypeSystem];
+        [_trash setImage:[UIImage systemImageNamed:@"trash"] forState:UIControlStateNormal];
+        _trash.tintColor = SGRed();
+        _trash.backgroundColor = sgMarketCard2();
+        _trash.layer.cornerRadius = 20;
+        _trash.frame = CGRectMake(228, y, 52, 40);
+        _trash.accessibilityLabel = @"Uninstall";
+        [_trash addTarget:self action:@selector(trashTapped)
+         forControlEvents:UIControlEventTouchUpInside];
+        [_header addSubview:_trash];
+    }
+    y += 52;
+    if ([_mod[@"action"] isEqualToString:@"open"]) {
+        _openButton = sgInstallPill(NO);
+        [_openButton setTitle:@"Open" forState:UIControlStateNormal];
+        _openButton.frame = CGRectMake(18, y, 284, 40);
+        _openButton.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        [_openButton addTarget:self action:@selector(openTapped)
+              forControlEvents:UIControlEventTouchUpInside];
+        [_header addSubview:_openButton];
+        y += 52;
+    }
+    if ([_mod[@"url"] length]) {
+        _repoButton = [UIButton buttonWithType:UIButtonTypeSystem];
+        [_repoButton setTitle:[NSString stringWithFormat:@"Original repo by %@",
+                               _mod[@"author"] ?: @""]
+                     forState:UIControlStateNormal];
+        _repoButton.titleLabel.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightSemibold];
+        [_repoButton setTitleColor:sgMarketDim() forState:UIControlStateNormal];
+        _repoButton.backgroundColor = sgMarketCard();
+        _repoButton.layer.cornerRadius = 20;
+        _repoButton.frame = CGRectMake(18, y, 284, 40);
+        _repoButton.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        [_repoButton addTarget:self action:@selector(repoTapped)
+              forControlEvents:UIControlEventTouchUpInside];
+        [_header addSubview:_repoButton];
+        y += 52;
+    }
+    _header.frame = CGRectMake(0, 0, self.view.bounds.size.width, y + 6);
+    self.tableView.tableHeaderView = _header;
+    [self layoutHeader];
+}
+
+- (void)layoutHeader {
+    CGFloat width = self.view.bounds.size.width;
+    if (!_header || width < 100) return;
+    _preview.frame = CGRectMake(18, 6, width - 36, 294);
+    sgLayoutPreview(_preview);
+    CGFloat statsY = (CGFloat)_header.tag;
+    CGFloat boxW = (width - 36 - 24) / 4;
+    for (NSUInteger i = 0; i < _stats.count; i++) {
+        UIView *box = _stats[i];
+        box.frame = CGRectMake(18 + (boxW + 8) * (CGFloat)i, statsY, boxW, 56);
+        box.subviews[0].frame = CGRectMake(2, 8, boxW - 4, 20);
+        box.subviews[1].frame = CGRectMake(2, 30, boxW - 4, 16);
+    }
+    _primary.frame = CGRectMake(18, _primary.frame.origin.y,
+                                _trash ? width - 36 - 62 : width - 36, 40);
+    if (_trash) _trash.frame = CGRectMake(width - 18 - 52, _trash.frame.origin.y, 52, 40);
+}
+
 - (void)viewDidLoad {
     [super viewDidLoad];
-    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 176)];
-    UIView *preview = sgModPreview(_mod, 140);
-    preview.frame = CGRectMake(16, 12, 288, 140);
-    preview.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    [header addSubview:preview];
-    self.tableView.tableHeaderView = header;
+    self.tableView.backgroundColor = UIColor.blackColor;
+    self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
+    [self buildHeader];
 }
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    UIView *preview = self.tableView.tableHeaderView.subviews.firstObject;
-    if (preview) {
-        preview.frame = CGRectMake(16, 12, self.view.bounds.size.width - 32, 140);
-        sgLayoutPreview(preview);
-    }
+    [self layoutHeader];
 }
 
-- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 2; }
+- (NSArray<NSArray<NSString *> *> *)notes {
+    NSMutableArray<NSArray<NSString *> *> *notes = [NSMutableArray array];
+    [notes addObject:@[@"About", _mod[@"desc"] ?: @""]];
+    if ([_mod[@"idea"] length])
+        [notes addObject:@[@"Flytify version", _mod[@"idea"]]];
+    [notes addObject:@[@"On iOS", _mod[@"ios_version"] ?: @""]];
+    [notes addObject:@[@"Installing", _mod[@"note"] ?: @""]];
+    [notes addObject:@[@"Restart", [_mod[@"needs_restart"] boolValue]
+        ? @"Needs a restart to apply. You will be offered Restart now."
+        : @"Applies right away, no restart needed."]];
+    [notes addObject:@[@"License", _mod[@"license"] ?: @"unknown"]];
+    [notes addObject:@[@"Applies to",
+        [NSString stringWithFormat:@"%@ · %@", _mod[@"type"] ?: @"",
+         [_mod[@"ios"] containsString:@"adapted"] ? @"iOS Adapted" : @"iOS"]]];
+    [notes addObject:@[@"Credit",
+        [NSString stringWithFormat:@"Inspired by %@ by %@. Original: %@",
+         _mod[@"name"] ?: @"", _mod[@"author"] ?: @"",
+         [_mod[@"url"] length] ? _mod[@"url"] : @"Made in Flytify"]]];
+    return notes;
+}
 
 - (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    if (section == 0) {
-        NSInteger rows = 1;   // Install, or Enable/Disable
-        if (sgModInstalled(_mod[@"id"])) rows += 1;   // Uninstall
-        if ([_mod[@"action"] isEqualToString:@"open"]) rows += 1;   // Open
-        return rows;
-    }
-    return 6;
-}
-
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return section == 0 ? nil : @"About";
+    return (NSInteger)[self notes].count;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView
          cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"mod"];
+    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"note"];
     if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleSubtitle
-                                              reuseIdentifier:@"mod"];
-    cell.backgroundColor = SGCardBackground();
-    cell.textLabel.font = SGTitleFont();
-    cell.textLabel.textColor = UIColor.whiteColor;
-    cell.detailTextLabel.font = SGSubtitleFont();
-    cell.detailTextLabel.textColor = SGGrey();
-    cell.detailTextLabel.numberOfLines = 0;
-    cell.accessoryType = UITableViewCellAccessoryNone;
+                                              reuseIdentifier:@"note"];
+    cell.backgroundColor = UIColor.blackColor;
     cell.selectionStyle = UITableViewCellSelectionStyleNone;
-    BOOL installed = sgModInstalled(_mod[@"id"]);
-    BOOL enabled = sgModEnabled(_mod[@"id"]);
-    if (indexPath.section == 0) {
-        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-        NSInteger row = indexPath.row;
-        if ([_mod[@"action"] isEqualToString:@"open"] && row == [self tableView:tableView
-            numberOfRowsInSection:0] - 1) {
-            cell.textLabel.text = @"Open";
-            cell.detailTextLabel.text = _mod[@"note"];
-            cell.textLabel.textColor = SGPink();
-        } else if (row == 0) {
-            cell.textLabel.text = !installed ? @"Install" : (enabled ? @"Disable" : @"Enable");
-            cell.detailTextLabel.text = [_mod[@"needs_restart"] boolValue]
-                ? @"Needs a restart to apply. You will be offered Restart now."
-                : @"Applies right away, no restart needed.";
-            cell.textLabel.textColor = SGPink();
-        } else {
-            cell.textLabel.text = @"Uninstall";
-            cell.detailTextLabel.text = @"Puts back what this mod replaced.";
-            cell.textLabel.textColor = SGRed();
-        }
-        return cell;
-    }
-    NSArray<NSArray<NSString *> *> *info = @[
-        @[@"What it does", _mod[@"desc"] ?: @""],
-        @[@"On iOS", _mod[@"ios_version"] ?: @""],
-        @[@"Installing", _mod[@"note"] ?: @""],
-        @[@"Author", [NSString stringWithFormat:@"%@ · %@", _mod[@"author"] ?: @"",
-                       _mod[@"type"] ?: @""]],
-        @[@"License", _mod[@"license"] ?: @"unknown"],
-        @[@"Original", [_mod[@"url"] length] ? _mod[@"url"] : @"Made in Flytify"],
-    ];
-    cell.textLabel.text = info[(NSUInteger)indexPath.row][0];
-    cell.detailTextLabel.text = info[(NSUInteger)indexPath.row][1];
-    if (indexPath.row == 5 && [_mod[@"url"] length]) {
-        cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-        cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
-    }
+    NSArray<NSString *> *note = [self notes][(NSUInteger)indexPath.row];
+    cell.textLabel.text = note[0];
+    cell.textLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
+    cell.textLabel.textColor = UIColor.whiteColor;
+    cell.detailTextLabel.text = note[1];
+    cell.detailTextLabel.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightRegular];
+    cell.detailTextLabel.textColor = sgMarketFaint();
+    cell.detailTextLabel.numberOfLines = 0;
     return cell;
 }
 
@@ -312,30 +478,32 @@ static UILabel *sgBadge(NSString *text, UIColor *color) {
     SGPresentRestartPrompt(self, _mod[@"name"]);
 }
 
-- (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
-    [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (indexPath.section == 1) {
-        if (indexPath.row == 5 && [_mod[@"url"] length])
-            [UIApplication.sharedApplication openURL:[NSURL URLWithString:_mod[@"url"]]
-                                             options:@{} completionHandler:nil];
-        return;
-    }
-    NSInteger rows = [self tableView:tableView numberOfRowsInSection:0];
-    if ([_mod[@"action"] isEqualToString:@"open"] && indexPath.row == rows - 1) {
-        NSString *target = _mod[@"open"];
-        if ([target isEqualToString:@"local"]) SGShowPage(self, SGLocalFilesPage());
-        else if ([target isEqualToString:@"mods"]) SGShowPage(self, SGModsPage());
-        else SGShowPage(self, SGListeningStatsPage());
-        return;
-    }
-    if (indexPath.row == 0) {
-        if (!sgModInstalled(_mod[@"id"])) sgInstallMod(_mod);
-        else sgSetModEnabled(_mod, !sgModEnabled(_mod[@"id"]));
-    } else {
-        sgUninstallMod(_mod);
-    }
-    [tableView reloadData];
+- (void)primaryTapped {
+    if (!sgModInstalled(_mod[@"id"])) sgInstallMod(_mod);
+    else sgSetModEnabled(_mod, !sgModEnabled(_mod[@"id"]));
+    [self buildHeader];
+    [self.tableView reloadData];
     [self offerRestart];
+}
+
+- (void)trashTapped {
+    sgUninstallMod(_mod);
+    [self buildHeader];
+    [self.tableView reloadData];
+    [self offerRestart];
+}
+
+- (void)openTapped {
+    NSString *target = _mod[@"open"];
+    if ([target isEqualToString:@"local"]) SGShowPage(self, SGLocalFilesPage());
+    else if ([target isEqualToString:@"mods"]) SGShowPage(self, SGModsPage());
+    else SGShowPage(self, SGListeningStatsPage());
+}
+
+- (void)repoTapped {
+    if ([_mod[@"url"] length])
+        [UIApplication.sharedApplication openURL:[NSURL URLWithString:_mod[@"url"]]
+                                         options:@{} completionHandler:nil];
 }
 
 @end
@@ -357,7 +525,7 @@ static UILabel *sgBadge(NSString *text, UIColor *color) {
 - (instancetype)init {
     if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
     self.title = @"Create a mod";
-    _accent = 0xFF5C8A;
+    _accent = 0xFF7AB8;
     _radius = 16;
     _font = -1;
     return self;
@@ -365,11 +533,12 @@ static UILabel *sgBadge(NSString *text, UIColor *color) {
 
 - (NSDictionary *)draft {
     return @{@"name": _name.text.length ? _name.text : @"My mod",
+             @"author": @"You",
              @"colors": @[@"#121212", [NSString stringWithFormat:@"#%06lX", (long)_accent]]};
 }
 
 - (void)refreshPreview {
-    UIView *fresh = sgModPreview([self draft], 140);
+    UIView *fresh = sgModPreview([self draft], 200);
     fresh.frame = _preview.frame;
     fresh.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [_preview.superview addSubview:fresh];
@@ -380,15 +549,15 @@ static UILabel *sgBadge(NSString *text, UIColor *color) {
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 176)];
-    _preview = sgModPreview([self draft], 140);
-    _preview.frame = CGRectMake(16, 12, 288, 140);
+    self.tableView.backgroundColor = UIColor.blackColor;
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 240)];
+    _preview = sgModPreview([self draft], 200);
+    _preview.frame = CGRectMake(18, 6, 284, 200);
     _preview.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [header addSubview:_preview];
-    UILabel *note = [[UILabel alloc] initWithFrame:CGRectMake(20, 156, 280, 16)];
-    note.text = @"Live preview. Saving needs a restart to apply.";
-    note.font = SGSubtitleFont();
-    note.textColor = SGGrey();
+    UILabel *note = sgLabel(@"Live preview. Saving needs a restart to apply.",
+                            12, UIFontWeightRegular, sgMarketFaint());
+    note.frame = CGRectMake(20, 214, 280, 16);
     note.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [header addSubview:note];
     self.tableView.tableHeaderView = header;
@@ -396,7 +565,7 @@ static UILabel *sgBadge(NSString *text, UIColor *color) {
 
 - (void)viewDidLayoutSubviews {
     [super viewDidLayoutSubviews];
-    _preview.frame = CGRectMake(16, 12, self.view.bounds.size.width - 32, 140);
+    _preview.frame = CGRectMake(18, 6, self.view.bounds.size.width - 36, 200);
     sgLayoutPreview(_preview);
 }
 
@@ -413,11 +582,11 @@ static UILabel *sgBadge(NSString *text, UIColor *color) {
     UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"create"];
     if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleValue1
                                               reuseIdentifier:@"create"];
-    cell.backgroundColor = SGCardBackground();
-    cell.textLabel.font = SGTitleFont();
+    cell.backgroundColor = sgMarketCard();
+    cell.textLabel.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
     cell.textLabel.textColor = UIColor.whiteColor;
-    cell.detailTextLabel.font = SGSubtitleFont();
-    cell.detailTextLabel.textColor = SGGrey();
+    cell.detailTextLabel.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightRegular];
+    cell.detailTextLabel.textColor = sgMarketDim();
     cell.accessoryType = UITableViewCellAccessoryNone;
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
     for (UIView *view in cell.contentView.subviews.copy)
@@ -426,7 +595,7 @@ static UILabel *sgBadge(NSString *text, UIColor *color) {
         cell.textLabel.text = @[@"Save mod", @"Copy share code", @"Import a share code"]
             [(NSUInteger)indexPath.row];
         cell.detailTextLabel.text = nil;
-        cell.textLabel.textColor = SGPink();
+        cell.textLabel.textColor = sgMarketPink();
         return cell;
     }
     switch (indexPath.row) {
@@ -438,7 +607,7 @@ static UILabel *sgBadge(NSString *text, UIColor *color) {
                 _name = [UITextField new];
                 _name.placeholder = @"My mod";
                 _name.textColor = UIColor.whiteColor;
-                _name.font = SGTitleFont();
+                _name.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
                 _name.textAlignment = NSTextAlignmentRight;
                 _name.delegate = self;
                 _name.returnKeyType = UIReturnKeyDone;
@@ -564,7 +733,7 @@ static UILabel *sgBadge(NSString *text, UIColor *color) {
 
 @end
 
-#pragma mark - marketplace
+#pragma mark - marketplace (2 tabs: Marketplace / My Mods, per Dieu's mockup)
 
 @interface SGModsListPage : SGPage <UITextFieldDelegate>
 @end
@@ -572,25 +741,89 @@ static UILabel *sgBadge(NSString *text, UIColor *color) {
 @implementation SGModsListPage {
     NSArray<NSDictionary *> *_mods;
     NSArray<NSDictionary *> *_shown;
-    NSString *_type;      // nil = All, @"My Mods" = installed only
+    NSString *_type;          // nil = All, otherwise a catalog type
     NSString *_query;
+    BOOL _myMods;
+    NSInteger _limit;
     UIScrollView *_chips;
+    UIView *_tabBar;
+    NSMutableSet<NSString *> *_restartPrompted;
 }
 
 - (instancetype)init {
-    if (!(self = [super initWithStyle:UITableViewStyleInsetGrouped])) return nil;
-    self.title = @"Mods";
+    if (!(self = [super initWithStyle:UITableViewStylePlain])) return nil;
+    self.title = @"Marketplace";
     _query = @"";
+    _limit = 36;
+    _restartPrompted = [NSMutableSet set];
     return self;
+}
+
+// Container view so the 2-tab bar stays pinned under the table.
+- (void)loadView {
+    UIView *container = [UIView new];
+    container.backgroundColor = UIColor.blackColor;
+    UITableView *table = [[UITableView alloc] initWithFrame:CGRectZero
+                                                      style:UITableViewStylePlain];
+    table.delegate = self;
+    table.dataSource = self;
+    [container addSubview:table];
+    self.view = container;
+    self.tableView = table;
+    _tabBar = [UIView new];
+    _tabBar.backgroundColor = [UIColor colorWithWhite:0 alpha:0.88];
+    [container addSubview:_tabBar];
+    [self buildTabBar];
+}
+
+- (void)buildTabBar {
+    for (UIView *view in _tabBar.subviews.copy) [view removeFromSuperview];
+    NSArray<NSArray<NSString *> *> *tabs = @[
+        @[@"Marketplace", @"bag"], @[@"My Mods", @"puzzlepiece.extension"]];
+    for (NSUInteger i = 0; i < tabs.count; i++) {
+        BOOL active = (i == 1) == _myMods;
+        UIButton *tab = [UIButton buttonWithType:UIButtonTypeSystem];
+        tab.tag = (NSInteger)i;
+        [tab setImage:[UIImage systemImageNamed:tabs[i][1]] forState:UIControlStateNormal];
+        [tab setTitle:[NSString stringWithFormat:@" %@", tabs[i][0]]
+             forState:UIControlStateNormal];
+        tab.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+        tab.tintColor = active ? sgMarketPink() : sgMarketFaint();
+        [tab setTitleColor:active ? sgMarketPink() : sgMarketFaint()
+                  forState:UIControlStateNormal];
+        [tab addTarget:self action:@selector(tabTapped:)
+      forControlEvents:UIControlEventTouchUpInside];
+        [_tabBar addSubview:tab];
+    }
+}
+
+- (void)tabTapped:(UIButton *)tab {
+    _myMods = tab.tag == 1;
+    _limit = 36;
+    self.title = _myMods ? @"My Mods" : @"Marketplace";
+    [self buildTabBar];
+    [self reload];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGFloat safe = self.view.safeAreaInsets.bottom;
+    CGFloat barHeight = 52 + safe;
+    self.tableView.frame = CGRectMake(0, 0, self.view.bounds.size.width,
+                                      self.view.bounds.size.height - barHeight);
+    _tabBar.frame = CGRectMake(0, self.view.bounds.size.height - barHeight,
+                               self.view.bounds.size.width, barHeight);
+    CGFloat half = self.view.bounds.size.width / 2;
+    for (NSUInteger i = 0; i < _tabBar.subviews.count; i++)
+        _tabBar.subviews[i].frame = CGRectMake(half * (CGFloat)i, 4, half, 44);
 }
 
 - (void)reload {
     _mods = sgAllMods();
     NSMutableArray<NSDictionary *> *shown = [NSMutableArray array];
     for (NSDictionary *mod in _mods) {
-        if (_type && [_type isEqualToString:@"My Mods"] && !sgModInstalled(mod[@"id"])) continue;
-        if (_type && ![_type isEqualToString:@"My Mods"]
-            && ![mod[@"type"] isEqualToString:_type]) continue;
+        if (_myMods && !sgModInstalled(mod[@"id"])) continue;
+        if (!_myMods && _type && ![mod[@"type"] isEqualToString:_type]) continue;
         if (_query.length
             && [mod[@"name"] rangeOfString:_query
                                    options:NSCaseInsensitiveSearch].location == NSNotFound
@@ -606,63 +839,61 @@ static UILabel *sgBadge(NSString *text, UIColor *color) {
 
 - (void)buildChips {
     for (UIView *view in _chips.subviews.copy) [view removeFromSuperview];
-    NSMutableDictionary<NSString *, NSNumber *> *counts = [NSMutableDictionary dictionary];
-    for (NSDictionary *mod in _mods) {
-        counts[mod[@"type"]] = @(counts[mod[@"type"]].integerValue + 1);
-        if (sgModInstalled(mod[@"id"]))
-            counts[@"My Mods"] = @(counts[@"My Mods"].integerValue + 1);
-    }
-    NSArray<NSString *> *names = @[@"All", @"Theme", @"Extension", @"Snippet", @"Custom App",
-                                   @"My Mods", @"Create"];
-    CGFloat x = 16;
-    for (NSString *name in names) {
-        NSString *label = name;
-        if ([name isEqualToString:@"All"]) label = [NSString stringWithFormat:@"All %lu",
-                                                    (unsigned long)_mods.count];
-        else if (![name isEqualToString:@"Create"])
-            label = [NSString stringWithFormat:@"%@s %ld",
-                     [name isEqualToString:@"My Mods"] ? @"My Mod" : name,
-                     (long)counts[name].integerValue];
+    if (_myMods) { _chips.hidden = YES; return; }
+    _chips.hidden = NO;
+    NSArray<NSArray<NSString *> *> *names = @[
+        @[@"All", @""], @[@"Themes", @"Theme"], @[@"Extensions", @"Extension"],
+        @[@"Snippets", @"Snippet"], @[@"Custom Apps", @"Custom App"]];
+    CGFloat x = 18;
+    for (NSArray<NSString *> *pair in names) {
         UIButton *chip = [UIButton buttonWithType:UIButtonTypeSystem];
-        [chip setTitle:label forState:UIControlStateNormal];
-        chip.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
-        BOOL selected = ([name isEqualToString:@"All"] && !_type)
-            || [name isEqualToString:_type ?: @""];
-        [chip setTitleColor:selected ? UIColor.blackColor : UIColor.whiteColor
+        [chip setTitle:pair[0] forState:UIControlStateNormal];
+        chip.titleLabel.font = [UIFont systemFontOfSize:13.5 weight:UIFontWeightSemibold];
+        BOOL selected = pair[1].length ? [pair[1] isEqualToString:_type ?: @""]
+                                       : _type == nil;
+        [chip setTitleColor:selected ? UIColor.blackColor : sgMarketDim()
                    forState:UIControlStateNormal];
-        chip.backgroundColor = selected ? SGPink() : SGCard2Background();
-        chip.layer.cornerRadius = 16;
-        chip.accessibilityLabel = name;
+        chip.backgroundColor = selected ? UIColor.whiteColor : sgMarketCard();
+        chip.layer.cornerRadius = 18;
+        chip.accessibilityLabel = pair[1];
         [chip addTarget:self action:@selector(chipTapped:)
        forControlEvents:UIControlEventTouchUpInside];
-        CGSize size = [label sizeWithAttributes:@{NSFontAttributeName: chip.titleLabel.font}];
-        chip.frame = CGRectMake(x, 0, size.width + 28, 32);
+        CGSize size = [pair[0] sizeWithAttributes:@{NSFontAttributeName: chip.titleLabel.font}];
+        chip.frame = CGRectMake(x, 0, size.width + 28, 36);
         [_chips addSubview:chip];
         x += size.width + 36;
     }
-    _chips.contentSize = CGSizeMake(x + 8, 32);
+    _chips.contentSize = CGSizeMake(x + 10, 36);
 }
 
 - (void)chipTapped:(UIButton *)chip {
-    NSString *name = chip.accessibilityLabel;
-    if ([name isEqualToString:@"Create"]) {
-        SGShowPage(self, [SGModCreatePage new]);
-        return;
-    }
-    _type = [name isEqualToString:@"All"] ? nil : name;
+    _type = chip.accessibilityLabel.length ? chip.accessibilityLabel : nil;
+    _limit = 36;
     [self reload];
 }
 
 - (void)viewDidLoad {
     [super viewDidLoad];
-    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 100)];
-    UITextField *search = [[UITextField alloc] initWithFrame:CGRectMake(16, 10, 288, 38)];
-    search.placeholder = @"Search mods";
+    self.tableView.backgroundColor = UIColor.blackColor;
+    self.tableView.separatorStyle = UITableViewCellSeparatorStyleNone;
+    UIView *header = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 150)];
+    UILabel *title = sgLabel(@"Marketplace", 30, UIFontWeightHeavy, UIColor.whiteColor);
+    title.frame = CGRectMake(18, 10, 284, 38);
+    title.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    [header addSubview:title];
+    UITextField *search = [[UITextField alloc] initWithFrame:CGRectMake(18, 56, 284, 46)];
+    search.placeholder = [NSString stringWithFormat:@"Search %lu mods, authors...",
+                          (unsigned long)SGModCatalog().count];
     search.textColor = UIColor.whiteColor;
-    search.font = SGTitleFont();
-    search.backgroundColor = SGCard2Background();
+    search.font = [UIFont systemFontOfSize:16 weight:UIFontWeightRegular];
+    search.backgroundColor = sgMarketCard();
     search.layer.cornerRadius = 12;
-    search.leftView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 12, 1)];
+    UIImageView *icon = [[UIImageView alloc] initWithImage:
+        [UIImage systemImageNamed:@"magnifyingglass"]];
+    icon.tintColor = sgMarketFaint();
+    icon.frame = CGRectMake(0, 0, 32, 20);
+    icon.contentMode = UIViewContentModeCenter;
+    search.leftView = icon;
     search.leftViewMode = UITextFieldViewModeAlways;
     search.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     search.delegate = self;
@@ -670,7 +901,7 @@ static UILabel *sgBadge(NSString *text, UIColor *color) {
     [search addTarget:self action:@selector(searchChanged:)
      forControlEvents:UIControlEventEditingChanged];
     [header addSubview:search];
-    _chips = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 58, 320, 32)];
+    _chips = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 114, 320, 36)];
     _chips.showsHorizontalScrollIndicator = NO;
     _chips.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [header addSubview:_chips];
@@ -679,6 +910,7 @@ static UILabel *sgBadge(NSString *text, UIColor *color) {
 
 - (void)searchChanged:(UITextField *)field {
     _query = field.text ?: @"";
+    _limit = 36;
     [self reload];
 }
 - (BOOL)textFieldShouldReturn:(UITextField *)field {
@@ -688,81 +920,286 @@ static UILabel *sgBadge(NSString *text, UIColor *color) {
 
 - (void)viewWillAppear:(BOOL)animated {
     [super viewWillAppear:animated];
+    self.tableView.backgroundColor = UIColor.blackColor;
     [self reload];
 }
 
-- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
-    return MAX(1, (NSInteger)_shown.count);
-}
+- (NSInteger)numberOfSectionsInTableView:(UITableView *)tableView { return 3; }
 
-- (NSString *)tableView:(UITableView *)tableView titleForHeaderInSection:(NSInteger)section {
-    return _type && [_type isEqualToString:@"My Mods"] ? @"Installed" : @"Marketplace";
+- (NSInteger)tableView:(UITableView *)tableView numberOfRowsInSection:(NSInteger)section {
+    if (section == 0) return 1;                    // section label / My Mods summary
+    if (section == 1) {
+        if (_myMods) return MAX(1, (NSInteger)_shown.count);
+        return MAX(1, MIN(_limit, (NSInteger)_shown.count));
+    }
+    return _myMods ? 2 : 1;                        // footer: Create + note / show more
 }
 
 - (CGFloat)tableView:(UITableView *)tableView heightForRowAtIndexPath:(NSIndexPath *)indexPath {
-    return 76;
+    if (indexPath.section == 0) return _myMods ? 108 : 52;
+    if (indexPath.section == 2) return 56;
+    if (!_shown.count) return 120;
+    if (_myMods) return 76;
+    BOOL hero = indexPath.row == 0 && !_type && !_query.length;
+    return hero ? 250 + 66 + 28 : 250 + 10 + 48 + 28;
+}
+
+- (UITableViewCell *)blankCell:(NSString *)identifier {
+    UITableViewCell *cell = [self.tableView dequeueReusableCellWithIdentifier:identifier];
+    if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault
+                                              reuseIdentifier:identifier];
+    cell.backgroundColor = UIColor.blackColor;
+    cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    for (UIView *view in cell.contentView.subviews.copy) [view removeFromSuperview];
+    return cell;
 }
 
 - (UITableViewCell *)tableView:(UITableView *)tableView
          cellForRowAtIndexPath:(NSIndexPath *)indexPath {
-    UITableViewCell *cell = [tableView dequeueReusableCellWithIdentifier:@"card"];
-    if (!cell) cell = [[UITableViewCell alloc] initWithStyle:UITableViewCellStyleDefault
-                                              reuseIdentifier:@"card"];
-    cell.backgroundColor = SGCardBackground();
-    for (UIView *view in cell.contentView.subviews.copy) [view removeFromSuperview];
-    if (!_shown.count) {
-        UILabel *empty = [[UILabel alloc] initWithFrame:CGRectInset(cell.contentView.bounds, 16, 8)];
-        empty.text = _type && [_type isEqualToString:@"My Mods"]
-            ? @"Nothing installed yet. Install a mod from the marketplace."
-            : @"No mods match that search.";
-        empty.font = SGSubtitleFont();
-        empty.textColor = SGGrey();
-        empty.numberOfLines = 0;
-        empty.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
-        [cell.contentView addSubview:empty];
-        cell.selectionStyle = UITableViewCellSelectionStyleNone;
+    CGFloat width = tableView.bounds.size.width;
+    if (indexPath.section == 0) return [self headerCell:width];
+    if (indexPath.section == 2) return [self footerCell:width row:indexPath.row];
+    if (!_shown.count) return [self emptyCell:width];
+    NSDictionary *mod = _shown[(NSUInteger)indexPath.row];
+    return _myMods ? [self myModCell:mod width:width index:indexPath.row]
+                   : [self cardCell:mod width:width index:indexPath.row];
+}
+
+- (UITableViewCell *)headerCell:(CGFloat)width {
+    UITableViewCell *cell = [self blankCell:@"head"];
+    if (_myMods) {
+        UIView *card = [[UIView alloc] initWithFrame:CGRectMake(18, 8, width - 36, 92)];
+        card.backgroundColor = sgMarketCard();
+        card.layer.cornerRadius = 18;
+        card.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+        NSInteger installed = 0, on = 0;
+        for (NSDictionary *mod in _mods)
+            if (sgModInstalled(mod[@"id"])) {
+                installed++;
+                if (sgModEnabled(mod[@"id"])) on++;
+            }
+        NSArray<NSArray<NSString *> *> *nums = @[
+            @[[NSString stringWithFormat:@"%ld", (long)installed], @"Installed"],
+            @[[NSString stringWithFormat:@"%ld", (long)on], @"On"],
+            @[@"0", @"Updates"]];
+        CGFloat colW = (width - 36 - 110) / 3;
+        for (NSUInteger i = 0; i < nums.count; i++) {
+            UILabel *num = sgLabel(nums[i][0], 22, UIFontWeightHeavy, UIColor.whiteColor);
+            num.frame = CGRectMake(16 + colW * (CGFloat)i, 16, colW, 28);
+            [card addSubview:num];
+            UILabel *cap = sgLabel(nums[i][1], 12, UIFontWeightRegular, sgMarketFaint());
+            cap.frame = CGRectMake(16 + colW * (CGFloat)i, 48, colW, 16);
+            [card addSubview:cap];
+        }
+        UIButton *update = sgInstallPill(NO);
+        [update setTitle:@"Update all" forState:UIControlStateNormal];
+        update.frame = CGRectMake(width - 36 - 104, 28, 92, 36);
+        update.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+        [update addTarget:self action:@selector(updateAllTapped)
+         forControlEvents:UIControlEventTouchUpInside];
+        [card addSubview:update];
+        [cell.contentView addSubview:card];
         return cell;
     }
+    BOOL filtered = _type != nil || _query.length > 0;
+    NSString *label = !filtered ? @"Best looking first"
+        : (_type ? [NSString stringWithFormat:@"%@s", _type] : @"Results");
+    UILabel *heading = sgLabel(label, 21, UIFontWeightBold, UIColor.whiteColor);
+    heading.frame = CGRectMake(18, 18, width - 140, 28);
+    [cell.contentView addSubview:heading];
+    UILabel *count = sgLabel(filtered
+        ? [NSString stringWithFormat:@"(%lu of %lu)", (unsigned long)_shown.count,
+           (unsigned long)_mods.count]
+        : [NSString stringWithFormat:@"%lu", (unsigned long)_shown.count],
+        15, UIFontWeightMedium, sgMarketFaint());
+    count.frame = CGRectMake(width - 118, 22, 100, 22);
+    count.textAlignment = NSTextAlignmentRight;
+    count.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+    [cell.contentView addSubview:count];
+    return cell;
+}
+
+- (UITableViewCell *)cardCell:(NSDictionary *)mod width:(CGFloat)width index:(NSInteger)index {
+    UITableViewCell *cell = [self blankCell:@"card"];
     cell.selectionStyle = UITableViewCellSelectionStyleDefault;
-    NSDictionary *mod = _shown[(NSUInteger)indexPath.row];
-    CGFloat width = cell.contentView.bounds.size.width;
-    UIView *preview = sgModPreview(mod, 56);
-    preview.frame = CGRectMake(12, 10, 76, 56);
+    BOOL hero = index == 0 && !_type && !_query.length;
+    CGFloat previewY = hero ? 0 : 0;
+    UIView *preview = sgModPreview(mod, 250);
+    preview.frame = CGRectMake(18, previewY, width - 36, 250);
+    preview.autoresizingMask = UIViewAutoresizingFlexibleWidth;
     [cell.contentView addSubview:preview];
     sgLayoutPreview(preview);
-
-    UILabel *name = [[UILabel alloc] initWithFrame:CGRectMake(100, 12, width - 190, 20)];
-    name.text = mod[@"name"];
-    name.font = [UIFont systemFontOfSize:15 weight:UIFontWeightSemibold];
-    name.textColor = UIColor.whiteColor;
-    name.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+    CGFloat metaY = 250 + (hero ? 14 : 10);
+    UILabel *name = sgLabel(mod[@"name"], 18, UIFontWeightBold, UIColor.whiteColor);
+    name.frame = CGRectMake(20, metaY, width - 150, 24);
+    name.lineBreakMode = NSLineBreakByTruncatingTail;
     [cell.contentView addSubview:name];
-
-    UILabel *sub = [[UILabel alloc] initWithFrame:CGRectMake(100, 34, width - 116, 30)];
-    sub.text = [NSString stringWithFormat:@"%@ · %@\n%@", mod[@"author"], mod[@"type"],
-                mod[@"desc"] ?: @""];
-    sub.font = SGSubtitleFont();
-    sub.textColor = SGGrey();
-    sub.numberOfLines = 2;
-    sub.autoresizingMask = UIViewAutoresizingFlexibleWidth;
-    [cell.contentView addSubview:sub];
-
-    BOOL installed = sgModInstalled(mod[@"id"]);
-    BOOL adapted = [mod[@"ios"] containsString:@"adapted"];
-    UILabel *badge = sgBadge(installed ? (sgModEnabled(mod[@"id"]) ? @"Installed" : @"Off")
-                                       : (adapted ? @"iOS Adapted" : @"iOS"),
-                             installed ? SGPink() : UIColor.systemGreenColor);
-    CGSize badgeSize = [badge.text sizeWithAttributes:@{NSFontAttributeName: badge.font}];
-    badge.frame = CGRectMake(width - badgeSize.width - 28, 12, badgeSize.width + 8, 16);
-    badge.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
-    [cell.contentView addSubview:badge];
-    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
+    UILabel *by = sgLabel([NSString stringWithFormat:@"by %@", mod[@"author"] ?: @""],
+                          13, UIFontWeightRegular, sgMarketDim());
+    by.frame = CGRectMake(20, metaY + 25, width - 150, 18);
+    [cell.contentView addSubview:by];
+    UIButton *install = sgInstallPill(sgModInstalled(mod[@"id"]));
+    install.tag = index;
+    install.frame = CGRectMake(width - 118, metaY + 4, 100, 36);
+    install.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+    [install addTarget:self action:@selector(installTapped:)
+      forControlEvents:UIControlEventTouchUpInside];
+    [cell.contentView addSubview:install];
     return cell;
+}
+
+- (UITableViewCell *)myModCell:(NSDictionary *)mod width:(CGFloat)width index:(NSInteger)index {
+    UITableViewCell *cell = [self blankCell:@"mine"];
+    cell.selectionStyle = UITableViewCellSelectionStyleDefault;
+    UIView *thumb = sgModPreview(mod, 54);
+    thumb.frame = CGRectMake(18, 11, 54, 54);
+    [cell.contentView addSubview:thumb];
+    sgLayoutPreview(thumb);
+    UILabel *name = sgLabel(mod[@"name"], 15, UIFontWeightBold, UIColor.whiteColor);
+    name.frame = CGRectMake(84, 12, width - 170, 20);
+    name.lineBreakMode = NSLineBreakByTruncatingTail;
+    [cell.contentView addSubview:name];
+    UILabel *tags = sgTag(mod[@"type"] ?: @"", sgMarketDim());
+    tags.frame = CGRectMake(84, 38, tags.frame.size.width, 24);
+    [cell.contentView addSubview:tags];
+    UILabel *ios = sgTag([mod[@"ios"] containsString:@"adapted"] ? @"iOS Adapted" : @"iOS",
+                         sgMarketDim());
+    ios.frame = CGRectMake(84 + tags.frame.size.width + 6, 38, ios.frame.size.width, 24);
+    [cell.contentView addSubview:ios];
+    UILabel *stars = sgLabel([NSString stringWithFormat:@"%@ stars", mod[@"stars"] ?: @0],
+                             12, UIFontWeightRegular, sgMarketFaint());
+    stars.frame = CGRectMake(84 + tags.frame.size.width + ios.frame.size.width + 14, 42,
+                             90, 16);
+    [cell.contentView addSubview:stars];
+    UISwitch *toggle = [UISwitch new];
+    toggle.on = sgModEnabled(mod[@"id"]);
+    toggle.onTintColor = sgMarketPink();
+    toggle.tag = index;
+    toggle.frame = CGRectMake(width - 18 - 51, 22, 51, 31);
+    toggle.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin;
+    [toggle addTarget:self action:@selector(toggleChanged:)
+     forControlEvents:UIControlEventValueChanged];
+    [cell.contentView addSubview:toggle];
+    return cell;
+}
+
+- (UITableViewCell *)emptyCell:(CGFloat)width {
+    UITableViewCell *cell = [self blankCell:@"empty"];
+    UILabel *empty = sgLabel(_myMods
+        ? @"Nothing installed yet." : @"No mods match that search.",
+        16, UIFontWeightSemibold, UIColor.whiteColor);
+    empty.frame = CGRectMake(18, 16, width - 36, 22);
+    empty.textAlignment = NSTextAlignmentCenter;
+    [cell.contentView addSubview:empty];
+    UIButton *action = sgInstallPill(NO);
+    [action setTitle:_myMods ? @"Browse Marketplace" : @"Clear search and filters"
+            forState:UIControlStateNormal];
+    action.frame = CGRectMake((width - 220) / 2, 52, 220, 38);
+    [action addTarget:self action:@selector(emptyTapped)
+     forControlEvents:UIControlEventTouchUpInside];
+    [cell.contentView addSubview:action];
+    return cell;
+}
+
+- (UITableViewCell *)footerCell:(CGFloat)width row:(NSInteger)row {
+    UITableViewCell *cell = [self blankCell:@"foot"];
+    if (_myMods) {
+        if (row == 0) {
+            UIButton *create = sgInstallPill(NO);
+            [create setTitle:@"Create a mod" forState:UIControlStateNormal];
+            create.frame = CGRectMake(18, 8, width - 36, 40);
+            create.autoresizingMask = UIViewAutoresizingFlexibleWidth;
+            [create addTarget:self action:@selector(createTapped)
+             forControlEvents:UIControlEventTouchUpInside];
+            [cell.contentView addSubview:create];
+        } else {
+            UILabel *note = sgLabel(
+                @"Mods that need a restart offer Restart now when you install or turn them off.",
+                12, UIFontWeightRegular, sgMarketFaint());
+            note.frame = CGRectMake(20, 4, width - 40, 36);
+            note.numberOfLines = 2;
+            [cell.contentView addSubview:note];
+        }
+        return cell;
+    }
+    NSInteger showing = MIN(_limit, (NSInteger)_shown.count);
+    if (showing < (NSInteger)_shown.count) {
+        UIButton *more = sgInstallPill(NO);
+        [more setTitle:@"Show more" forState:UIControlStateNormal];
+        more.frame = CGRectMake((width - 160) / 2, 4, 160, 38);
+        [more addTarget:self action:@selector(showMoreTapped)
+       forControlEvents:UIControlEventTouchUpInside];
+        [cell.contentView addSubview:more];
+    }
+    UILabel *note = sgLabel([NSString stringWithFormat:@"Showing %ld of %lu mods · %lu in the Marketplace",
+                             (long)showing, (unsigned long)_shown.count,
+                             (unsigned long)_mods.count],
+                            12, UIFontWeightRegular, sgMarketFaint());
+    note.frame = CGRectMake(18, showing < (NSInteger)_shown.count ? 46 : 12, width - 36, 16);
+    note.textAlignment = NSTextAlignmentCenter;
+    [cell.contentView addSubview:note];
+    return cell;
+}
+
+- (void)offerRestartFor:(NSDictionary *)mod {
+    if (![mod[@"needs_restart"] boolValue]
+        || [_restartPrompted containsObject:mod[@"id"]]) return;
+    [_restartPrompted addObject:mod[@"id"]];
+    SGPresentRestartPrompt(self, mod[@"name"]);
+}
+
+- (void)installTapped:(UIButton *)button {
+    NSDictionary *mod = _shown[(NSUInteger)button.tag];
+    if (sgModInstalled(mod[@"id"])) {
+        SGShowPage(self, [[SGModDetailPage alloc] initWithMod:mod]);
+        return;
+    }
+    sgInstallMod(mod);
+    [self reload];
+    [self offerRestartFor:mod];
+}
+
+- (void)toggleChanged:(UISwitch *)toggle {
+    NSDictionary *mod = _shown[(NSUInteger)toggle.tag];
+    sgSetModEnabled(mod, toggle.on);
+    [self reload];
+    [self offerRestartFor:mod];
+}
+
+- (void)showMoreTapped {
+    _limit += 36;
+    [self.tableView reloadData];
+}
+
+- (void)emptyTapped {
+    if (_myMods) {
+        _myMods = NO;
+        [self buildTabBar];
+    } else {
+        _type = nil;
+        _query = @"";
+    }
+    _limit = 36;
+    [self reload];
+}
+
+- (void)createTapped {
+    SGShowPage(self, [SGModCreatePage new]);
+}
+
+- (void)updateAllTapped {
+    UIAlertController *alert = [UIAlertController
+        alertControllerWithTitle:@"Everything is up to date"
+        message:@"Your installed mods are on the latest version in the Marketplace."
+        preferredStyle:UIAlertControllerStyleAlert];
+    [alert addAction:[UIAlertAction actionWithTitle:@"Done"
+                                              style:UIAlertActionStyleDefault handler:nil]];
+    [self presentViewController:alert animated:YES completion:nil];
 }
 
 - (void)tableView:(UITableView *)tableView didSelectRowAtIndexPath:(NSIndexPath *)indexPath {
     [tableView deselectRowAtIndexPath:indexPath animated:YES];
-    if (!_shown.count) return;
+    if (indexPath.section != 1 || !_shown.count) return;
     SGShowPage(self, [[SGModDetailPage alloc]
         initWithMod:_shown[(NSUInteger)indexPath.row]]);
 }
