@@ -137,15 +137,21 @@ static void style(UIView *button) {
 }
 %end
 
-// The tile's playing indicator comes and goes with what plays, without the
-// tile laying out: shown or hidden, the tile's pass is asked for again so
-// HomeTiles.m can move it. Bounded superview walk, this class only.
+// Spotify's playing-indicator bars on the tile stay hidden (removed at Dieu's
+// word, 2026-12-29, with the track rows' equalizer bars). When Spotify tries
+// to show them, the tile's pass is asked for again so HomeTiles.m re-seats
+// the title without them. Bounded superview walk, this class only.
 %group SGRHomeLook
 %hook _TtC11Home_ECMKit36ShortcutCardHomePlayingIndicatorView
-- (void)setHidden:(BOOL)hidden {
-    BOOL was = ((UIView *)self).hidden;
+- (void)layoutSubviews {
     %orig;
-    if (was == hidden) return;
+    ((UIView *)self).hidden = YES;
+}
+- (void)setHidden:(BOOL)hidden {
+    (void)hidden;
+    BOOL was = ((UIView *)self).hidden;
+    %orig(YES);
+    if (was) return;
     static Class backing;
     if (!backing) backing = NSClassFromString(@"_TtC19LegacyUI_ECMCoreKit31InteractableLayoutBackingButton");
     UIView *button = ((UIView *)self).superview;

@@ -428,53 +428,11 @@ static void loadLibrary(void (^done)(NSArray<SGLocalTrack *> *tracks)) {
 
 #pragma mark - page
 
-// The minimal equalizer: three thin bars beside the title, never on the cover art.
-@interface SGLocalEqChip : UIView
-@property (nonatomic) BOOL animating;
-@end
-
-@implementation SGLocalEqChip {
-    CALayer *_bars[3];
-}
-- (instancetype)initWithFrame:(CGRect)frame {
-    if ((self = [super initWithFrame:CGRectMake(0, 0, 16, 14)])) {
-        self.userInteractionEnabled = NO;
-        for (int i = 0; i < 3; i++) {
-            _bars[i] = [CALayer layer];
-            _bars[i].backgroundColor = pink().CGColor;
-            _bars[i].cornerRadius = 1.25;
-            [self.layer addSublayer:_bars[i]];
-        }
-    }
-    return self;
-}
-- (void)setAnimating:(BOOL)animating {
-    _animating = animating;
-    CGFloat heights[3] = {5, 10, 7};
-    for (int i = 0; i < 3; i++) {
-        [_bars[i] removeAllAnimations];
-        _bars[i].frame = CGRectMake(1.5 + i * 5, 14 - 2 - heights[i], 2.5, heights[i]);
-        if (animating && !reduceMotion()) {
-            CABasicAnimation *bounce = [CABasicAnimation animationWithKeyPath:@"transform.scale.y"];
-            bounce.fromValue = @0.35;
-            bounce.toValue = @1;
-            bounce.duration = 0.45 + i * 0.13;
-            bounce.autoreverses = YES;
-            bounce.repeatCount = HUGE_VALF;
-            bounce.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-            _bars[i].anchorPoint = CGPointMake(0.5, 1);
-            [_bars[i] addAnimation:bounce forKey:@"eq"];
-        }
-    }
-}
-@end
-
 @interface SGLocalCell : UITableViewCell
 @property (nonatomic, strong) UIImageView *coverView;
 @property (nonatomic, strong) UILabel *titleLabel;
 @property (nonatomic, strong) UILabel *subtitleLabel;
 @property (nonatomic, strong) UILabel *metaLabel;
-@property (nonatomic, strong) SGLocalEqChip *chip;
 @end
 
 @implementation SGLocalCell
@@ -497,9 +455,6 @@ static void loadLibrary(void (^done)(NSArray<SGLocalTrack *> *tracks)) {
         _coverView.backgroundColor = [UIColor colorWithWhite:1 alpha:0.08];
         _coverView.tintColor = [UIColor colorWithWhite:1 alpha:0.5];
         [self.contentView addSubview:_coverView];
-        _chip = [SGLocalEqChip new];
-        _chip.hidden = YES;
-        [self.contentView addSubview:_chip];
         _titleLabel = [UILabel new];
         _titleLabel.font = [UIFont systemFontOfSize:16 weight:UIFontWeightSemibold];
         _titleLabel.textColor = UIColor.whiteColor;
@@ -538,10 +493,6 @@ static void loadLibrary(void (^done)(NSArray<SGLocalTrack *> *tracks)) {
     CGFloat subHeight = ceil(self.subtitleLabel.font.lineHeight);
     CGFloat top = (self.contentView.bounds.size.height - titleHeight - subHeight) / 2;
     self.titleLabel.frame = CGRectMake(textX, top, textWidth, titleHeight);
-    CGFloat titleTextWidth = self.titleLabel.text.length
-        ? [self.titleLabel.text sizeWithAttributes:@{NSFontAttributeName: self.titleLabel.font}].width : 0;
-    self.chip.frame = CGRectMake(textX + MIN(titleTextWidth, MAX(0, textWidth - 24)) + 8,
-                                 top + (titleHeight - 14) / 2, 16, 14);
     self.subtitleLabel.frame = CGRectMake(textX, top + titleHeight, textWidth, subHeight);
     self.metaLabel.frame = CGRectMake(self.contentView.bounds.size.width - metaWidth - (cards ? 24 : 16),
                                       (self.contentView.bounds.size.height - 16) / 2, metaWidth, 16);
@@ -897,8 +848,6 @@ static UIButton *barButton(NSString *symbol, CGFloat size, id target, SEL action
     cell.subtitleLabel.text = parts.count ? [parts componentsJoinedByString:@" · "] : @"Local file";
     cell.metaLabel.text = track.duration > 0 ? timeText(track.duration)
         : [NSByteCountFormatter stringFromByteCount:(long long)track.size countStyle:NSByteCountFormatterCountStyleFile];
-    cell.chip.hidden = !current;
-    cell.chip.animating = current && engine.playing;
     return cell;
 }
 

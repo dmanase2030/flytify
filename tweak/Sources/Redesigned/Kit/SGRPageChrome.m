@@ -232,9 +232,7 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
 
 @implementation SGRRowDecor {
     UILabel *_number;
-    NSArray<CALayer *> *_bars;
-    NSInteger _shown;   // the number drawn, 0 for the bars, -1 for nothing yet
-    BOOL _barsMoving;
+    NSInteger _shown;   // the number drawn, 0 while playing, -1 for nothing yet
 }
 
 - (instancetype)initWithFrame:(CGRect)frame {
@@ -248,90 +246,29 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
     _number.textColor = SGRTertiary();
     _number.textAlignment = NSTextAlignmentCenter;
     [self addSubview:_number];
-    NSMutableArray<CALayer *> *bars = [NSMutableArray array];
-    for (NSInteger i = 0; i < 3; i++) {
-        CALayer *bar = [CALayer layer];
-        bar.backgroundColor = SGRAccent().CGColor;
-        bar.cornerRadius = 1.25;
-        bar.hidden = YES;
-        [self.layer addSublayer:bar];
-        [bars addObject:bar];
-    }
-    _bars = bars;
     return self;
 }
 
-// Minimal: three thin bars 10pt tall at most, centered in the decor's frame.
-// The frame is the number gutter, or beside the title (SGRDecorateTrackRow
-// places it there) -- never on the cover art, no chip over the artwork.
 - (void)layoutSubviews {
     [super layoutSubviews];
     _number.frame = self.bounds;
-    CGFloat width = 2.5, gap = 2, total = 3 * width + 2 * gap, height = 10;
-    CGRect area = CGRectMake((self.bounds.size.width - total) / 2,
-                             (self.bounds.size.height - height) / 2, total, height);
-    CGFloat x = CGRectGetMidX(area) - total / 2, base = CGRectGetMidY(area) + height / 2;
-    for (CALayer *bar in _bars) {
-        bar.frame = CGRectMake(x, base - height, width, height);
-        bar.anchorPoint = CGPointMake(0.5, 1);
-        bar.position = CGPointMake(x + width / 2, base);
-        x += width + gap;
-    }
 }
 
 // Back to nothing drawn: reuse, and the moment a row stops being the playing one.
 - (void)reset {
     _shown = -1;
-    _barsMoving = NO;
     _number.hidden = YES;
     _number.text = nil;
-    for (CALayer *bar in _bars) {
-        bar.hidden = YES;
-        [bar removeAnimationForKey:@"eq"];
-    }
 }
 
 - (void)showNumber:(NSInteger)number playing:(BOOL)playing paused:(BOOL)paused {
-    // Deterministic every pass, never cached on the number alone: in cover mode the
-    // number is 0 playing or not, so a cached state kept the bars drawn on the next
-    // row a reused cell landed on -- two songs "playing" at once (device, 2026-12-15).
+    // No equalizer bars (removed at Dieu's word, 2026-12-29): the playing row
+    // says so by its accent title alone, and its number hides while it plays.
+    // Deterministic every pass, never cached on the number alone.
+    (void)paused;
     _shown = playing ? 0 : number;
     _number.hidden = playing || number <= 0;
     _number.text = playing || number <= 0 ? nil : [NSString stringWithFormat:@"%ld", (long)number];
-    for (CALayer *bar in _bars) bar.hidden = !playing;
-    if (playing) [self setNeedsLayout];
-    BOOL moving = playing && !paused && !SGRReduceMotion() && self.window != nil;
-    if (!playing) {
-        _barsMoving = NO;
-        for (CALayer *bar in _bars) [bar removeAnimationForKey:@"eq"];
-        return;
-    }
-    if (moving == _barsMoving) return;
-    _barsMoving = moving;
-    // Each bar breathes at its own pace from the baseline, as a playing row's does everywhere.
-    NSArray<NSNumber *> *scales = @[@0.35, @1.0, @0.55];
-    [_bars enumerateObjectsUsingBlock:^(CALayer *bar, NSUInteger i, BOOL *stop) {
-        [bar removeAnimationForKey:@"eq"];
-        bar.transform = CATransform3DMakeScale(1, scales[i].doubleValue, 1);
-        if (!moving) return;
-        CABasicAnimation *breath = [CABasicAnimation animationWithKeyPath:@"transform.scale.y"];
-        breath.fromValue = @0.3;
-        breath.beginTime = CACurrentMediaTime() + 0.09 * i;
-        breath.toValue = @1.0;
-        breath.duration = 0.55 + 0.15 * i;
-        breath.autoreverses = YES;
-        breath.repeatCount = HUGE_VALF;
-        breath.timingFunction = [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseInEaseOut];
-        [bar addAnimation:breath forKey:@"eq"];
-    }];
-}
-
-- (void)didMoveToWindow {
-    [super didMoveToWindow];
-    if (!self.window && _barsMoving) {
-        _barsMoving = NO;
-        for (CALayer *bar in _bars) [bar removeAnimationForKey:@"eq"];
-    }
 }
 
 @end
@@ -347,7 +284,7 @@ void SGRStickyHeaderUpdate(UIView *page, const void *key, NSString *title, UIIma
     BOOL _scheduled;
 }
 - (void)playerStateDidChange:(SPTPlayerState *)state {
-    // Only a new track or a pause flip moves the bars. Player changes also fire for
+    // Only a new track or a pause flip moves the accent. Player changes also fire for
     // loading/shuffle/context, and the old code walked every window's whole tree for
     // each -- during a scroll, with a track change landing mid-fling, that walk and the
     // relayout of every visible cell is main-thread time the scroll cannot spare.
@@ -387,19 +324,8 @@ void SGRDecorateTrackRow(UIView *cell, const void *key, UIView *row, CGRect fram
         objc_setAssociatedObject(cell, key, decor, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
     }
     if (decor.superview != row) [row addSubview:decor];
-    if (number <= 0 && title) {
-        // Callers pass the cover's frame; the bars do not go on the cover.
-        // They stand beside the title text, accent title doing the rest.
-        CGRect titleFrame = SGFrameIn(title, row);
-        CGFloat textWidth = title.text.length
-            ? [title.text sizeWithAttributes:@{NSFontAttributeName: title.font ?: [UIFont systemFontOfSize:15]}].width
-            : 0;
-        CGFloat decorWidth = 16, decorHeight = 14;
-        CGFloat x = CGRectGetMinX(titleFrame) + MIN(textWidth, MAX(0, titleFrame.size.width - decorWidth - 8)) + 8;
-        CGFloat maxX = row.bounds.size.width - decorWidth - 40;   // clear of the row's trailing control
-        if (maxX > CGRectGetMinX(titleFrame)) x = MIN(x, maxX);
-        frame = CGRectMake(x, CGRectGetMidY(titleFrame) - decorHeight / 2, decorWidth, decorHeight);
-    }
+    // Callers pass the cover's frame with number 0 in cover mode; with no bars
+    // to place, the decor draws nothing there and the accent title does the rest.
     if (!CGRectEqualToRect(decor.frame, frame)) decor.frame = frame;
     [decor showNumber:number playing:playing paused:paused];
 

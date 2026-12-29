@@ -15,7 +15,7 @@ BOOL SGRQueueRedesignOn(void) {
 
 UIViewController *SGRQueueSettingsPage(void) {
     SGModRow *redesign = SGWithTile(SGSwitchRow(@"Queue redesign",
-        @"Queue rows on glass cards, the playing track in the accent with its equalizer, and a drag "
+        @"Queue rows on glass cards, the playing track in the accent, and a drag "
         @"handle on every row; off, the queue as it was",
         SGRKeyQueueRedesign), @"text.line.first.and.arrowtriangle.forward",
         [UIColor colorWithRed:0xFF / 255.0 green:0x5C / 255.0 blue:0x8A / 255.0 alpha:1]);

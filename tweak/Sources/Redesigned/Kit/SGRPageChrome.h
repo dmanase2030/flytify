@@ -1,6 +1,6 @@
 // The chrome an album or playlist page wears over its full bleed header: a sticky mini header that
 // fades in once the big header has scrolled away, and the decor a track row carries in place of a
-// thumbnail -- its number, or the equalizer bars of the track that is playing.
+// thumbnail -- its number, hidden while it is the playing track.
 //
 // Dieu's screenshot is the spec (a cover filling the top of the page, centered title, a white Play
 // pill, numbered rows); this is that, with the parts a screenshot cannot show: the mini header keeps
@@ -31,10 +31,9 @@ void SGRStickyHeaderUpdateFading(UIView *page, const void *key, NSString *title,
 UIScrollView *SGRPageScrollView(UIView *page);
 
 // A track row's decor, drawn in `row`: the track's `number` in muted text at `frame`
-// where a number is given, or, while it is the playing track, three thin accent
-// equalizer bars 10pt tall beside the title (callers pass the cover's frame with
-// number 0; the bars never sit on the cover art) -- animating unless `paused` or
-// Reduce Motion. The title
+// where a number is given, hidden while it is the playing track (callers pass the
+// cover's frame with number 0 in cover mode). No equalizer bars -- removed at
+// Dieu's word, 2026-12-29. The title
 // label takes the accent while playing and its own color back after. Rows stagger in on a page's
 // first load: `stagger` is the row's place in that first screenful, -1 for no stagger. Kept on
 // `cell` under `key`; call SGRRowDecorRestore before the cell's next layout pass and on reuse.
